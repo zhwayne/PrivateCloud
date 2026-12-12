@@ -34,7 +34,7 @@
 
 1. `POST /uploads` 指定目标（父目录和名称，或批次资源槽）、size、可选 sha256，返回 id、offset、max_chunk_size、expires_at。允许 GET 列表恢复传输面板。
 2. `PATCH /uploads/{id}` 使用 application/octet-stream、Upload-Offset、Content-Length、Upload-Checksum（SHA-256 十六进制）。按序接收，成功返回 204 与新 Upload-Offset。偏移不符返回 409 和权威位置，校验失败不推进。响应丢失先 `GET /uploads/{id}` 查状态，过期返回 410 后重新建会话。DELETE 取消未发布任务。
-3. `POST /uploads/{id}/complete` 按[存储协议](storage-design.md)校验发布，返回文件或暂存资源 ID、大小和摘要。媒体批次还须单独完成。断网、429 和临时 5xx 有界退避并遵守 Retry-After。507 等待释放空间。
+3. `POST /uploads/{id}/complete` 必须提供客户端独立计算的整件 sha256（含空文件，创建时已提供可省略），按[存储协议](storage-design.md)校验发布，返回文件或暂存资源 ID、大小和摘要。媒体批次还须单独完成。断网、429 和临时 5xx 有界退避并遵守 Retry-After。507 等待释放空间。
 4. 下载流式返回 200，支持单段 Range、206 和 Content-Range，不可满足返回 416。使用强 ETag 与 If-Range，版本变化收到 200 时丢弃旧片段。完成后比对原件摘要。
 
 **待定**　分块上限、会话和幂等结果有效期、证书签发与轮换方式。

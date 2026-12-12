@@ -1,0 +1,16 @@
+.DS_Store
+.venv/
+__pycache__/
+.*_cache/
+.env*
+*.sqlite*
+*.db*
+*.pem
+*.key
+*.p12
+data/
+objects/
+staging/
+uploads/
+node_modules/
+dist/
