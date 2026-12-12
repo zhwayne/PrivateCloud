@@ -5,25 +5,38 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"github.com/google/uuid"
 	"io"
-	"modernc.org/sqlite"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"syscall"
+
+	"modernc.org/sqlite"
 )
 
 // 锁覆盖连接池的整个生命周期，确保停服交接前所有数据库操作已结束。
 type Root struct {
+	jobs   sync.WaitGroup
 	db     *sql.DB
 	marker *os.File
 }
 
-func (r *Root) Close() error { return errors.Join(r.db.Close(), r.marker.Close()) }
+func (r *Root) Close() error { r.jobs.Wait(); return errors.Join(r.db.Close(), r.marker.Close()) }
 
 func OpenRoot(path, signature string) (*Root, error) {
+	return openRoot(path, signature, false)
+}
+
+func openRoot(path, signature string, migrating bool) (*Root, error) {
+	env, id, found := strings.Cut(signature, ":")
+	if !found || !validEnv(env) || uuid.Validate(id) != nil {
+		return nil, errors.New("无效环境或根身份")
+	}
 	real, err := filepath.EvalSymlinks(path)
-	if err != nil || real != path || !filepath.IsAbs(path) {
+	if err != nil || real != path || !filepath.IsAbs(path) || inProject(path) {
 		return nil, errors.New("根路径错误")
 	}
 	var dev uint64
@@ -65,23 +78,24 @@ func OpenRoot(path, signature string) (*Root, error) {
 		return nil, errors.New("根身份不匹配")
 	}
 	// mode=rw 禁止掉盘时创建空库。连接参数对池内每条连接生效。
-	u := url.URL{Scheme: "file", Path: filepath.Join(path, "db/cloud.sqlite"), RawQuery: "mode=rw&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)"}
+	u := url.URL{Scheme: "file", Path: filepath.Join(path, "db/cloud.sqlite"), RawQuery: "mode=rw&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_txlock=immediate"}
 	base, err := sqlite.NewConnector(u.String())
 	if err != nil {
 		return nil, err
 	}
-	db := sql.OpenDB(rootConnector{base, signature})
+	db := sql.OpenDB(rootConnector{base, signature, migrating})
 	if err = db.Ping(); err != nil {
 		db.Close()
 		return nil, err
 	}
 	ok = true
-	return &Root{db, f}, nil
+	return &Root{db: db, marker: f}, nil
 }
 
 type rootConnector struct {
 	driver.Connector
 	signature string
+	migrating bool
 }
 
 // 连接池扩容或重连时再次核对库身份，避免新连接落到被替换的文件。
@@ -100,7 +114,7 @@ func (c rootConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	values := make([]driver.Value, 2)
 	err = rows.Next(values)
 	closeErr := rows.Close()
-	if err != nil || closeErr != nil || values[0] != c.signature || values[1] != "0007" {
+	if err != nil || closeErr != nil || values[0] != c.signature || (!c.migrating && values[1] != "0007") {
 		conn.Close()
 		return nil, errors.Join(errors.New("数据库身份或版本错误"), err, closeErr)
 	}

@@ -7,7 +7,7 @@ import (
 )
 
 func TestLegacyJSON(t *testing.T) {
-	raw, e := os.ReadFile("../server/tests/v1.json")
+	raw, e := os.ReadFile("testdata/v1.json")
 	if e != nil {
 		t.Fatal(e)
 	}

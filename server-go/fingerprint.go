@@ -11,7 +11,7 @@ import (
 
 // 输入为补完默认值的 v1 字段映射。Python 的排序、ASCII 转义与分隔空格均参与摘要。
 // 仅处理上传字段与无浮点歧义的清单，日期需先按原模型规范化。
-func legacyJSON(fields map[string]any) (string, error) {
+func legacyJSON(fields any) (string, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -46,7 +46,7 @@ func legacyJSON(fields map[string]any) (string, error) {
 	return out.String(), nil
 }
 
-func fingerprint(fields map[string]any) (string, error) {
+func fingerprint(fields any) (string, error) {
 	raw, err := legacyJSON(fields)
 	if err != nil {
 		return "", err
