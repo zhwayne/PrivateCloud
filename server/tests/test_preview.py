@@ -58,6 +58,12 @@ def test_preview(client, data):
         assert res.status_code == 200
         with Image.open(io.BytesIO(res.content)) as image:
             assert image.format == "JPEG" and image.width == 1600
+        imported = client.post(url + "/import", headers={**headers, "If-Match": "1"})
+        assert imported.status_code == 200
+        assert (
+            client.post(url + "/import", headers={**headers, "If-Match": "1"}).json()
+            == imported.json()
+        )
         store = client.app.state.storage
         (store.root / "cache" / result["id"]).unlink()
         assert client.get(url + "/preview").status_code == 202
@@ -70,6 +76,26 @@ def test_preview(client, data):
     else:
         assert res.status_code == 415
     assert client.get(url + "/content").content == data
+    if data.startswith(b"\x89PNG"):
+        assert (
+            client.delete(url, headers={**headers, "If-Match": "1"}).status_code == 200
+        )
+        match = {**headers, "If-Match": "2"}
+        trash = BASE + "/trash/" + node
+        token = client.get(trash + "/scope", headers=match).json()["confirmation"]
+        assert (
+            client.delete(
+                trash, headers={**match, "Confirm-Deletion": token}
+            ).status_code
+            == 204
+        )
+        detail = client.get(BASE + "/assets/" + imported.json()["id"]).json()
+        assert (
+            client.get(
+                BASE + "/asset-resources/" + detail["resources"][0]["id"] + "/content"
+            ).content
+            == data
+        )
 
 
 def test_restart_requeues_once(ready):
@@ -107,3 +133,65 @@ def test_restart_requeues_once(ready):
                 "pending",
                 "failed",
             ]
+
+
+def test_video(client, tmp_path):
+    import subprocess
+
+    import imageio_ffmpeg
+
+    path = tmp_path / "fixture.mp4"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(),
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=red:s=160x90:d=0.4",
+            "-c:v",
+            "libx264",
+            str(path),
+        ],
+        check=True,
+    )
+    data = path.read_bytes()
+    headers = login(client)
+    headers["Idempotency-Key"] = "video"
+    root = client.get(BASE + "/nodes").json()["root_id"]
+    url = BASE + "/uploads"
+    result = client.post(
+        url,
+        headers=headers,
+        json={
+            "name": "video.mp4",
+            "parent_id": root,
+            "size": len(data),
+            "sha256": sha(data),
+        },
+    ).json()
+    url += "/" + result["id"]
+    assert (
+        client.patch(
+            url,
+            headers={
+                **headers,
+                "Content-Type": "application/octet-stream",
+                "Upload-Offset": "0",
+                "Upload-Checksum": sha(data),
+            },
+            content=data,
+        ).status_code
+        == 204
+    )
+    node = client.post(url + "/complete", headers=headers, json={}).json()["node_id"]
+    url = BASE + "/nodes/" + node + "/preview"
+    for _ in range(100):
+        res = client.get(url)
+        if res.status_code != 202:
+            break
+        time.sleep(0.05)
+    assert res.status_code == 200
+    assert res.content[4:8] == b"ftyp"
+    assert client.get(url, headers={"Range": "bytes=4-7"}).content == b"ftyp"

@@ -391,12 +391,12 @@ class Storage:
 
     @staticmethod
     def mark_unreferenced(session, keys):
-        """仅在业务删除事务内调用。引入相册时必须把暂存与历史资源也纳入引用检查。"""
+        """仅在业务删除事务内调用。暂存和历史版本的资源也必须参与引用检查。"""
         deleting = []
         for key in keys:
             result = session.execute(
                 text("""UPDATE blob SET state='deleting'
-                WHERE id=:id AND state='ready' AND NOT EXISTS(SELECT 1 FROM node WHERE blob=:id)"""),
+                WHERE id=:id AND state='ready' AND NOT EXISTS(SELECT 1 FROM node WHERE blob=:id) AND NOT EXISTS(SELECT 1 FROM resource WHERE blob=:id)"""),
                 {"id": key},
             )
             if result.rowcount:

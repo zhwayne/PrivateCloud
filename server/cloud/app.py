@@ -1,4 +1,5 @@
 import errno
+import json
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -10,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException
 from starlette.staticfiles import StaticFiles
 
-from . import auth, drive, media, transfers
+from . import auth, backup, drive, media, photos, transfers
 from .database import BASE, locked_engine
 from .storage import Storage, StorageError, TargetConflict
 
@@ -47,12 +48,20 @@ def error(request, status, *, details=None, reason=None):
     )
 
 
+def bind_upload(s, row):
+    # 目标由服务端创建，客户端不能把设备槽改成网盘路径。
+    target = json.loads(row["target"])
+    if "slot" in target:
+        return backup.bind_resource(s, row, target["slot"])
+    return drive.bind(s, row)
+
+
 def create_app(cfg):
     @asynccontextmanager
     async def lifespan(app):
         with locked_engine(cfg) as engine:
             app.state.engine = engine
-            app.state.storage = Storage(cfg.root, engine, drive.bind)
+            app.state.storage = Storage(cfg.root, engine, bind_upload)
             # 只有对账结束才接受请求，避免客户端从未校验的临时前缀续传。
             app.state.issues = app.state.storage.reconcile()
             if app.state.issues:
@@ -79,6 +88,8 @@ def create_app(cfg):
     )
 
     app.include_router(auth.router)
+    app.include_router(backup.router)
+    app.include_router(photos.router)
     app.include_router(drive.router)
     app.include_router(transfers.router)
     app.include_router(media.router)

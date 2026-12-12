@@ -58,3 +58,10 @@ POST /node-actions 使用 Idempotency-Key，items 数组 1–100 项，每项包
 ## S3 预览和契约
 
 登录后 GET /api/v1/openapi.json 查看路由、参数和请求模型，返回体细节以本页及测试为准。POST、PUT、PATCH 要求 Content-Length，最大 4 MiB。GET /nodes/{id}/preview 首次请求领取任务，202 按 Retry-After 轮询，200 为不含原始元数据的 JPEG，415 表示不能预览。开发版限静态 PNG/JPEG，输入 64 MiB、2400 万像素以内，输出最长边 1600，失败仍可下载。
+
+## 0006 相册接口
+
+- 设备 POST /backup-batches，字段见 OpenAPI Manifest 与 server/tests/test_photos.py。epoch 为图库世代，batch_id 为客户端重试键，base_sequence 为最近发布序号。access、assets_enumerated、enumerated、final_page、unread、failures 必填，分别代表授权、独立资产枚举、集合枚举、整轮末页、整轮未读与失败累计数。仅完整授权、两种枚举结束、末页无遗留错误且发布成功才有 coverage_complete。客户端仍须核对整轮所有批次。任何省略都不表示删除。
+- 响应 id 为服务端批次 ID。POST /backup-batches/{id}/slots/{slot} 带 Idempotency-Key 得到上传会话，沿用 PATCH 与 complete，返回 resource_id。全部补齐后 POST /backup-batches/{id}/complete。GET /backup-batches/{id} 返回清单与状态，GET /backup-state?epoch=… 获取进度。按客户端批次 ID 重发相同清单可取回服务器 ID。
+- GET /assets 支持 album、cursor、limit。GET /assets/{id} 取版本资源与成员，PATCH favorite 修改云端收藏。GET /asset-resources/{id}/content 下载，资源和资产均有 /preview。JPEG、PNG、可解码的静态 HEIF 生成 JPEG。支持的 MOV、MP4 生成至多 60 秒、约 32 MiB 的 MP4 片段。预览 202 稍后查询，415 下载原件。
+- GET /albums、/album-folders 读取集合。云端 POST 和 PATCH 传 title、parent、position，DELETE 删除。PUT /albums/{id}/assets/{asset} 传 position，DELETE 移出。修改携带 If-Match，集合创建带 Idempotency-Key。POST /nodes/{id}/import 同时携带两者，202 原键重试。导入的拍摄时间未知。

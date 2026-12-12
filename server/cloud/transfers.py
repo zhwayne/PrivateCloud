@@ -162,7 +162,11 @@ def complete(request: Request, user: User, row: Row, body: Complete, key: Key):
         once(s, user, "complete", key, [row["id"], body.sha256], lambda: row["id"])
     result = store.complete(user.owner, row["id"], body.sha256)
     current = store.status(user.owner, row["id"])
-    return {"node_id": result, "size": current["size"], "sha256": current["digest"]}
+    return {
+        "resource_id" if "slot" in json.loads(row["target"]) else "node_id": result,
+        "size": current["size"],
+        "sha256": current["digest"],
+    }
 
 
 @router.post("/uploads/{upload}/retarget")
@@ -199,6 +203,11 @@ def download(request: Request, user: User, node: str):
         row = visible(s, user.owner, node)
         if not row["blob"]:
             raise HTTPException(404)
+    return stream_original(request, user, row)
+
+
+def stream_original(request, user, row):
+    store = request.app.state.storage
     size = row["size"]
     etag = '"' + row["digest"] + '"'
     headers = {
