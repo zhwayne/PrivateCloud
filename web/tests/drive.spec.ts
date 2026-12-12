@@ -121,7 +121,7 @@ test("预览、退出清理与窄屏", async ({ page }) => {
   await page.getByRole("link", { name: "我的文件" }).click();
   await page.getByText("preview.png").click();
   await expect(page.getByAltText("图片预览")).toBeVisible();
-  await page.getByLabel("关闭").click();
+  await page.getByRole("button", { name: "关闭" }).click();
   await page.getByLabel("取消选择").click();
   await page.screenshot({ path: "test-results/desktop.png" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -133,4 +133,138 @@ test("预览、退出清理与窄屏", async ({ page }) => {
   await page.goBack();
   await expect(page.getByPlaceholder("输入密码")).toBeVisible();
   await expect(page.getByText("preview.png")).toHaveCount(0);
+});
+
+test("网盘导入、嵌套相册、收藏和移出", async ({ page }) => {
+  await login(page);
+  const data = await page.evaluate(
+    () => document.createElement("canvas").toDataURL().split(",")[1],
+  );
+  await page.locator("input[type=file]").setInputFiles({
+    name: "cloud.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  });
+  await expect(page.getByText(/已完成/)).toBeVisible();
+  await page.getByRole("link", { name: "我的文件" }).click();
+  await page.getByLabel("选择 cloud.png").check();
+  await page.getByText("加入时间轴").click();
+  await expect(page.getByLabel("查看资产")).toBeVisible();
+  for (const [type, name] of [
+    ["新建相册文件夹", "旅行"],
+    ["新建相册", "京都"],
+  ]) {
+    await page.getByRole("button", { name: type, exact: true }).click();
+    await page.getByPlaceholder("名称").fill(name);
+    await page.getByRole("button", { name: "保存" }).click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  }
+  await page.getByText("时间轴", { exact: true }).click();
+  await page.getByLabel("查看资产").first().click();
+  await expect(page.locator("dialog img")).toBeVisible();
+  await page.getByLabel("收藏", { exact: true }).click();
+  await expect(page.getByLabel("取消收藏")).toBeVisible();
+  await page.getByLabel("目标相册").selectOption({ label: "旅行 / 京都" });
+  await page.getByText("加入相册").click();
+  await expect(page.getByText("移出相册")).toBeVisible();
+  await page.getByRole("button", { name: "关闭" }).click();
+  await page.getByRole("button", { name: /旅行/ }).click();
+  await page.getByRole("button", { name: /京都/ }).click();
+  await page.getByLabel("查看资产").click();
+  await page.getByText("移出相册").click();
+  await page.getByRole("button", { name: "关闭" }).click();
+  await expect(page.getByText(/在时间轴打开照片/)).toBeVisible();
+});
+
+import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+test("设备批次发布 Live Photo 后网页可播放并下载，来源不可编辑", async ({
+  page,
+  request,
+}) => {
+  await login(page);
+  const api = "/api/v1";
+  const loginRes = await request.post(api + "/device-sessions", {
+    data: { label: "模拟设备", password: "isolated_browser_fixture" },
+  });
+  const token = (await loginRes.json()).access_token;
+  const auth = { Authorization: "Bearer " + token };
+  const post = async (path: string, data: unknown) => {
+    const res = await request.post(api + path, {
+      headers: { ...auth, "Idempotency-Key": randomUUID() },
+      data,
+    });
+    expect(res.ok()).toBeTruthy();
+    return res.json();
+  };
+  const png = await page.evaluate(
+    () => document.createElement("canvas").toDataURL().split(",")[1],
+  );
+  const movie = execFileSync("../server/.venv/bin/python", [
+    "-c",
+    "import imageio_ffmpeg,subprocess;subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-f','lavfi','-i','color=c=blue:s=160x90:d=1','-c:v','libx264','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'],check=True)",
+  ]);
+  const bytes: Record<string, Buffer> = {
+    photo: Buffer.from(png, "base64"),
+    pairedVideo: movie,
+  };
+  const hash = (b: Buffer) => createHash("sha256").update(b).digest("hex");
+  const resources = Object.entries(bytes).map(([role, buf]) => ({
+    key: role,
+    role,
+    name: role,
+    media_type: role === "photo" ? "image/png" : "video/mp4",
+    size: buf.length,
+    sha256: hash(buf),
+  }));
+  const batch = await post("/backup-batches", {
+    batch_id: "live",
+    epoch: "e",
+    base_sequence: 0,
+    access: "full",
+    assets_enumerated: true,
+    enumerated: true,
+    final_page: true,
+    unread: 0,
+    failures: 0,
+    assets: [{ local_id: "L", kind: "live", resources, version: 1 }],
+    collections: [{ local_id: "A", kind: "album", title: "设备照片" }],
+    members: [{ album: "A", asset: "L" }],
+  });
+  const path = "/backup-batches/" + batch.id;
+  for (const slot of batch.slots) {
+    const row = await post(path + "/slots/" + slot.id, {});
+    const buf = bytes[slot.resource_key];
+    const url = "/uploads/" + row.id;
+    const patch = await request.patch(api + url, {
+      headers: {
+        ...auth,
+        "Content-Type": "application/octet-stream",
+        "Upload-Offset": "0",
+        "Upload-Checksum": hash(buf),
+      },
+      data: buf,
+    });
+    expect(patch.status()).toBe(204);
+    await post(url + "/complete", {});
+  }
+  await post(path + "/complete", {});
+  await page.getByRole("link", { name: "云端相册" }).click();
+  await page.getByRole("button", { name: /设备照片/ }).click();
+  await expect(page.getByRole("button", { name: "编辑" })).toHaveCount(0);
+  await page.getByLabel("查看资产").click();
+  await expect(page.locator("dialog img")).toBeVisible();
+  await page.getByText("播放 Live Photo").click();
+  const video = page.locator("dialog video");
+  await expect(video).toBeVisible();
+  await video.evaluate(async (el: HTMLVideoElement) => {
+    el.muted = true;
+    await el.play();
+  });
+  // 模拟浏览器解码失败，资源下载仍须可用。
+  await video.dispatchEvent("error");
+  await expect(page.locator("dialog").getByText("暂无预览")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: /pairedVideo/ }).click();
+  expect(hash(await readFile(await (await download).path()))).toBe(hash(movie));
 });

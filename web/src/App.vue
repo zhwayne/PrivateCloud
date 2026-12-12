@@ -34,6 +34,8 @@ import {
   type Entry,
   type Page,
 } from "./api";
+import Photos from "./Photos.vue";
+import { Images } from "@lucide/vue";
 import { useUploads } from "./uploads";
 const route = useRoute(),
   router = useRouter(),
@@ -47,6 +49,7 @@ const logged = ref(false),
 const askName = window.prompt.bind(window);
 const nav = [
   ["files", "我的文件", Folder],
+  ["photos", "云端相册", Images],
   ["transfers", "传输", ArrowDownUp],
   ["trash", "回收站", Trash2],
   ["status", "服务器", HardDrive],
@@ -171,6 +174,7 @@ async function refresh() {
   await Promise.all([
     cache.invalidateQueries({ queryKey: ["drive"] }),
     cache.invalidateQueries({ queryKey: ["status"] }),
+    cache.invalidateQueries({ queryKey: ["photos"] }),
   ]);
 }
 function upload(files: FileList | null) {
@@ -220,6 +224,31 @@ async function browse() {
 // 同一弹窗重试同一操作必须沿用原键，否则丢失响应后可能重复复制。
 let requestKey = "",
   fingerprint = "";
+const video = ref(false);
+async function addPhoto() {
+  const node = chosen.value[0];
+  if (!node) return;
+  const headers = {
+    "Idempotency-Key": crypto.randomUUID(),
+    "If-Match": String(node.revision),
+  };
+  const snapshot = generation;
+  for (let i = 0; i < 90 && snapshot === generation && logged.value; i++) {
+    const result = await api<{ pending?: boolean }>(
+      "/nodes/" + node.id + "/import",
+      "POST",
+      {},
+      headers,
+    );
+    if (!result.pending) {
+      await cache.invalidateQueries({ queryKey: ["photos"] });
+      await router.push("/photos");
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (snapshot === generation) throw new Error("处理超时，请稍后重试");
+}
 function show(action: string) {
   fingerprint = "";
   mode.value = action;
@@ -249,6 +278,7 @@ async function open(n: Entry) {
       continue;
     }
     if (r.ok) {
+      video.value = r.headers.get("content-type") === "video/mp4";
       const blob = await r.blob();
       if (id === generation) preview.value = URL.createObjectURL(blob);
       return;
@@ -403,7 +433,8 @@ const active = computed(
         <button @click="guard(refresh)" aria-label="刷新"><RefreshCw /></button>
       </header>
       <p v-if="error" role="alert">{{ error }}</p>
-      <section v-if="view === 'status'">
+      <Photos v-if="view === 'photos'" />
+      <section v-else-if="view === 'status'">
         <p v-if="status.isError.value">无法读取状态</p>
         <dl v-else-if="status.data.value">
           <dt>本机服务</dt>
@@ -513,6 +544,16 @@ const active = computed(
         <div class="toolbar selected" v-if="chosen.length">
           <span>已选 {{ chosen.length }} 项</span>
           <template v-if="view === 'files'">
+            <button
+              v-if="chosen.length === 1 && chosen[0].kind === 'file'"
+              :disabled="busy"
+              @click="
+                busy = true;
+                guard(addPhoto).finally(() => (busy = false));
+              "
+            >
+              {{ busy ? "正在导入…" : "加入时间轴" }}
+            </button>
             <button v-if="chosen.length === 1" @click="show('重命名')">
               重命名
             </button>
@@ -604,7 +645,12 @@ const active = computed(
         </header>
         <p v-if="error" role="alert">{{ error }}</p>
         <template v-if="mode === '预览' && chosen[0]"
-          ><img v-if="preview" :src="preview" alt="图片预览" />
+          ><video
+            v-if="video && preview"
+            :src="preview"
+            controls
+            playsinline
+          /><img v-else-if="preview" :src="preview" alt="图片预览" />
           <p v-else>{{ previewError || "正在生成预览…" }}</p>
           <a :href="base + '/nodes/' + chosen[0].id + '/content'"
             ><Download />下载原件</a

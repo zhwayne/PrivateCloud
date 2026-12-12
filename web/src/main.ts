@@ -10,10 +10,12 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: "/", redirect: "/files" },
-    ...["files/:id?", "trash", "status", "transfers", "login"].map((path) => ({
-      path: "/" + path,
-      component: App,
-    })),
+    ...["files/:id?", "photos", "trash", "status", "transfers", "login"].map(
+      (path) => ({
+        path: "/" + path,
+        component: App,
+      }),
+    ),
   ],
 });
 createApp(App).use(router).use(createPinia()).use(VueQueryPlugin).mount("#app");

@@ -135,7 +135,8 @@ def test_restart_requeues_once(ready):
             ]
 
 
-def test_video(client, tmp_path):
+@pytest.mark.parametrize("timeout", [True, False])
+def test_video(client, tmp_path, monkeypatch, timeout):
     import subprocess
 
     import imageio_ffmpeg
@@ -186,12 +187,22 @@ def test_video(client, tmp_path):
         == 204
     )
     node = client.post(url + "/complete", headers=headers, json={}).json()["node_id"]
+    if timeout:
+
+        def stall(*args, **kwargs):
+            raise subprocess.TimeoutExpired("ffmpeg", 45)
+
+        monkeypatch.setattr(subprocess, "run", stall)
     url = BASE + "/nodes/" + node + "/preview"
     for _ in range(100):
         res = client.get(url)
         if res.status_code != 202:
             break
         time.sleep(0.05)
+    if timeout:
+        assert res.status_code == 415
+        assert client.get(BASE + "/nodes/" + node + "/content").content == data
+        return
     assert res.status_code == 200
     assert res.content[4:8] == b"ftyp"
     assert client.get(url, headers={"Range": "bytes=4-7"}).content == b"ftyp"

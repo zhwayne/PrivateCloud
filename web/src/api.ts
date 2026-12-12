@@ -65,6 +65,7 @@ export async function api<T>(
       problem?.details?.offset,
     );
   }
+  if (res.status === 202) return { pending: true } as T;
   return res.status === 204 ? (undefined as T) : res.json();
 }
 export function size(n: number | null) {
