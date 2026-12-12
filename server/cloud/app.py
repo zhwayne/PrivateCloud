@@ -2,7 +2,8 @@ import errno
 import json
 import logging
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
+from logging.handlers import RotatingFileHandler
 from uuid import uuid4
 
 from fastapi import FastAPI, Request
@@ -56,10 +57,34 @@ def bind_upload(s, row):
     return drive.bind(s, row)
 
 
+@contextmanager
+def service_logs(cfg):
+    # 在根身份校验和加锁之后才允许创建日志，避免掉盘时写入错误位置。
+    if cfg.env != "lan":
+        yield
+        return
+    path = cfg.root / "service.log"
+    if path.is_symlink() or (
+        path.exists() and (not path.is_file() or path.stat().st_nlink != 1)
+    ):
+        raise RuntimeError("日志路径异常")
+    handler = RotatingFileHandler(path, maxBytes=2 * 1024**2, backupCount=4)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    log.addHandler(handler)
+    propagate = log.propagate
+    log.propagate = False
+    try:
+        yield
+    finally:
+        log.removeHandler(handler)
+        handler.close()
+        log.propagate = propagate
+
+
 def create_app(cfg):
     @asynccontextmanager
     async def lifespan(app):
-        with locked_engine(cfg) as engine:
+        with locked_engine(cfg) as engine, service_logs(cfg):
             app.state.engine = engine
             app.state.storage = Storage(cfg.root, engine, bind_upload)
             # 只有对账结束才接受请求，避免客户端从未校验的临时前缀续传。
@@ -67,10 +92,7 @@ def create_app(cfg):
             if app.state.issues:
                 log.warning("对账异常数 %d", len(app.state.issues))
             app.state.gate = auth.LoginGate()
-            host = "[::1]" if cfg.host == "::1" else cfg.host
-            app.state.origin = f"http://{host}" + (
-                f":{cfg.port}" if cfg.port != 80 else ""
-            )
+            app.state.origin = cfg.origin
             app.state.previews = media.Previews(app.state.storage)
             try:
                 yield
@@ -142,6 +164,11 @@ def create_app(cfg):
             log.error("id=%s failure=%s", request.state.id, type(exc).__name__)
             response = error(request, 500)
         response.headers["Cache-Control"] = "no-store"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'"
+        )
         response.headers["X-Request-ID"] = request.state.id
         # 只记录匹配的路由模板，原始路径、查询和凭证不得进入访问日志。
         log.info(

@@ -192,7 +192,14 @@ def restore(folder, new_root, env):
     require(
         doc["signature"].split(":")[0] == env and not new_root.is_relative_to(folder)
     )
-    cfg = Settings(root=new_root, identity=uuid4(), env=env)
+    # 恢复本身不监听网络，但 lan 根仍须匹配离线配置的证书路径。
+    cfg = Settings(
+        root=new_root,
+        identity=uuid4(),
+        env=env,
+        cert=os.environ.get("PC_CERT") if env == "lan" else None,
+        key=os.environ.get("PC_KEY") if env == "lan" else None,
+    )
     cfg.root.mkdir(mode=0o700)
     for name in FOLDERS:
         (cfg.root / name).mkdir(mode=0o700)

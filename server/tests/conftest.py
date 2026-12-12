@@ -19,7 +19,10 @@ def volume(tmp_path, monkeypatch):
     cfg = Settings(root=tmp_path.resolve() / "cloud", env="test", identity=uuid4())
     initialize(cfg)
     for name, val in cfg.model_dump().items():
-        monkeypatch.setenv("PC_" + name.upper(), str(val))
+        if val is not None:
+            monkeypatch.setenv("PC_" + name.upper(), str(val))
+        else:
+            monkeypatch.delenv("PC_" + name.upper(), raising=False)
     return cfg
 
 

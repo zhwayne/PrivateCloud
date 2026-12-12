@@ -6,6 +6,7 @@ mkdir -p "$work/repo/server"
 cp -R cloud tests migrations pyproject.toml alembic.ini uv.lock .python-version "$work/repo/server/"
 cd "$work/repo/server"
 uv sync --locked
+unset PC_CERT PC_KEY PC_PORT
 export PC_ROOT="$work/root" PC_ENV=test PC_HOST=127.0.0.1
 PC_IDENTITY=$(uv run --locked python -m cloud init)
 export PC_IDENTITY

@@ -3,12 +3,13 @@ import os
 import sqlite3
 import stat
 from contextlib import contextmanager
+from ipaddress import ip_address, ip_network
 from pathlib import Path
 from typing import Literal
 from uuid import UUID, uuid4
 
 from alembic.migration import MigrationContext
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import create_engine, event
 from sqlalchemy.pool import NullPool
 
@@ -19,10 +20,45 @@ FOLDERS = ("db", "objects", "staging", "cache")
 
 class Settings(BaseModel, hide_input_in_errors=True, frozen=True):
     root: Path
-    env: Literal["dev", "test"]
+    env: Literal["dev", "test", "lan"]
     identity: UUID
-    host: Literal["127.0.0.1", "::1"] = "127.0.0.1"
+    host: str = "127.0.0.1"
+    cert: Path | None = None
+    key: Path | None = None
     port: int = Field(default=8000, ge=1, le=65535)
+
+    @model_validator(mode="after")
+    def validate_listener(self):
+        ip = ip_address(self.host)
+        # 只接受显式的回环或私网单播地址，禁止通配监听和无证书的局域网模式。
+        private = any(
+            ip in ip_network(block)
+            for block in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+        )
+        if not ip.is_loopback and not (private and self.env == "lan"):
+            raise ValueError("监听地址无效")
+        if bool(self.cert) != bool(self.key) or (self.env == "lan" and not self.key):
+            raise ValueError("必须同时配置证书与私钥")
+        for path in (self.cert, self.key):
+            if path is not None and (
+                path.resolve() != path
+                or not path.is_file()
+                or path.is_relative_to(BASE.parent)
+                or path.is_relative_to(self.root)
+            ):
+                raise ValueError("证书和私钥必须为仓库与数据根外的普通文件")
+        if self.key and (
+            self.key.stat().st_mode & 0o077 or self.key.stat().st_uid != os.getuid()
+        ):
+            raise ValueError("私钥权限错误")
+        return self
+
+    @property
+    def origin(self):
+        host = f"[{self.host}]" if ":" in self.host else self.host
+        scheme = "https" if self.cert else "http"
+        default = 443 if self.cert else 80
+        return f"{scheme}://{host}" + (f":{self.port}" if self.port != default else "")
 
     @field_validator("root")
     @classmethod

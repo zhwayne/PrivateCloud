@@ -56,11 +56,15 @@ elif args.action == "account":
         create_account(engine, password)
 else:
     logging.basicConfig(level=logging.INFO)
+    if cfg.env == "lan":
+        os.umask(0o077)
     uvicorn.run(
         create_app(cfg),
         host=cfg.host,
         port=cfg.port,
         workers=1,
+        ssl_keyfile=str(cfg.key) if cfg.key else None,
+        ssl_certfile=str(cfg.cert) if cfg.cert else None,
         access_log=False,
         proxy_headers=False,
     )

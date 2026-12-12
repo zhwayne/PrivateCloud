@@ -107,3 +107,31 @@ def test_refuse(volume, monkeypatch, fault):
     with pytest.raises((OSError, RuntimeError)), locked_engine(Settings.load()):
         pass
     assert set(root.rglob("*")) == before
+
+
+@pytest.mark.parametrize(
+    "env,host",
+    [
+        ("lan", "192.168.1.42"),
+        ("test", "192.168.1.42"),
+        ("lan", "0.0.0.0"),
+        ("dev", "8.8.8.8"),
+    ],
+)
+def test_listener_rejects_unsafe_config(volume, env, host):
+    with pytest.raises(ValueError):
+        Settings.model_validate({**volume.model_dump(), "env": env, "host": host})
+
+
+def test_logs_rotate_only_after_matching_identity(ready):
+    from cloud.app import log, service_logs
+
+    cfg = ready.model_copy(update={"env": "lan"})
+    with pytest.raises(RuntimeError), TestClient(create_app(cfg)):
+        pass
+    assert not (ready.root / "service.log").exists()
+    with service_logs(cfg):
+        for i in range(8):
+            log.warning("rotation %d", i)
+            log.handlers[-1].doRollover()
+    assert len(list(ready.root.glob("service.log*"))) == 5
