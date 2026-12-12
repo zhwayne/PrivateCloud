@@ -114,7 +114,7 @@ class Storage:
         with transaction(self.engine, write=True) as session:
             session.execute(text(sql), {"id": key, **params})
 
-    def create(self, owner, target, size, digest=None):
+    def create(self, owner, target, size, digest=None, *, session=None):
         if size < 0 or (
             digest is not None and not re.fullmatch("[a-f0-9]{64}", digest)
         ):
@@ -126,15 +126,18 @@ class Storage:
         with regular(path, "xb") as file:
             os.fsync(file.fileno())
         sync_dir(path.parent)
-        self.change(
-            key,
-            "INSERT INTO upload(id,owner,target,size,digest,expires) VALUES(:id,:owner,:target,:size,:digest,:expires)",
-            owner=owner,
-            target=target,
-            size=size,
-            digest=digest,
-            expires=int(time.time()) + 86400,
-        )
+        sql = "INSERT INTO upload(id,owner,target,size,digest,expires) VALUES(:id,:owner,:target,:size,:digest,:expires)"
+        params = {
+            "owner": owner,
+            "target": target,
+            "size": size,
+            "digest": digest,
+            "expires": int(time.time()) + 86400,
+        }
+        if session is None:
+            self.change(key, sql, **params)
+        else:
+            session.execute(text(sql), {"id": key, **params})
         return key
 
     def check_expiry(self, row):

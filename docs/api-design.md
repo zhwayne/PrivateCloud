@@ -46,3 +46,7 @@ Web 登录 JSON 含 password，Origin 必须与 PC_HOST、PC_PORT 完全对应�
 ## 0004 目录接口实装
 
 GET /nodes 无参数读取当前账户根，返回 root_id。sort 支持 name、created、size 升序，q 在整个可见树内查找。分页以排序值和 ID 排序，游标定位上一项并重查其排序值，条目消失或条件改变返回 409，目录变动后应刷新。POST /nodes 及 POST /nodes/{id}/copies 传 parent_id 和 name，带 Idempotency-Key。复制、PATCH、DELETE 和 POST 恢复使用十进制 If-Match。修改仅提交有变化的 name 或 parent_id。GET /trash 查看已回收顶点。
+
+## S3C 传输实现
+
+上传创建传 parent_id、name、size、可选 sha256，返回字段见上传草案。有效 24 小时，最大块 4 MiB。完成提交 JSON 对象，先前未给摘要则含 sha256。同键绑定同一上传与参数，完成结果由上传记录与引用同事务提交。冲突时 POST /uploads/{id}/retarget 传新 parent_id、name，转入 publishing，可再次 complete 或由重启对账完成。上传按 Web 或登记设备隔离。GET /status 的 backup 为 null 表示未验证。下载支持单段范围和 If-Range。

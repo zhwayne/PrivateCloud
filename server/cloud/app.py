@@ -1,3 +1,4 @@
+import errno
 import logging
 import time
 from contextlib import asynccontextmanager
@@ -8,17 +9,24 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from . import auth, drive
+from . import auth, drive, transfers
 from .database import locked_engine
+from .storage import Storage, StorageError, TargetConflict
 
 log = logging.getLogger("privatecloud")
 
 
-def error(request, status):
+def error(request, status, *, details=None, reason=None):
     code, message = {
         401: ("unauthorized", "身份验证失败"),
         403: ("forbidden", "禁止访问"),
         429: ("rate_limited", "请稍后重试"),
+        409: ("conflict", "状态冲突"),
+        410: ("expired", "上传已过期"),
+        412: ("stale", "版本已变化"),
+        413: ("too_large", "请求过大"),
+        416: ("invalid_range", "范围无效"),
+        507: ("no_space", "空间不足"),
         404: ("not_found", "资源不存在"),
         405: ("method_not_allowed", "方法不支持"),
         422: ("invalid_request", "参数错误"),
@@ -27,9 +35,9 @@ def error(request, status):
     return JSONResponse(
         {
             "error": {
-                "code": code,
+                "code": reason or code,
                 "message": message,
-                "details": {},
+                "details": details or {},
                 "request_id": request.state.id,
             }
         },
@@ -42,6 +50,10 @@ def create_app(cfg):
     async def lifespan(app):
         with locked_engine(cfg) as engine:
             app.state.engine = engine
+            app.state.storage = Storage(cfg.root, engine, drive.bind)
+            app.state.issues = app.state.storage.reconcile()
+            if app.state.issues:
+                log.warning("对账异常数 %d", len(app.state.issues))
             app.state.gate = auth.LoginGate()
             host = "[::1]" if cfg.host == "::1" else cfg.host
             app.state.origin = f"http://{host}" + (
@@ -59,6 +71,36 @@ def create_app(cfg):
 
     app.include_router(auth.router)
     app.include_router(drive.router)
+    app.include_router(transfers.router)
+
+    @app.exception_handler(StorageError)
+    async def storage_error(request, exc):
+        status = {
+            "not_found": 404,
+            "expired": 410,
+            "size": 413,
+            "checksum": 422,
+            "incomplete": 422,
+            "invalid_request": 422,
+        }.get(exc.code, 409)
+        response = error(
+            request,
+            status,
+            reason=exc.code,
+            details={"offset": exc.offset} if exc.offset is not None else {},
+        )
+        if exc.offset is not None:
+            response.headers["Upload-Offset"] = str(exc.offset)
+        return response
+
+    @app.exception_handler(TargetConflict)
+    async def conflict(request, exc):
+        return error(request, 409)
+
+    @app.exception_handler(OSError)
+    async def io_error(request, exc):
+        log.error("id=%s errno=%s", request.state.id, exc.errno)
+        return error(request, 507 if exc.errno == errno.ENOSPC else 500)
 
     @app.middleware("http")
     async def trace(request: Request, call_next):
