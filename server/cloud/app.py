@@ -6,11 +6,12 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException
+from starlette.staticfiles import StaticFiles
 
 from . import auth, drive, media, transfers
-from .database import locked_engine
+from .database import BASE, locked_engine
 from .storage import Storage, StorageError, TargetConflict
 
 log = logging.getLogger("privatecloud")
@@ -156,5 +157,14 @@ def create_app(cfg):
     @app.get("/api/v1/health")
     def health():
         return {"status": "ok"}
+
+    # Web 独立构建。只有存在完整入口才挂载，API 与静态资源共用浏览器来源。
+    dist = BASE.parent / "web/dist"
+    if (dist / "index.html").is_file():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="web")
+
+        @app.get("/", include_in_schema=False)
+        def index():
+            return FileResponse(dist / "index.html")
 
     return app

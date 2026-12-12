@@ -1,3 +1,3 @@
-# Phase 4 · Web 网盘
+# Phase 5 · 相册
 
-D0、S1、S2、S3 已完成。最近干净副本 48 项通过，参见 reviews/phase-3.md。下一项 W4 连接真实隔离服务，验收浏览器操作和续传。只用回环与临时库，禁止生产使用。
+D0 到 W4 完成。最近 pytest 48、Vitest 3、Playwright 4 项通过。见 reviews/phase-4.md。下一项 A5 实现来源批次和版本资源，先跑 HTTP 夹具，再接 Web。禁止访问个人图库。

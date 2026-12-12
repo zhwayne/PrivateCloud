@@ -2,7 +2,7 @@
 
 把闲置 Mac 用作家庭局域网里的私人云。日常从浏览器管理文档和照片，后续通过原生 iPhone 客户端备份原件和可读取的相册结构。长期目标是能独立运行、定位故障，并在原盘损坏后恢复数据。
 
-**当前处于 Phase 4，Web 网盘开发中。** 本机网盘 API 可供隔离开发。正式存放重要资料前必须通过独立介质恢复演练。
+**当前处于 Phase 5，相册开发中。** 本机网盘 API 和 Web 已通过隔离验收。正式存放重要资料前必须通过独立介质恢复演练。
 
 ## 已确认的技术路线
 
@@ -39,3 +39,7 @@ uv run --locked python -m cloud serve
 默认仅监听 127.0.0.1:8000，PC_HOST 限回环，PC_PORT 可调整。访问 `GET /api/v1/health`。在 server 执行 `uv run --locked pytest`、`uv run --locked ruff check .` 或 `bash smoke.sh`。后者保留独立临时副本供排查。根目录和子目录权限 0700，标记与库 0600，拒绝符号链接。参见 [进度](docs/progress.md)。
 
 迁移完成、服务停止时运行 `uv run --locked python -m cloud account`，交互输入两次 12–256 个字符的独立测试密码。单账户，无默认密码。仅供本机隔离开发，当前 HTTP 回环 Cookie 不带 Secure，不可用于局域网。
+
+## Web 网盘
+
+在仓库根进入 web，使用 Node.js 26 和 npm 11 执行 `npm ci`、`npm test`、`npm run build`。再按上面步骤启动服务，浏览器打开 [本机网盘](http://127.0.0.1:8000)。前端产物由 FastAPI 同源托管。服务启动前需先构建。Web 端到端测试在 web 执行 `npm run e2e`，要求本机 Chrome、已同步的 server/.venv 和可用的回环端口 18763。测试会自行创建并清理临时根。
