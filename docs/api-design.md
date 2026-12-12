@@ -38,3 +38,7 @@
 4. 下载流式返回 200，支持单段 Range、206 和 Content-Range，不可满足返回 416。使用强 ETag 与 If-Range，版本变化收到 200 时丢弃旧片段。完成后比对原件摘要。
 
 **待定**　分块上限、会话和幂等结果有效期、证书签发与轮换方式。
+
+## 0003 身份接口实装
+
+Web 登录 JSON 含 password，Origin 必须与 PC_HOST、PC_PORT 完全对应。登录或 GET /sessions/current 取得 csrf_token，写入使用 X-CSRF-Token。会话 12 小时，Cookie 仅在本机 HTTP 开发模式省略 Secure。单账户每分钟最多五次失败，重启重置。设备 POST /device-sessions 使用 password、label 登记新 ID，返回 device_id、access_token、refresh_token、expires_in。刷新提交 device_id 和 refresh_token，旧令牌立即失效。访问有效 15 分钟，刷新有效 30 天。Web GET /device-sessions 列出设备，DELETE /device-sessions/{device} 撤销。两端均可 DELETE /sessions/current。设备重新授权接续原身份尚待实现。

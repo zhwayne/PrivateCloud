@@ -37,3 +37,5 @@ uv run --locked python -m cloud serve
 ```
 
 默认仅监听 127.0.0.1:8000，PC_HOST 限回环，PC_PORT 可调整。访问 `GET /api/v1/health`。在 server 执行 `uv run --locked pytest`、`uv run --locked ruff check .` 或 `bash smoke.sh`。后者保留独立临时副本供排查。根目录和子目录权限 0700，标记与库 0600，拒绝符号链接。参见 [进度](docs/progress.md)。
+
+迁移完成、服务停止时运行 `uv run --locked python -m cloud account`，交互输入两次 12–256 个字符的独立测试密码。单账户，无默认密码。仅供本机隔离开发，当前 HTTP 回环 Cookie 不带 Secure，不可用于局域网。
