@@ -93,8 +93,10 @@ def check_layout(cfg):
 
 @contextmanager
 def locked_engine(cfg, *, migrating=False):
+    # 迁移和服务先检查同一份布局。缺失的卷或库不能由 SQLite 自动补建。
     check_layout(cfg)
     with cfg.marker.open("r") as marker:
+        # 锁的生命周期覆盖整个 yield，离线维护与运行实例互斥。
         fcntl.flock(marker, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if marker.read() != cfg.signature:
             raise RuntimeError("根身份不匹配")
@@ -108,6 +110,7 @@ def locked_engine(cfg, *, migrating=False):
 
         @event.listens_for(engine, "connect")
         def configure(db, _):
+            # 关闭驱动隐式事务，由下方 begin 统一选择读写模式。
             db.isolation_level = None
             db.execute("PRAGMA foreign_keys=ON")
             if db.execute("SELECT signature FROM volume").fetchall() != [
@@ -140,5 +143,6 @@ def transaction(engine, *, write=False):
     from sqlalchemy.orm import Session
 
     with Session(engine, expire_on_commit=False) as session, session.begin():
+        # 写操作必须在读取祖先或引用数之前拿到写锁，避免依据过期状态提交。
         session.connection(execution_options={"write": write})
         yield session

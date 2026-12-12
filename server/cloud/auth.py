@@ -65,6 +65,7 @@ class LoginGate:
         self.lock = Lock()
 
     def authenticate(self, engine, body):
+        # 限制同时执行的 Argon2 校验数，避免并发登录叠加内存开销。
         with self.lock:
             now = time.monotonic()
             while self.attempts and now - self.attempts[0] >= 60:
@@ -92,6 +93,7 @@ def check_origin(request):
 def principal(request: Request):
     cookie = request.cookies.get(COOKIE)
     headers = request.headers.getlist("authorization")
+    # 拒绝同时携带两类凭证，避免浏览器会话与设备身份混用。
     if headers and (
         cookie or len(headers) != 1 or not headers[0].startswith("Bearer ")
     ):
@@ -220,6 +222,7 @@ def issue(engine, device, *, owner=None, label=None, old=None):
                 params,
             )
         else:
+            # 用旧刷新摘要作更新条件，并发刷新只有一个请求能换到新凭证。
             updated = s.execute(
                 text("""UPDATE login SET token=:token,refresh=:refresh,expires=:expires,refresh_until=:until
                 WHERE device=:device AND refresh=:old AND refresh_until>:now AND revoked IS NULL"""),

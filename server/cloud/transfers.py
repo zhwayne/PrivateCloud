@@ -52,6 +52,7 @@ def public(row):
 
 def authorized(request: Request, user: User, upload: str):
     store = request.app.state.storage
+    # 同账户不同设备的上传槽不可互用。过期检查会写状态，必须与完成操作互斥。
     with store.lock(upload):
         row = store.status(user.owner, upload)
         target = json.loads(row["target"])
@@ -121,6 +122,7 @@ async def append(
         raise HTTPException(415)
     if content_length > MAX_CHUNK:
         raise HTTPException(413)
+    # 内存最多容纳一个协议块。实际流量仍逐段核对，等待网络时不持有写锁。
     data = bytearray()
     async for part in request.stream():
         if len(data) + len(part) > content_length:
@@ -143,6 +145,7 @@ async def append(
 def complete(request: Request, user: User, row: Row, body: Complete, key: Key):
     store = request.app.state.storage
     with transaction(store.engine, write=True) as s:
+        # 此处仅保留请求指纹。权威结果由存储与业务引用原子提交，重试按上传 ID 查询。
         once(s, user, "complete", key, [row["id"], body.sha256], lambda: row["id"])
     result = store.complete(user.owner, row["id"], body.sha256)
     current = store.status(user.owner, row["id"])
@@ -194,6 +197,7 @@ def download(request: Request, user: User, node: str):
     }
     start, end = 0, size
     status = 200
+    # If-Range 不匹配时返回完整内容，避免客户端把不同版本拼在一起。
     if "range" in request.headers and request.headers.get("if-range", etag) == etag:
         start, end = interval(request.headers["range"], size)
         headers["Content-Range"] = f"bytes {start}-{end - 1}/{size}"

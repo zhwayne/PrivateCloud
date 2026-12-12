@@ -51,6 +51,7 @@ def create_app(cfg):
         with locked_engine(cfg) as engine:
             app.state.engine = engine
             app.state.storage = Storage(cfg.root, engine, drive.bind)
+            # 只有对账结束才接受请求，避免客户端从未校验的临时前缀续传。
             app.state.issues = app.state.storage.reconcile()
             if app.state.issues:
                 log.warning("对账异常数 %d", len(app.state.issues))
@@ -113,6 +114,7 @@ def create_app(cfg):
             response = error(request, 500)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Request-ID"] = request.state.id
+        # 只记录匹配的路由模板，原始路径、查询和凭证不得进入访问日志。
         log.info(
             "id=%s route=%s status=%d ms=%.1f",
             request.state.id,

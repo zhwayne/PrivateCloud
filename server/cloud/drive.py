@@ -45,6 +45,7 @@ class Edit(BaseModel):
 
 
 def once(s, user, scope, key, body, work):
+    # 幂等键按主体、设备和操作分区。调用者负责让结果和变更共用事务。
     params = {
         "owner": user.owner,
         "scope": f"{user.device or 'web'}:{scope}",
@@ -91,6 +92,7 @@ def visible(s, owner, key, *, avoid=None, folder=False):
     if folder and row["blob"]:
         raise HTTPException(409)
     current = row
+    # 只标记回收子树顶点，因此详情、下载和移动都必须检查整条父链。
     while True:
         if current["trashed"] is not None:
             raise HTTPException(404)
@@ -147,6 +149,7 @@ def insert(s, owner, parent, name, blob=None):
 
 
 def bind(s, row):
+    # 沿用存储传入的事务。发布前重新检查父目录，上传期间它可能已被回收。
     target = Destination.model_validate_json(row["target"])
     try:
         visible(s, row["owner"], target.parent_id, folder=True)
@@ -235,6 +238,7 @@ def copy_node(
         def copy():
             row = checked(s, user.owner, node, version)
             visible(s, user.owner, body.parent_id, avoid=node, folder=True)
+            # 复制只新建逻辑节点，共享的原件要等最后一个引用消失才能回收。
             queue = [(row, body.parent_id, body.name)]
             root = None
             while queue:

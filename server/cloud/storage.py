@@ -66,6 +66,7 @@ class Storage:
         self.root = root
         self.engine = engine
         self.bind = bind
+        # 固定数量的锁避免为历史会话永久保留锁。对账重入 complete 需要可重入锁。
         self.locks = [RLock() for _ in range(128)]
 
     def lock(self, key):
@@ -167,8 +168,10 @@ class Storage:
                 if file.seek(0, 2) < offset:
                     raise StorageError("short_prefix")
                 file.seek(offset)
+                # 游标以数据库为准。上次同步后若记账失败，先丢弃未确认尾部。
                 file.truncate()
                 file.write(data)
+                # 先同步字节，再同事务记录块摘要和偏移，防止重启后游标领先于文件。
                 file.flush()
                 os.fsync(file.fileno())
             with transaction(self.engine, write=True) as session:
@@ -209,6 +212,7 @@ class Storage:
                 row.update(digest=digest, state="publishing")
             elif not dest.exists():
                 verify(stage, row["size"], digest)
+            # 发布意图已提交。link 不覆盖现存目标，崩溃留下双名时仅接受同一文件。
             if not os.path.lexists(dest):
                 os.link(stage, dest, follow_symlinks=False)
             else:
@@ -225,6 +229,7 @@ class Storage:
                     session.execute(
                         text("INSERT INTO blob VALUES(:id,:size,:digest,'ready')"), row
                     )
+                    # 业务绑定失败需连同 Blob 一起回滚，保留 publishing 供重试。
                     result = self.bind(session, row)
                     session.execute(
                         text(
@@ -275,6 +280,7 @@ class Storage:
         with regular(self.stage(key), "r+b") as file:
             if file.seek(0, 2) < row["offset"]:
                 raise StorageError("short_prefix")
+            # 仅核对长度不能发现等长损坏，恢复前按已提交块逐一验证。
             file.truncate(row["offset"])
             file.seek(0)
             with transaction(self.engine) as session:
@@ -308,6 +314,7 @@ class Storage:
                 )
                 if not changed.rowcount:
                     return False
+            # 先提交 deleting 阻止新增引用，物理删除中断后由重启对账继续。
             self.finish_delete(key)
             return True
 
