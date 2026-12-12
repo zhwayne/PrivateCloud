@@ -116,3 +116,36 @@ def test_expired_and_completed(client):
     assert client.get(url + "/" + key).json()["state"] == "completed"
     assert client.get(url + "/" + other).status_code == 410
     assert client.get(url).json()["items"] == []
+
+
+def test_purge_shared_bytes(client):
+    h = login(client)
+    h.update({"Idempotency-Key": "file", "If-Match": "1"})
+    nodes = BASE + "/nodes"
+    root = client.get(nodes).json()["root_id"]
+    row = client.post(
+        BASE + "/uploads",
+        headers=h,
+        json={"parent_id": root, "name": "a", "size": 0, "sha256": sha(b"")},
+    ).json()
+    key = row["id"]
+    a = client.post(BASE + "/uploads/" + key + "/complete", headers=h, json={}).json()[
+        "node_id"
+    ]
+    b = client.post(
+        nodes + "/" + a + "/copies", headers=h, json={"parent_id": root, "name": "b"}
+    ).json()["id"]
+    for node in (a, b):
+        if node == b:
+            assert client.get(nodes + "/" + b + "/content").status_code == 200
+        assert client.delete(nodes + "/" + node, headers=h).status_code == 200
+        path = BASE + "/trash/" + node
+        version = {**h, "If-Match": "2"}
+        token = client.get(path + "/scope", headers=version).json()["confirmation"]
+        assert (
+            client.delete(
+                path, headers={**version, "Confirm-Deletion": token}
+            ).status_code
+            == 204
+        )
+        assert client.app.state.storage.final(key).exists() == (node == a)

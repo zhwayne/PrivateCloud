@@ -50,3 +50,7 @@ GET /nodes 无参数读取当前账户根，返回 root_id。sort 支持 name、
 ## S3C 传输实现
 
 上传创建传 parent_id、name、size、可选 sha256，返回字段见上传草案。有效 24 小时，最大块 4 MiB。完成提交 JSON 对象，先前未给摘要则含 sha256。同键绑定同一上传与参数，完成结果由上传记录与引用同事务提交。冲突时 POST /uploads/{id}/retarget 传新 parent_id、name，转入 publishing，可再次 complete 或由重启对账完成。上传按 Web 或登记设备隔离。GET /status 的 backup 为 null 表示未验证。下载支持单段范围和 If-Range。
+
+## S3D 批量与永久删除
+
+POST /node-actions 使用 Idempotency-Key，items 数组 1–100 项，每项包含 node、revision、action（copy、move、trash、restore），复制和移动带 destination（parent_id、name）。结果按 index、status、成功时 node 返回。重发原批次跳过已成功项，修改参数需换键。永久删除先 GET /trash/{id}/scope，展示 count 后经用户确认将 confirmation 置于 Confirm-Deletion 请求头 DELETE /trash/{id}，两次均带相同 If-Match。包含独立回收的子项时拒绝，先单独处理或恢复父目录。

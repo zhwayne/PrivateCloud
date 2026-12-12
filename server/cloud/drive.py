@@ -189,44 +189,54 @@ def detail(request: Request, user: User, node: str):
 @router.patch("/nodes/{node}")
 def edit(request: Request, user: User, node: str, body: Edit, version: Match):
     with transaction(request.app.state.engine, write=True) as s:
-        row = checked(s, user.owner, node, version)
-        parent = body.parent_id if body.parent_id is not None else row["parent"]
-        name = body.name or row["name"]
-        visible(s, user.owner, parent, avoid=node, folder=True)
-        available(s, user.owner, parent, name, node)
-        s.execute(
-            text(
-                "UPDATE node SET parent=:parent,name=:name,name_key=:key,revision=revision+1 WHERE id=:id"
-            ),
-            {"parent": parent, "name": name, "key": folded(name), "id": node},
-        )
-        return info(lookup(s, user.owner, node))
+        return apply_edit(s, user, node, body, version)
+
+
+def apply_edit(s, user, node, body, version):
+    row = checked(s, user.owner, node, version)
+    parent = body.parent_id if body.parent_id is not None else row["parent"]
+    name = body.name or row["name"]
+    visible(s, user.owner, parent, avoid=node, folder=True)
+    available(s, user.owner, parent, name, node)
+    s.execute(
+        text(
+            "UPDATE node SET parent=:parent,name=:name,name_key=:key,revision=revision+1 WHERE id=:id"
+        ),
+        {"parent": parent, "name": name, "key": folded(name), "id": node},
+    )
+    return info(lookup(s, user.owner, node))
 
 
 @router.delete("/nodes/{node}")
 def trash(request: Request, user: User, node: str, version: Match):
     with transaction(request.app.state.engine, write=True) as s:
-        checked(s, user.owner, node, version)
-        s.execute(
-            text(
-                "UPDATE node SET trashed=unixepoch(),revision=revision+1 WHERE id=:id"
-            ),
-            {"id": node},
-        )
-        return info(lookup(s, user.owner, node))
+        return apply_trash(s, user, node, version)
+
+
+def apply_trash(s, user, node, version):
+    checked(s, user.owner, node, version)
+    s.execute(
+        text("UPDATE node SET trashed=unixepoch(),revision=revision+1 WHERE id=:id"),
+        {"id": node},
+    )
+    return info(lookup(s, user.owner, node))
 
 
 @router.post("/trash/{node}/restore")
 def restore(request: Request, user: User, node: str, version: Match):
     with transaction(request.app.state.engine, write=True) as s:
-        row = checked(s, user.owner, node, version, trash=True)
-        visible(s, user.owner, row["parent"], folder=True)
-        available(s, user.owner, row["parent"], row["name"])
-        s.execute(
-            text("UPDATE node SET trashed=NULL,revision=revision+1 WHERE id=:id"),
-            {"id": node},
-        )
-        return info(lookup(s, user.owner, node))
+        return apply_restore(s, user, node, version)
+
+
+def apply_restore(s, user, node, version):
+    row = checked(s, user.owner, node, version, trash=True)
+    visible(s, user.owner, row["parent"], folder=True)
+    available(s, user.owner, row["parent"], row["name"])
+    s.execute(
+        text("UPDATE node SET trashed=NULL,revision=revision+1 WHERE id=:id"),
+        {"id": node},
+    )
+    return info(lookup(s, user.owner, node))
 
 
 @router.post("/nodes/{node}/copies")
@@ -234,31 +244,38 @@ def copy_node(
     request: Request, user: User, node: str, body: Destination, version: Match, key: Key
 ):
     with transaction(request.app.state.engine, write=True) as s:
+        return once(
+            s,
+            user,
+            "copy",
+            key,
+            [node, version, body.model_dump()],
+            lambda: apply_copy_node(s, user, node, body, version),
+        )
 
-        def copy():
-            row = checked(s, user.owner, node, version)
-            visible(s, user.owner, body.parent_id, avoid=node, folder=True)
-            # 复制只新建逻辑节点，共享的原件要等最后一个引用消失才能回收。
-            queue = [(row, body.parent_id, body.name)]
-            root = None
-            while queue:
-                source, parent, name = queue.pop()
-                if source["blob"] and source["state"] != "ready":
-                    raise HTTPException(409)
-                new = insert(s, user.owner, parent, name, source["blob"])
-                root = root or new
-                if not source["blob"]:
-                    children = s.execute(
-                        text(
-                            SELECT
-                            + "WHERE n.parent=:parent AND n.owner=:owner AND n.trashed IS NULL"
-                        ),
-                        {"parent": source["id"], "owner": user.owner},
-                    ).mappings()
-                    queue.extend((child, new, child["name"]) for child in children)
-            return info(lookup(s, user.owner, root))
 
-        return once(s, user, "copy", key, [node, version, body.model_dump()], copy)
+def apply_copy_node(s, user, node, body, version):
+    row = checked(s, user.owner, node, version)
+    visible(s, user.owner, body.parent_id, avoid=node, folder=True)
+    # 复制只新建逻辑节点，共享的原件要等最后一个引用消失才能回收。
+    queue = [(row, body.parent_id, body.name)]
+    root = None
+    while queue:
+        source, parent, name = queue.pop()
+        if source["blob"] and source["state"] != "ready":
+            raise HTTPException(409)
+        new = insert(s, user.owner, parent, name, source["blob"])
+        root = root or new
+        if not source["blob"]:
+            children = s.execute(
+                text(
+                    SELECT
+                    + "WHERE n.parent=:parent AND n.owner=:owner AND n.trashed IS NULL"
+                ),
+                {"parent": source["id"], "owner": user.owner},
+            ).mappings()
+            queue.extend((child, new, child["name"]) for child in children)
+    return info(lookup(s, user.owner, root))
 
 
 @router.get("/nodes")
@@ -327,3 +344,97 @@ def listing(
             else None,
             "root_id": user.owner,
         }
+
+
+class Action(BaseModel):
+    node: str = Field(min_length=1, max_length=64)
+    revision: int = Field(ge=1)
+    action: Literal["copy", "move", "trash", "restore"]
+    destination: Destination | None = None
+
+
+class Batch(BaseModel):
+    items: list[Action] = Field(min_length=1, max_length=100)
+
+
+def apply_item(s, user, item):
+    if item.action == "trash":
+        return apply_trash(s, user, item.node, item.revision)
+    if item.action == "restore":
+        return apply_restore(s, user, item.node, item.revision)
+    if item.destination is None:
+        raise HTTPException(422)
+    operation = apply_copy_node if item.action == "copy" else apply_edit
+    return operation(s, user, item.node, item.destination, item.revision)
+
+
+@router.post("/node-actions")
+def batch(request: Request, user: User, body: Batch, key: Key):
+    # 先锁定整批请求的指纹，重放时序号才能稳定标识原来的子项。
+    engine = request.app.state.engine
+    with transaction(engine, write=True) as s:
+        once(s, user, "batch", key, body.model_dump(), lambda: len(body.items))
+    results = []
+    for index, item in enumerate(body.items):
+        # 每项独立提交。断电后重发整批只执行未成功项，不复制已完成的子树。
+        try:
+            with transaction(engine, write=True) as s:
+                result = once(
+                    s,
+                    user,
+                    f"item-{index}",
+                    key,
+                    item.model_dump(),
+                    lambda item=item: apply_item(s, user, item),
+                )
+            results.append({"index": index, "status": 200, "node": result})
+        except HTTPException as exc:
+            results.append({"index": index, "status": exc.status_code})
+    return {"items": results}
+
+
+def deletion_scope(s, owner, node, version):
+    checked(s, owner, node, version, trash=True)
+    # 不把先前独立回收的子目录悄悄并入本次删除范围。
+    rows = s.execute(
+        text("""WITH RECURSIVE tree(id) AS (
+        SELECT :node UNION ALL SELECT n.id FROM node n JOIN tree ON n.parent=tree.id WHERE n.owner=:owner)
+        SELECT n.id,n.blob,n.revision,n.trashed FROM node n JOIN tree ON n.id=tree.id ORDER BY n.id"""),
+        {"node": node, "owner": owner},
+    ).all()
+    if any(row.id != node and row.trashed is not None for row in rows):
+        raise HTTPException(409)
+    return rows, digest(json.dumps([tuple(row) for row in rows]))
+
+
+@router.get("/trash/{node}/scope")
+def scope(request: Request, user: User, node: str, version: Match):
+    with transaction(request.app.state.engine) as s:
+        rows, confirmation = deletion_scope(s, user.owner, node, version)
+        return {"count": len(rows), "confirmation": confirmation}
+
+
+@router.delete("/trash/{node}", status_code=204)
+def purge(
+    request: Request,
+    user: User,
+    node: str,
+    version: Match,
+    confirmation: Annotated[str, Header(alias="Confirm-Deletion")],
+):
+    store = request.app.state.storage
+    with transaction(store.engine, write=True) as s:
+        rows, expected = deletion_scope(s, user.owner, node, version)
+        if confirmation != expected:
+            raise HTTPException(412)
+        s.execute(
+            text("""WITH RECURSIVE tree(id) AS (
+            SELECT :id UNION ALL SELECT n.id FROM node n JOIN tree ON n.parent=tree.id WHERE n.owner=:owner)
+            DELETE FROM node WHERE id IN (SELECT id FROM tree)"""),
+            {"id": node, "owner": user.owner},
+        )
+        # 与移除节点同事务登记零引用原件，避免崩溃留下无主文件。
+        deleting = store.mark_unreferenced(s, {row.blob for row in rows if row.blob})
+    for key in deleting:
+        with store.lock(key):
+            store.finish_delete(key)

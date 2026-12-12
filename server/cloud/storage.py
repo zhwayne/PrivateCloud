@@ -387,3 +387,17 @@ class Storage:
                 ):
                     issues.append((path.name, "unclaimed"))
         return issues
+
+    @staticmethod
+    def mark_unreferenced(session, keys):
+        """仅在业务删除事务内调用。引入相册时必须把暂存与历史资源也纳入引用检查。"""
+        deleting = []
+        for key in keys:
+            result = session.execute(
+                text("""UPDATE blob SET state='deleting'
+                WHERE id=:id AND state='ready' AND NOT EXISTS(SELECT 1 FROM node WHERE blob=:id)"""),
+                {"id": key},
+            )
+            if result.rowcount:
+                deleting.append(key)
+        return deleting
