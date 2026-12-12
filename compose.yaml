@@ -9,13 +9,18 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    user: "${PRIVATECLOUD_UID:-501}:1000"
     env_file:
-      - path: ${PRIVATECLOUD_STATE:-.colima}/identity.env
+      - path: ./data/identity.env
         required: false
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - data:/data
+      - type: bind
+        source: ./data/private
+        target: /data/private
+        bind:
+          create_host_path: false
     healthcheck:
       test: ["CMD", "/bin/cloud", "health"]
       interval: 10s
@@ -23,5 +28,3 @@ services:
       start_interval: 1s
       timeout: 3s
       retries: 3
-volumes:
-  data:

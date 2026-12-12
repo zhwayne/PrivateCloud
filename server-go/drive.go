@@ -297,7 +297,8 @@ func (a *request) purge() any {
 func (s *service) disk() (int64, int64) {
 	var stat syscall.Statfs_t
 	check(syscall.Statfs(s.path, &stat))
-	return int64(stat.Bavail) * int64(stat.Bsize), int64(stat.Blocks) * int64(stat.Bsize)
+	unit := diskUnit(stat)
+	return int64(stat.Bavail) * unit, int64(stat.Blocks) * unit
 }
 
 func (a *request) status() any {

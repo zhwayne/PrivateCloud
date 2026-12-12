@@ -11,7 +11,7 @@
 空库第一次在浏览器设置管理员 `admin` 的密码（12–256 个字符）。从旧版升级后使用 `admin` 和原密码登录。进入「用户管理 → 添加用户」分配用户名和初始密码。没有公开注册。每人可在「我的账号」修改密码。停用账号会保留文件，停用或重置密码会让所有设备退出。
 
 - 停止应用用 `./start.command stop`，更新代码后用 `./start.command rebuild`。查看日志用 `docker --context colima compose logs --tail=50 cloud`。
-- 数据在 Colima 默认实例的 Docker 命名卷 `privatecloud_data`，与原生 PC_ROOT 隔离。首次使用是空库，不会导入或改写原来的文件。保留 `.colima/identity.env`、`.colima/initialized` 和 `.colima/schema-0008`。删除卷或 Colima 虚拟机会丢失其中的数据。测试卷不能作为唯一备份。
+- 数据保存在项目的 `data/`，包含账号、数据库、文件和根身份配置。迁移前执行 `./start.command stop`，将完整 `data/` 连同隐藏文件和权限复制到新项目根目录，再双击 `start.command`。Git 和镜像不包含数据，切勿执行会清除该目录的 `git clean -fdx`。详见[迁移说明](docs/macos.md#colima-本机模式)。
 - 本地需要 Colima、Docker CLI 和 Compose。已有镜像时无需重新构建。Apple Silicon 首次构建还需 Go 1.27.5、Node 26、npm 和 Mac 网络，脚本使用固定摘要的 Linux FFmpeg 8.0.1 和 Colima 内的 Buildx。详情见[本机容器说明](docs/macos.md)。
 
 
