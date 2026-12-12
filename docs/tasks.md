@@ -19,7 +19,7 @@
 |O6B|6|高|HTTPS 与托管配置生成|O6A|回环 TLS、配置语法、干净全量验证|完成|61+3+6、TLS|da22f1a|
 |O6C|6|高|升级回退、重建预览和空间预警|O6B|旧版与当前版合成样本回归|完成|62+3+6，0006→0007→0006|O6C|
 |G0|6|高|冻结 Python 基线和测试样本|批准更换|go-migration.md G0|完成|64 pytest、3 Vitest、6 Chrome|G0 冻结|
-|G1|6|高|Go 最小服务与兼容实验|G0|go-migration.md G1|进行中|未验|—|
+|G1|6|高|Go 最小服务与兼容实验|G0|go-migration.md G1|进行中|见 reviews/go-migration.md|G1 验证|
 |G2|6|高|存储引擎与启动对账|G1|go-migration.md G2|待办|未验|—|
 |G3|6|高|认证、网盘、传输和状态|G2|go-migration.md G3|待办|未验|—|
 |G4|6|高|相册批次、资源版本、云端管理和预览|G3|go-migration.md G4|待办|未验|—|
