@@ -2,7 +2,7 @@
 
 把闲置 Mac 用作家庭局域网里的私人云。日常从浏览器管理文档和照片，后续通过原生 iPhone 客户端备份原件和可读取的相册结构。长期目标是能独立运行、定位故障，并在原盘损坏后恢复数据。
 
-**当前处于 Phase 6，部署准备与隔离恢复验证中。** 本机网盘和相册已通过隔离验收。正式存放重要资料前必须通过独立介质恢复演练。
+**当前处于 Phase 6，部署准备与隔离恢复验证中。** 本机网盘和相册已通过隔离验收，目标机与独立介质验收待执行。正式存放重要资料前必须通过独立介质恢复演练。
 
 ## 已确认的技术路线
 
@@ -28,6 +28,7 @@ macOS 安装 uv 后在仓库根执行以下命令。仅使用新建的临时目�
 ```bash
 cd server
 uv sync --locked
+unset PC_CERT PC_KEY PC_HOST PC_PORT
 export PC_ENV=dev
 export PC_ROOT="$(cd "$(mktemp -d)" && pwd -P)/cloud"
 PC_IDENTITY=$(uv run --locked python -m cloud init)

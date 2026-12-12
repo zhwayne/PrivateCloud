@@ -1,10 +1,20 @@
-from time import perf_counter
+from time import perf_counter, sleep
 
 import pytest
 from conftest import sha
 from fastapi.testclient import TestClient
 from test_auth import BASE, COOKIE, ORIGIN, PASSWORD, device, login
-from test_photos import B, api, asset, collection, manifest, membership, upload
+from test_photos import (
+    B,
+    api,
+    asset,
+    collection,
+    manifest,
+    membership,
+    resource,
+    upload,
+)
+from test_preview import png
 
 from cloud.app import create_app
 from cloud.auth import create_account
@@ -20,11 +30,14 @@ def test_restore(ready, tmp_path):
     with TestClient(create_app(ready), base_url=ORIGIN) as client:
         old = device(client)
         call = api(client)
+        image = png()
+        live = asset()
+        live["resources"][0] = resource("photo", image)
         record = call(
             B,
             {
                 **manifest("round"),
-                "assets": [asset(), asset("R", "raw", ("raw", "photo"))],
+                "assets": [live, asset("R", "raw", ("raw", "photo"))],
                 "collections": [
                     collection("T", None, "folder"),
                     collection("J", "T", "folder"),
@@ -39,11 +52,35 @@ def test_restore(ready, tmp_path):
             },
         )
         for slot in record["slots"]:
-            upload(call, record["id"], slot)
+            upload(
+                call,
+                record["id"],
+                slot,
+                image
+                if slot["local_id"] == "L" and slot["resource_key"] == "photo"
+                else None,
+            )
         call(B + "/" + record["id"] + "/complete", {})
         before = call("/assets")["items"]
         albums = call("/albums")["items"]
+        preview = (
+            BASE
+            + "/assets/"
+            + next(i["id"] for i in before if i["kind"] == "live")
+            + "/preview"
+        )
+
+        def rebuilt(c):
+            assert c.get(preview).status_code == 202
+            for _ in range(100):
+                result = c.get(preview)
+                if result.status_code == 200:
+                    return sha(result.content)
+                sleep(0.05)
+            pytest.fail("未生成预览")
+
         headers = login(client)
+        initial_preview = rebuilt(client)
         cookie = client.cookies[COOKIE]
         root = client.get(BASE + "/nodes").json()["root_id"]
 
@@ -118,6 +155,7 @@ def test_restore(ready, tmp_path):
             c.post(BASE + "/device-sessions/refresh", json=payload).status_code == 401
         )
         h = login(c)
+        assert rebuilt(c) == initial_preview
         assert c.get(BASE + "/assets").json()["items"] == before
         assert c.get(BASE + "/albums").json()["items"] == albums
         members = 0
@@ -174,3 +212,25 @@ def test_reject_partial_and_keep_previous(ready, tmp_path, monkeypatch):
     (previous / "snapshot.sqlite").write_bytes(b"bad")
     with pytest.raises(RuntimeError):
         verify_backup(previous)
+
+
+def test_low_space(ready, monkeypatch):
+    from types import SimpleNamespace
+
+    with locked_engine(ready) as engine:
+        create_account(engine, PASSWORD)
+    with TestClient(create_app(ready), base_url=ORIGIN) as client:
+        headers = login(client)
+        root = client.get(BASE + "/nodes").json()["root_id"]
+        monkeypatch.setattr(
+            "shutil.disk_usage", lambda path: SimpleNamespace(total=1024**3, free=1024)
+        )
+        assert client.get(BASE + "/status").json()["low_space"]
+        res = client.post(
+            BASE + "/uploads",
+            headers={**headers, "Idempotency-Key": "low"},
+            json={"name": "blocked", "parent_id": root, "size": 1},
+        )
+        assert res.status_code == 507
+        assert client.get(BASE + "/uploads").json()["items"] == []
+        assert not list((ready.root / "staging").iterdir())

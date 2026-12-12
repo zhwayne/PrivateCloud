@@ -65,3 +65,7 @@ POST /node-actions 使用 Idempotency-Key，items 数组 1–100 项，每项包
 - 响应 id 为服务端批次 ID。POST /backup-batches/{id}/slots/{slot} 带 Idempotency-Key 得到上传会话，沿用 PATCH 与 complete，返回 resource_id。全部补齐后 POST /backup-batches/{id}/complete。GET /backup-batches/{id} 返回清单与状态，GET /backup-state?epoch=… 获取进度。按客户端批次 ID 重发相同清单可取回服务器 ID。
 - GET /assets 支持 album、cursor、limit。GET /assets/{id} 取版本资源与成员，PATCH favorite 修改云端收藏。GET /asset-resources/{id}/content 下载，资源和资产均有 /preview。JPEG、PNG、可解码的静态 HEIF 生成 JPEG。支持的 MOV、MP4 生成至多 60 秒、约 32 MiB 的 MP4 片段。预览 202 稍后查询，415 下载原件。
 - GET /albums、/album-folders 读取集合。云端 POST 和 PATCH 传 title、parent、position，DELETE 删除。PUT /albums/{id}/assets/{asset} 传 position，DELETE 移出。修改携带 If-Match，集合创建带 Idempotency-Key。POST /nodes/{id}/import 同时携带两者，202 原键重试。导入的拍摄时间未知。
+
+## 0007 维护状态
+
+GET /status 返回 free、total、low_space、storage_issues、backup 和 scans。backup 为 null 表示无本地校验记录，same_volume 只表示卷号比较结果，不证明介质独立。scans 是已发布批次的状态，不能作为手机全库完成证明。设备恢复使用离线 relink 和已有 /device-sessions/refresh，详见[恢复手册](recovery.md)。
