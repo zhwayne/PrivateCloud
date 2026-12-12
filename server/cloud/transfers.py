@@ -71,11 +71,31 @@ Row = Annotated[dict, Depends(authorized)]
 def status(request: Request, user: User):
     store = request.app.state.storage
     disk = shutil.disk_usage(store.root)
+    with transaction(store.engine) as s:
+        last = (
+            s.execute(
+                text("SELECT * FROM backup_record ORDER BY snapshot DESC LIMIT 1")
+            )
+            .mappings()
+            .first()
+        )
+        scans = (
+            s.execute(
+                text("""SELECT device,epoch,sequence,completed,json_extract(manifest,'$.access') AS access,
+            json_extract(manifest,'$.failures') AS failures,json_extract(manifest,'$.unread') AS unread
+            FROM batch b WHERE owner=:owner AND sequence=(SELECT max(sequence) FROM batch x WHERE x.device=b.device AND x.epoch=b.epoch)"""),
+                {"owner": user.owner},
+            )
+            .mappings()
+            .all()
+        )
     return {
         "free": disk.free,
         "total": disk.total,
         "storage_issues": len(request.app.state.issues),
-        "backup": None,
+        "backup": dict(last) if last else None,
+        "scans": [dict(r) for r in scans],
+        "low_space": disk.free < 1024**3,
     }
 
 

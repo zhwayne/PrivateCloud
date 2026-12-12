@@ -93,7 +93,27 @@ const current = computed(() => folder.value || root.value);
 const status = useQuery({
   queryKey: ["status"],
   queryFn: () =>
-    api<{ total: number; free: number; storage_issues: number }>("/status"),
+    api<{
+      total: number;
+      free: number;
+      storage_issues: number;
+      low_space: boolean;
+      backup: null | {
+        snapshot: string;
+        files: number;
+        same_volume: number;
+        issues: number;
+      };
+      scans: {
+        device: string;
+        epoch: string;
+        completed: number;
+        access: string;
+        sequence: number;
+        failures: number;
+        unread: number;
+      }[];
+    }>("/status"),
   enabled: logged,
   refetchInterval: 30000,
 });
@@ -446,8 +466,36 @@ const active = computed(
           </dd>
           <dt>启动对账异常</dt>
           <dd>{{ status.data.value.storage_issues }} 项</dd>
-          <dt>独立备份</dt>
-          <dd>尚未验证</dd>
+          <dt>空间预警</dt>
+          <dd>
+            {{ status.data.value.low_space ? "不足 1 GB，请释放空间" : "正常" }}
+          </dd>
+          <dt>最近校验的副本</dt>
+          <dd v-if="status.data.value.backup">
+            {{ new Date(status.data.value.backup.snapshot).toLocaleString() }} ·
+            {{ status.data.value.backup.files }} 个文件 ·
+            {{
+              status.data.value.backup.same_volume
+                ? "同卷副本"
+                : "不同卷，介质独立性未验证"
+            }}
+            · {{ status.data.value.backup.issues }} 项提示
+          </dd>
+          <dd v-else>暂无校验记录</dd>
+          <dt>设备批次</dt>
+          <dd>
+            <p
+              v-for="scan in status.data.value.scans"
+              :key="scan.device + scan.epoch"
+            >
+              设备 {{ scan.device.slice(0, 8) }} ·
+              {{ new Date(scan.completed * 1000).toLocaleString() }} · 第
+              {{ scan.sequence }} 批 ·
+              {{ scan.access === "limited" ? "有限授权" : "完整授权" }} · 未读
+              {{ scan.unread }} · 失败 {{ scan.failures }}
+            </p>
+            <span v-if="!status.data.value.scans.length">尚无设备提交</span>
+          </dd>
         </dl>
       </section>
       <section v-else-if="view === 'transfers'">

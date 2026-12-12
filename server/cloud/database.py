@@ -13,7 +13,7 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.pool import NullPool
 
 BASE = Path(__file__).resolve().parents[1]
-HEAD = "0006"
+HEAD = "0007"
 FOLDERS = ("db", "objects", "staging", "cache")
 
 
