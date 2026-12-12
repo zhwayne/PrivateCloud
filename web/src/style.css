@@ -429,3 +429,16 @@ dt {
     min-width: 0;
   }
 }
+.login label {
+  display: block;
+  margin-top: 16px;
+  font-weight: 500;
+}
+.login label input {
+  display: block;
+  margin-top: 6px;
+  font-weight: 400;
+}
+.login input[readonly] {
+  color: var(--muted);
+}

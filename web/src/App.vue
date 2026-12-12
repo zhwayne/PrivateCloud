@@ -8,6 +8,8 @@ import {
 } from "@tanstack/vue-query";
 import {
   Cloud,
+  Users,
+  UserRound,
   Folder,
   FolderPlus,
   Upload,
@@ -26,6 +28,7 @@ import {
 } from "@lucide/vue";
 import {
   api,
+  ApiError,
   base,
   setSession,
   description,
@@ -34,6 +37,7 @@ import {
   type Entry,
   type Page,
 } from "./api";
+import Accounts from "./Accounts.vue";
 import Photos from "./Photos.vue";
 import { Images } from "@lucide/vue";
 import { useUploads } from "./uploads";
@@ -41,19 +45,32 @@ const route = useRoute(),
   router = useRouter(),
   cache = useQueryClient(),
   queue = useUploads();
+type Session = { username: string; role: "admin" | "user"; csrf_token: string };
+const session = ref<Session>();
+const setup = ref(false),
+  local = ref(true),
+  username = ref(""),
+  confirmPassword = ref("");
 const logged = ref(false),
   boot = ref(true),
   password = ref(""),
   error = ref(""),
   busy = ref(false);
 const askName = window.prompt.bind(window);
-const nav = [
-  ["files", "我的文件", Folder],
-  ["photos", "云端相册", Images],
-  ["transfers", "传输", ArrowDownUp],
-  ["trash", "回收站", Trash2],
-  ["status", "服务器", HardDrive],
-] as const;
+const nav = computed(
+  () =>
+    [
+      ["files", "我的文件", Folder],
+      ["photos", "云端相册", Images],
+      ["transfers", "传输", ArrowDownUp],
+      ["trash", "回收站", Trash2],
+      ["status", "服务器", HardDrive],
+      ...(session.value?.role === "admin"
+        ? [["users", "用户管理", Users] as const]
+        : []),
+      ["account", "我的账号", UserRound],
+    ] as const,
+);
 const view = computed(() => route.path.split("/")[1]);
 const folder = computed(() => String(route.params.id || ""));
 const search = ref(""),
@@ -150,27 +167,60 @@ async function guard(action: () => Promise<unknown>) {
 }
 async function signIn(initial = false) {
   busy.value = true;
+  error.value = "";
   try {
+    if (initial) {
+      const state = await api<{ required: boolean; local: boolean }>("/setup");
+      setup.value = state.required;
+      local.value = state.local;
+      if (setup.value) {
+        username.value = "admin";
+        return;
+      }
+    } else if (setup.value) {
+      if (password.value !== confirmPassword.value) {
+        error.value = "两次密码不一致";
+        return;
+      }
+      await api("/setup", "POST", { password: password.value });
+      setup.value = false;
+    }
     const res = initial
-      ? await api<{ csrf_token: string }>("/sessions/current")
-      : await api<{ csrf_token: string }>("/sessions", "POST", {
+      ? await api<Session>("/sessions/current")
+      : await api<Session>("/sessions", "POST", {
+          username: username.value.trim(),
           password: password.value,
         });
+    session.value = res;
     setSession(res.csrf_token);
     logged.value = true;
-    if (route.path === "/login" || route.path === "/")
+    if (
+      route.path === "/login" ||
+      route.path === "/" ||
+      (view.value === "users" && res.role !== "admin")
+    )
       await router.replace("/files");
     await guard(queue.restore);
   } catch (e) {
-    if (!initial) error.value = description(e);
+    if (e instanceof ApiError && e.status === 409 && setup.value) {
+      setup.value = false;
+      error.value = "管理员已设置，请登录";
+    } else if (!initial || !(e instanceof ApiError && e.status === 401))
+      error.value =
+        e instanceof ApiError && e.status === 401
+          ? "用户名或密码不正确，或账号已停用"
+          : description(e);
   } finally {
     password.value = "";
+    confirmPassword.value = "";
     busy.value = false;
     boot.value = false;
   }
 }
 function clear() {
   logged.value = false;
+  session.value = undefined;
+  username.value = "";
   queue.reset();
   setSession("");
   cache.clear();
@@ -195,6 +245,7 @@ async function refresh() {
     cache.invalidateQueries({ queryKey: ["drive"] }),
     cache.invalidateQueries({ queryKey: ["status"] }),
     cache.invalidateQueries({ queryKey: ["photos"] }),
+    cache.invalidateQueries({ queryKey: ["users"] }),
   ]);
 }
 function upload(files: FileList | null) {
@@ -404,17 +455,48 @@ const active = computed(
   <div v-else-if="!logged" class="center login">
     <form @submit.prevent="signIn(false)">
       <div class="brand"><Cloud />PrivateCloud</div>
-      <h1>登录私人云</h1>
-      <p>使用 Mac 上设置的账户密码</p>
-      <input
-        type="password"
-        aria-label="密码"
-        v-model="password"
-        placeholder="输入密码"
-        autocomplete="current-password"
-        required
-      />
-      <button class="primary" :disabled="busy">登录</button>
+      <h1>{{ setup ? "设置管理员" : "登录私人云" }}</h1>
+      <p v-if="setup && !local">请先在服务器本机通过回环地址设置管理员。</p>
+      <template v-else>
+        <p>
+          {{
+            setup
+              ? "首次使用，请为管理员 admin 设置密码。之后可在用户管理中分配账号。"
+              : "请使用管理员分配的账号登录"
+          }}
+        </p>
+        <label
+          >用户名<input
+            v-model="username"
+            :readonly="setup"
+            placeholder="输入用户名"
+            autocomplete="username"
+            maxlength="64"
+            required
+        /></label>
+        <label
+          >{{ setup ? "管理员密码" : "密码"
+          }}<input
+            type="password"
+            v-model="password"
+            :placeholder="setup ? '至少 12 个字符' : '输入密码'"
+            :autocomplete="setup ? 'new-password' : 'current-password'"
+            :minlength="setup ? 12 : undefined"
+            maxlength="256"
+            required
+        /></label>
+        <label v-if="setup"
+          >确认密码<input
+            v-model="confirmPassword"
+            type="password"
+            placeholder="再次输入密码"
+            autocomplete="new-password"
+            required
+        /></label>
+        <button class="primary" :disabled="busy">
+          {{ setup ? "设置并登录" : "登录" }}
+        </button>
+      </template>
       <p role="alert" v-if="error">{{ error }}</p>
     </form>
   </div>
@@ -453,7 +535,15 @@ const active = computed(
         <button @click="guard(refresh)" aria-label="刷新"><RefreshCw /></button>
       </header>
       <p v-if="error" role="alert">{{ error }}</p>
-      <Photos v-if="view === 'photos'" />
+      <Accounts
+        v-if="session && (view === 'account' || view === 'users')"
+        :key="view"
+        :manage="view === 'users'"
+        :username="session.username"
+        :admin="session.role === 'admin'"
+        @changed="clear"
+      />
+      <Photos v-else-if="view === 'photos'" />
       <section v-else-if="view === 'status'">
         <p v-if="status.isError.value">无法读取状态</p>
         <dl v-else-if="status.data.value">
@@ -470,18 +560,22 @@ const active = computed(
           <dd>
             {{ status.data.value.low_space ? "不足 1 GB，请释放空间" : "正常" }}
           </dd>
-          <dt>最近校验的副本</dt>
-          <dd v-if="status.data.value.backup">
-            {{ new Date(status.data.value.backup.snapshot).toLocaleString() }} ·
-            {{ status.data.value.backup.files }} 个文件 ·
-            {{
-              status.data.value.backup.same_volume
-                ? "同卷副本"
-                : "不同卷，介质独立性未验证"
-            }}
-            · {{ status.data.value.backup.issues }} 项提示
-          </dd>
-          <dd v-else>暂无校验记录</dd>
+          <template v-if="session?.role === 'admin'">
+            <dt>最近校验的副本</dt>
+            <dd v-if="status.data.value.backup">
+              {{
+                new Date(status.data.value.backup.snapshot).toLocaleString()
+              }}
+              · {{ status.data.value.backup.files }} 个文件 ·
+              {{
+                status.data.value.backup.same_volume
+                  ? "同卷副本"
+                  : "不同卷，介质独立性未验证"
+              }}
+              · {{ status.data.value.backup.issues }} 项提示
+            </dd>
+            <dd v-else>暂无校验记录</dd>
+          </template>
           <dt>设备批次</dt>
           <dd>
             <p

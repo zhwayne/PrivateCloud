@@ -301,8 +301,12 @@ func (s *service) disk() (int64, int64) {
 }
 
 func (a *request) status() any {
+	var lastBackup M
+	if a.role == "admin" {
+		lastBackup = find(a.db, "select * from backup_record order by snapshot desc limit 1")
+	}
 	free, total := a.disk()
-	return M{"free": free, "total": total, "low_space": free < 1<<30, "storage_issues": a.issues, "backup": find(a.db, "select * from backup_record order by snapshot desc limit 1"), "scans": query(a.db, "select device,epoch,sequence,completed,json_extract(manifest,'$.access') access,json_extract(manifest,'$.failures') failures,json_extract(manifest,'$.unread') unread from batch b where owner=? and sequence=(select max(sequence) from batch x where x.device=b.device and x.epoch=b.epoch)", a.owner)}
+	return M{"free": free, "total": total, "low_space": free < 1<<30, "storage_issues": a.issues, "backup": lastBackup, "scans": query(a.db, "select device,epoch,sequence,completed,json_extract(manifest,'$.access') access,json_extract(manifest,'$.failures') failures,json_extract(manifest,'$.unread') unread from batch b where owner=? and sequence=(select max(sequence) from batch x where x.device=b.device and x.epoch=b.epoch)", a.owner)}
 }
 
 func (s *service) registerDrive(m *http.ServeMux) {

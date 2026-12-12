@@ -44,10 +44,8 @@ func TestRoot(t *testing.T) {
 	if _, e := Initialize(path, "test"); e == nil {
 		t.Fatal("复用已有根")
 	}
-	if e := r.Account(password); e != nil {
-		t.Fatal(e)
-	}
-	if e := r.Account(password); e == nil {
+	r.initializeAdmin(password)
+	if _, e := protect(func() any { r.initializeAdmin(password); return nil }); e == nil {
 		t.Fatal("重复账户")
 	}
 	hash := str(one(r.db, "select password from account")["password"])
@@ -114,7 +112,7 @@ func (c client) call(method, path string, body any, status int) M {
 
 func login(t *testing.T, r *Root) client {
 	t.Helper()
-	check(r.Account(password))
+	r.initializeAdmin(password)
 	c := client{t, r.Handler(origin, ""), http.Header{"Origin": {origin}}}
 	c.call("GET", "sessions/current", nil, 401)
 	c.call("POST", "sessions", M{"password": password}, 200)
@@ -272,6 +270,7 @@ func TestUpgradeRollback(t *testing.T) {
 	up := c.start("照片", "abc")
 	c.append(up, 0, "abc", 204)
 	n := c.call("POST", up+"/complete", M{}, 200)
+	exec(r.db, "drop table account_profile")
 	exec(r.db, "drop table backup_record")
 	exec(r.db, "update alembic_version set version_num='0006'")
 	check(r.Close())

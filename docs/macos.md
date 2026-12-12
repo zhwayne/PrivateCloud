@@ -8,7 +8,7 @@
 
 ## 目标机配置
 
-1. 使用独立非管理员服务账户和专用目录，限制其访问个人目录、其他备份和私钥。使用本地支持同卷硬链接和目录同步的测试卷。新卷首次初始化前检查实际挂载和可用空间，禁止自动创建缺失卷。先按 README 构建 web，按 README 在 server-go 构建 cloud，设置下表变量，再初始化、升级和创建唯一账户。已有根严禁重新初始化。
+1. 使用独立非管理员服务账户和专用目录，限制其访问个人目录、其他备份和私钥。使用本地支持同卷硬链接和目录同步的测试卷。新卷首次初始化前检查实际挂载和可用空间，禁止自动创建缺失卷。先按 README 构建 web，按 README 在 server-go 构建 cloud，设置下表变量，再初始化或升级，在本机 Web 设置管理员后再开放已授权的局域网服务。已有根严禁重新初始化。
 2. 配置服务端证书链和私钥，连接 IP 须在受信任证书的 SAN 内。轮换前停写，替换后验证证书链、名称、有效期、登录及下载，禁止跳过客户端验证。服务直接终止 TLS，无代理或公网配置。
 3. 在 server-go 目录、服务停止时执行 `./cloud launchd "$PLIST"` 和 `plutil -lint "$PLIST"`。PLIST 指向全新的受限文件。生成器只写路径和非秘密运行参数，检查根身份及迁移版本，不能把密码或密钥内容写入 plist。启动程序使用编译产物绝对路径，移动项目或更改路径后重新生成。
 4. 仅经授权后，在专用服务用户会话内核对 plist 和证书，使用 `launchctl bootstrap "gui/$(id -u)" "$PLIST"` 加载，维护前使用 `launchctl bootout "gui/$(id -u)" "$PLIST"` 停止并确认服务已退出。参考 [Apple 的 launchd 作业说明](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)。当前方案是用户级作业，不能承诺无人登录时启动。真实登录、重启、挂载失败重试、休眠唤醒尚待验证。
@@ -30,6 +30,6 @@
 
 按 [README](../README.md) 使用 start.command。脚本为当前命令指定 colima 上下文，默认只发布 127.0.0.1:8000，Cookie 和写入 Origin 使用相同地址。容器内部通过专用 container 子命令接收网桥请求。原生 serve 仍执行原有监听与证书检查。该模式只供本机使用，禁止直接向局域网或公网发布。
 
-镜像包含 Go 服务、Web 产物和独立 FFmpeg。进程以 10001:10001 运行，根文件系统只读，持久目录在 /data/private/cloud。首次启动显式执行 init，根标识写入项目内被 Git 忽略的 .colima/identity.env。account 交互输入，密码不进入 Compose 文件或环境变量。若输入不一致，重新启动即可重试。已初始化后发现根身份不匹配或挂载缺失时，保留现场，核对原卷与配置，禁止重新初始化覆盖。
+镜像包含 Go 服务、Web 产物和独立 FFmpeg。进程以 10001:10001 运行，根文件系统只读，持久目录在 /data/private/cloud。首次启动显式执行 init，根标识写入项目内被 Git 忽略的 .colima/identity.env。初始密码只在本机 Web 设置，无终端输入。旧版升级时脚本先停止服务，由 migrate 校验并保存旧库副本，再补齐用户档案。成功后写入 .colima/schema-0008 并重启。已初始化后发现根身份不匹配或挂载缺失时，保留现场，核对原卷与配置，禁止重新初始化覆盖。
 
 Apple Silicon 默认从 Mac 下载并比对 FFmpeg 层和二进制摘要，交叉编译 Go 并独立构建 Web，最后由虚拟机内 Buildx 离线装配。Colima DNS 不可用时仍可使用此路径。Dockerfile 的默认多阶段构建需要构建机能访问外部仓库，未在本机验证该路径。不要把临时容器、镜像或同盘命名卷当作独立备份。

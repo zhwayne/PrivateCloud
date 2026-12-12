@@ -4,8 +4,21 @@ import { readFile } from "node:fs/promises";
 
 async function login(page: Page) {
   await page.goto("/");
-  await page.getByPlaceholder("输入密码").fill("isolated_browser_fixture");
-  await page.getByRole("button", { name: "登录", exact: true }).click();
+  const username = page.getByPlaceholder("输入用户名");
+  await expect(username).toBeVisible();
+  if ((await username.getAttribute("readonly")) !== null) {
+    await page
+      .getByPlaceholder("至少 12 个字符")
+      .fill("isolated_browser_fixture");
+    await page
+      .getByPlaceholder("再次输入密码")
+      .fill("isolated_browser_fixture");
+    await page.getByRole("button", { name: "设置并登录" }).click();
+  } else {
+    await username.fill("admin");
+    await page.getByPlaceholder("输入密码").fill("isolated_browser_fixture");
+    await page.getByRole("button", { name: "登录", exact: true }).click();
+  }
   await expect(page.getByRole("heading", { name: "我的文件" })).toBeVisible();
 }
 test("拖放、下载、回收和恢复", async ({ page }) => {
@@ -186,7 +199,11 @@ test("设备批次发布 Live Photo 后网页可播放并下载，来源不可�
   await login(page);
   const api = "/api/v1";
   const loginRes = await request.post(api + "/device-sessions", {
-    data: { label: "模拟设备", password: "isolated_browser_fixture" },
+    data: {
+      username: "admin",
+      label: "模拟设备",
+      password: "isolated_browser_fixture",
+    },
   });
   const token = (await loginRes.json()).access_token;
   const auth = { Authorization: "Bearer " + token };
@@ -285,4 +302,68 @@ test("设备批次发布 Live Photo 后网页可播放并下载，来源不可�
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: /pairedVideo/ }).click();
   expect(hash(await readFile(await (await download).path()))).toBe(hash(movie));
+});
+
+test("管理员分配账号、重置密码和停用，普通用户不能管理其他账号", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await login(page);
+  await page.getByRole("link", { name: "用户管理" }).click();
+  const name = "成员-" + randomUUID().slice(0, 6);
+  const old = "isolated_member_password",
+    next = "isolated_reset_password";
+  const confirm = page.getByRole("button", { name: "确认", exact: true });
+  async function setPassword(value: string) {
+    await page.getByPlaceholder("至少 12 个字符").fill(value);
+    await page.getByPlaceholder("再次输入密码").fill(value);
+    await confirm.click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: "添加用户" }).click();
+  await page.getByPlaceholder("输入用户名").fill(name);
+  await setPassword(old);
+  const row = page.locator(".person").filter({ hasText: name });
+  await expect(row).toBeVisible();
+  const user = await browser.newPage({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+  });
+  await user.goto("/");
+  await expect(user.getByText("注册")).toHaveCount(0);
+  async function loginMember(p: string) {
+    await user.getByPlaceholder("输入用户名").fill(name);
+    await user.getByPlaceholder("输入密码").fill(p);
+    await user.getByRole("button", { name: "登录", exact: true }).click();
+  }
+  await loginMember(old);
+  await expect(user.getByRole("heading", { name: "我的文件" })).toBeVisible();
+  await expect(user.getByRole("link", { name: "用户管理" })).toHaveCount(0);
+  expect((await user.request.get("/api/v1/admin/users")).status()).toBe(403);
+  await row.getByRole("button", { name: "重置密码" }).click();
+  await setPassword(next);
+  await user.reload();
+  await loginMember(old);
+  await expect(user.getByRole("alert")).toContainText("用户名或密码不正确");
+  await loginMember(next);
+  await expect(user.getByRole("heading", { name: "我的文件" })).toBeVisible();
+  await row.getByRole("button", { name: "停用" }).click();
+  await confirm.click();
+  await expect(row).toContainText("已停用");
+  expect((await user.request.get("/api/v1/nodes")).status()).toBe(401);
+  await row.getByRole("button", { name: "启用" }).click();
+  await confirm.click();
+  await expect(row).toContainText("正常");
+  await user.reload();
+  await loginMember(next);
+  await user.getByRole("link", { name: "我的账号" }).click();
+  await user.getByRole("button", { name: "修改密码" }).click();
+  await user.getByLabel("当前密码").fill(next);
+  await user.getByPlaceholder("至少 12 个字符").fill(old);
+  await user.getByPlaceholder("再次输入密码").fill(old);
+  await user.getByRole("button", { name: "确认", exact: true }).click();
+  await loginMember(old);
+  await expect(user.getByRole("heading", { name: "我的文件" })).toBeVisible();
+  await user.close();
 });

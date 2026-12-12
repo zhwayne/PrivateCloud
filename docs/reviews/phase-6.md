@@ -30,3 +30,9 @@
 默认 Colima aarch64 实例缺少 DNS 解析，使用 Mac 交叉构建和 Colima 内置 Buildx 装配 linux/arm64 镜像。未修改 DNS、全局 Docker 上下文、真实账户或原生数据根。首次测试发现卷顶层不可写，已改为以 UID 10001 使用预置的可写子目录。容器内 FFmpeg 8.0.1，健康检查通过，Mac 回环 HTTP 可达。
 
 合成账户首次初始化与重复启动通过，Chrome 6 个场景全部通过。重建镜像、移除并重建容器以及 stop 后再次启动均能重新登录，原 5 MiB 样本下载 SHA-256 相同。go vet 与 go test 通过。专用测试卷已清理，镜像保留。未验证 Intel、Dockerfile 默认在线构建、Finder 自动打开浏览器、整机重启、独立介质或实际部署。
+
+## 2026-12-12 · A6 Web 管理员与多用户
+
+干净副本运行 verify-macos.sh，通过 Go 静态检查、无 CGO 构建和测试、竞态、HTTPS、备份恢复、Web 构建、3 项 Vitest 和 7 个 Chrome 场景。双浏览器检查用户分配、重置、停用、再启用、本人改密、普通用户看不到管理入口且 API 返回 403。Go 测试覆盖首次初始化限制、跨主体文件隔离、设备令牌撤销和名称冲突回滚。upgrade-smoke.sh 通过 0006、0007 升级与旧快照恢复。
+
+先在临时 Docker 卷验证旧版初始化、新版升级和 Web 分配用户，再按授权切换现有 Colima。保留原镜像 privatecloud:before-users-32da268，迁移前在原卷 db 目录保存并校验数据库快照。重启后健康检查通过，/setup 返回 required=false。未使用现有账号密码测试，未读取个人文件内容用于测试。数据库副本不代表独立物理介质备份。

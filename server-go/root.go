@@ -114,7 +114,7 @@ func (c rootConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	values := make([]driver.Value, 2)
 	err = rows.Next(values)
 	closeErr := rows.Close()
-	if err != nil || closeErr != nil || values[0] != c.signature || (!c.migrating && values[1] != "0007") {
+	if err != nil || closeErr != nil || values[0] != c.signature || (!c.migrating && values[1] != "0008") {
 		conn.Close()
 		return nil, errors.Join(errors.New("数据库身份或版本错误"), err, closeErr)
 	}

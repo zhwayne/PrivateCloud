@@ -16,16 +16,6 @@ import (
 	cloud "privatecloud"
 )
 
-func password() string {
-	fmt.Fprint(os.Stderr, "输入密码：")
-	b, e := term.ReadPassword(int(os.Stdin.Fd()))
-	if e != nil {
-		panic(e)
-	}
-	fmt.Fprintln(os.Stderr)
-	return string(b)
-}
-
 func main() {
 	if e := run(); e != nil {
 		log.Fatal(e)
@@ -38,7 +28,7 @@ func run() error {
 	}
 	action := os.Args[1]
 	path, env, id := os.Getenv("PC_ROOT"), os.Getenv("PC_ENV"), os.Getenv("PC_IDENTITY")
-	count, ok := map[string]int{"container": 2, "health": 2, "serve": 2, "account": 2, "migrate": 2, "init": 2, "inspect": 2, "relink": 3, "backup": 3, "verify": 3, "restore": 4, "browser-test": 2, "launchd": 3}[action]
+	count, ok := map[string]int{"container": 2, "health": 2, "serve": 2, "migrate": 2, "init": 2, "inspect": 2, "relink": 3, "backup": 3, "verify": 3, "restore": 4, "browser-test": 2, "launchd": 3}[action]
 	if !ok || len(os.Args) != count {
 		fmt.Fprintln(os.Stderr, "命令或参数数量错误")
 		os.Exit(2)
@@ -112,17 +102,7 @@ func run() error {
 		return launchd(os.Args[2])
 	case "inspect", "backup", "relink":
 		return maintain(r)
-	case "account":
-		p := password()
-		if p != password() {
-			return fmt.Errorf("密码不一致")
-		}
-		return r.Account(p)
-	case "browser-test":
-		if e = r.Account("isolated_browser_fixture"); e != nil {
-			return e
-		}
-	case "serve", "container":
+	case "browser-test", "serve", "container":
 		if env == "lan" {
 			syscall.Umask(0077)
 			sink := &rotatingLog{path: filepath.Join(path, "service.log")}

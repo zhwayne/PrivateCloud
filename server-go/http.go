@@ -23,10 +23,15 @@ type service struct {
 	*Root
 	origin, path string
 	loginMu      sync.Mutex
-	attempts     []time.Time
+	attempts     []loginFailure
 	locks        [128]sync.Mutex
 	issues       int
 	checkpoint   func(string)
+}
+
+type loginFailure struct {
+	at   time.Time
+	name string
 }
 
 type request struct {
@@ -34,6 +39,7 @@ type request struct {
 	*http.Request
 	w                         http.ResponseWriter
 	owner, device, token, raw string
+	username, role            string
 	body                      M
 }
 
@@ -64,10 +70,12 @@ func (a *request) authenticate() {
 		}
 	}
 	a.token = digest(a.raw)
-	row := find(a.db, "select owner,device from login where token=? and expires>unixepoch() and revoked is null", a.token)
+	row := find(a.db, "select l.owner,l.device,p.username,p.role from login l join account_profile p on p.owner=l.owner where p.enabled=1 and l.token=? and expires>unixepoch() and revoked is null", a.token)
 	require(row != nil && (row["device"] != nil) == (len(h) > 0), 401)
 	a.owner = str(row["owner"])
 	a.device = str(row["device"])
+	a.username = str(row["username"])
+	a.role = str(row["role"])
 }
 
 func (a *request) login() any {
@@ -83,23 +91,36 @@ func (a *request) login() any {
 	next := base64.RawURLEncoding.EncodeToString(random(48))
 	device := str(a.body["device_id"])
 	if refresh {
-		require(exec(a.db, "update login set token=?,refresh=?,expires=unixepoch()+900,refresh_until=unixepoch()+2592000 where device=? and refresh=? and refresh_until>unixepoch() and revoked is null", digest(token), digest(next), device, digest(str(a.body["refresh_token"]))) == 1, 401)
+		require(exec(a.db, "update login set token=?,refresh=?,expires=unixepoch()+900,refresh_until=unixepoch()+2592000 where device=? and refresh=? and refresh_until>unixepoch() and revoked is null and owner in (select owner from account_profile where enabled=1)", digest(token), digest(next), device, digest(str(a.body["refresh_token"]))) == 1, 401)
 	} else {
 		label := str(a.body["label"])
 		password, ok := a.body["password"].(string)
 		require(ok && utf8.RuneCountInString(password) <= 256 && (web || label != "" && utf8.RuneCountInString(label) <= 80), 422)
 		a.loginMu.Lock()
 		defer a.loginMu.Unlock()
-		for len(a.attempts) > 0 && time.Since(a.attempts[0]) >= time.Minute {
+		username := strings.TrimSpace(str(a.body["username"]))
+		// 兼容旧版只提交密码的客户端，固定匹配原单账户，不枚举其他用户。
+		if _, exists := a.body["username"]; !exists {
+			username = "admin"
+		}
+		require(username != "" && utf8.RuneCountInString(username) <= 64, 422)
+		nameKey := fold(username)
+		for len(a.attempts) > 0 && time.Since(a.attempts[0].at) >= time.Minute {
 			a.attempts = a.attempts[1:]
 		}
-		if len(a.attempts) >= 5 {
+		count := 0
+		for _, v := range a.attempts {
+			if v.name == nameKey {
+				count++
+			}
+		}
+		if count >= 5 || len(a.attempts) >= 60 {
 			a.w.Header().Set("Retry-After", "60")
 			fail(429)
 		}
-		account := find(a.db, "select * from account")
+		account := find(a.db, "select a.id,a.password,p.username,p.role from account a join account_profile p on p.owner=a.id where p.name_key=? and p.enabled=1", nameKey)
 		if account == nil || !matchesPassword(str(account["password"]), password) {
-			a.attempts = append(a.attempts, time.Now())
+			a.attempts = append(a.attempts, loginFailure{time.Now(), nameKey})
 			fail(401)
 		}
 		if web {
@@ -111,7 +132,7 @@ func (a *request) login() any {
 				return nil
 			})
 			http.SetCookie(a.w, &http.Cookie{Name: "pc_session", Value: token, Path: "/", MaxAge: 43200, Secure: strings.HasPrefix(a.origin, "https:"), HttpOnly: true, SameSite: http.SameSiteStrictMode})
-			return M{"csrf_token": digest("csrf:" + token)}
+			return M{"owner": account["id"], "username": account["username"], "role": account["role"], "csrf_token": digest("csrf:" + token)}
 		}
 		device = key()
 		exec(a.db, "insert into login values(?,?,?,?,unixepoch()+900,?,unixepoch()+2592000,null)", digest(token), account["id"], device, label, digest(next))
@@ -133,7 +154,7 @@ func (a *request) sessions() any {
 		return nil
 	}
 	if strings.HasSuffix(a.URL.Path, "/current") {
-		return M{"owner": a.owner, "csrf_token": digest("csrf:" + a.raw)}
+		return M{"owner": a.owner, "username": a.username, "role": a.role, "csrf_token": digest("csrf:" + a.raw)}
 	}
 	return M{"items": query(a.db, "select device device_id,label from login where owner=? and device is not null and revoked is null", a.owner)}
 }
@@ -235,6 +256,7 @@ func (r *Root) Handler(origin, dist string) http.Handler {
 	s.routes(m, (*request).sessions, "GET sessions/current", "DELETE sessions/current", "GET device-sessions", "DELETE device-sessions/{device}")
 	s.reconcile()
 	s.routes(m, func(a *request) any { return contract }, "GET openapi.json")
+	s.registerAccounts(m)
 	s.registerDrive(m)
 	s.registerMedia(m)
 	s.registerPhotos(m)

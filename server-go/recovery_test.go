@@ -36,7 +36,7 @@ func TestCrash(t *testing.T) {
 	for _, point := range []string{"write", "intent", "linked", "published", "committed", "deleting", "unlinked"} {
 		t.Run(point, func(t *testing.T) {
 			r, path, sig := newRoot(t)
-			check(r.Account(password))
+			r.initializeAdmin(password)
 			check(r.Close())
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()

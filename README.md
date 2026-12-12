@@ -6,10 +6,12 @@
 
 ## 在 Mac 上用 Colima 打开 Web
 
-双击仓库根目录的 [start.command](start.command)，或在该目录执行 `./start.command`。首次使用在终端输入两次 12–256 个字符的密码，输入时不显示字符。以后直接双击，脚本会启动 Colima 默认实例，等待服务就绪，再打开 [本机 Web](http://127.0.0.1:8000)。关闭终端后服务继续运行。若 8000 端口被原生服务占用，请先停掉原生服务。
+双击仓库根目录的 [start.command](start.command)，或在该目录执行 `./start.command`。脚本会启动 Colima 默认实例，等待服务就绪，再打开 [本机 Web](http://127.0.0.1:8000)。关闭终端后服务继续运行。若 8000 端口被原生服务占用，请先停掉原生服务。
+
+空库第一次在浏览器设置管理员 `admin` 的密码（12–256 个字符）。从旧版升级后使用 `admin` 和原密码登录。进入「用户管理 → 添加用户」分配用户名和初始密码。没有公开注册。每人可在「我的账号」修改密码。停用账号会保留文件，停用或重置密码会让所有设备退出。
 
 - 停止应用用 `./start.command stop`，更新代码后用 `./start.command rebuild`。查看日志用 `docker --context colima compose logs --tail=50 cloud`。
-- 数据在 Colima 默认实例的 Docker 命名卷 `privatecloud_data`，与原生 PC_ROOT 隔离。首次使用是空库，不会导入或改写原来的文件。保留 `.colima/identity.env` 和 `.colima/initialized`。删除卷或 Colima 虚拟机会丢失其中的数据。测试卷不能作为唯一备份。
+- 数据在 Colima 默认实例的 Docker 命名卷 `privatecloud_data`，与原生 PC_ROOT 隔离。首次使用是空库，不会导入或改写原来的文件。保留 `.colima/identity.env`、`.colima/initialized` 和 `.colima/schema-0008`。删除卷或 Colima 虚拟机会丢失其中的数据。测试卷不能作为唯一备份。
 - 本地需要 Colima、Docker CLI 和 Compose。已有镜像时无需重新构建。Apple Silicon 首次构建还需 Go 1.27.5、Node 26、npm 和 Mac 网络，脚本使用固定摘要的 Linux FFmpeg 8.0.1 和 Colima 内的 Buildx。详情见[本机容器说明](docs/macos.md)。
 
 
@@ -32,7 +34,7 @@
 
 ## 本地隔离开发
 
-当前仓库只提供 Go 服务端。使用 Go 1.27.5，在仓库根目录执行以下命令。示例只创建仓库外的临时数据根。已有 0007 数据根直接使用对应的 PC_ROOT、PC_ENV、PC_IDENTITY，切勿再次初始化。旧版本升级前先阅读[恢复手册](docs/recovery.md)。
+当前仓库只提供 Go 服务端。使用 Go 1.27.5，在仓库根目录执行以下命令。示例只创建仓库外的临时数据根。已有 0008 数据根直接使用对应的 PC_ROOT、PC_ENV、PC_IDENTITY，切勿再次初始化。旧版本升级前先阅读[恢复手册](docs/recovery.md)。
 
 ```bash
 cd server-go
@@ -42,13 +44,12 @@ export PC_ENV=dev
 export PC_ROOT="$(cd "$(mktemp -d)" && pwd -P)/cloud"
 PC_IDENTITY=$(./cloud init)
 export PC_IDENTITY
-./cloud account
 ./cloud serve
 ```
 
 默认监听 127.0.0.1:8000。服务端 API 可单独启动，健康检查为 `GET /api/v1/health`。在 server-go 运行 `go test ./...` 和 `go vet ./...`，竞态检测使用 `go test -race ./...`。根目录和子目录权限 0700，标记与库 0600。
 
-首次执行 account 时，交互输入两次 12–256 个字符的独立测试密码。单账户，无默认密码。仅供本机隔离开发，当前 HTTP 回环 Cookie 不带 Secure，不可用于局域网。
+先构建 Web，再打开本机页面设置管理员密码。仅供本机隔离开发，当前 HTTP 回环 Cookie 不带 Secure，不可用于局域网。
 
 ## Web 网盘与相册
 

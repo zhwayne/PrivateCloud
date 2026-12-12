@@ -11,7 +11,7 @@
 
 ## 身份和传输安全
 
-- 本机初始化唯一账户，无默认密码或开放注册。使用成熟库的 [Argon2id](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) 校验密码，登录限速、失败提示统一。使用系统安全随机源生成凭证。
+- 本机 Web 初始化唯一管理员，普通账号由管理员分配，无默认密码或开放注册。使用成熟库的 [Argon2id](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) 校验密码，登录限速、失败提示统一。使用系统安全随机源生成凭证。
 - Web `POST /sessions` 登录，轮换会话 ID，使用 Secure、HttpOnly、SameSite=Strict 的 host-only Cookie。校验登录来源，后续写请求校验 Origin 和 CSRF Token，默认同源。`DELETE /sessions/current` 立即撤销。见 [OWASP 会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)。
 - iPhone `POST /device-sessions` 获取设备绑定的短期 Bearer 和可轮换刷新凭证，`POST /device-sessions/refresh` 更新。刷新凭证存 Keychain，可按设备撤销。后台任务遇 401 暂停，恢复授权后查询偏移。禁止凭证出现在 URL、日志或浏览器持久存储。
 - 局域网使用受客户端信任且主机名匹配的 HTTPS，禁止关闭证书校验。仅本机开发允许回环 HTTP。密钥放系统密钥串或仓库外受限配置，日志只记请求 ID、操作、耗时、状态和脱敏错误，过滤请求体、凭证、原名及位置数据。
@@ -41,7 +41,7 @@
 
 ## 0003 身份接口实装
 
-Web 登录 JSON 含 password，Origin 必须与 PC_HOST、PC_PORT 完全对应。登录或 GET /sessions/current 取得 csrf_token，写入使用 X-CSRF-Token。会话 12 小时，Cookie 仅在本机 HTTP 开发模式省略 Secure。单账户每分钟最多五次失败，重启重置。设备 POST /device-sessions 使用 password、label 登记新 ID，返回 device_id、access_token、refresh_token、expires_in。刷新提交 device_id 和 refresh_token，旧令牌立即失效。访问有效 15 分钟，刷新有效 30 天。Web GET /device-sessions 列出设备，DELETE /device-sessions/{device} 撤销。两端均可 DELETE /sessions/current。设备重新授权接续原身份尚待实现。
+Web 登录 JSON 含 username 和 password，Origin 必须与 PC_HOST、PC_PORT 完全对应。登录或 GET /sessions/current 取得 csrf_token，写入使用 X-CSRF-Token。会话 12 小时，Cookie 仅在本机 HTTP 开发模式省略 Secure。每个规范用户名每分钟最多五次失败，全局最多六十次，重启重置。设备 POST /device-sessions 使用 username、password、label 登记新 ID，返回 device_id、access_token、refresh_token、expires_in。刷新提交 device_id 和 refresh_token，旧令牌立即失效。访问有效 15 分钟，刷新有效 30 天。Web GET /device-sessions 列出设备，DELETE /device-sessions/{device} 撤销。两端均可 DELETE /sessions/current。设备重新授权接续原身份尚待实现。
 
 ## 0004 目录接口实装
 
@@ -68,4 +68,11 @@ POST /node-actions 使用 Idempotency-Key，items 数组 1–100 项，每项包
 
 ## 0007 维护状态
 
-GET /status 返回 free、total、low_space、storage_issues、backup 和 scans。backup 为 null 表示无本地校验记录，same_volume 只表示卷号比较结果，不证明介质独立。scans 是已发布批次的状态，不能作为手机全库完成证明。设备恢复使用离线 relink 和已有 /device-sessions/refresh，详见[恢复手册](recovery.md)。
+GET /status 返回 free、total、low_space、storage_issues、backup 和 scans。普通用户的 backup 固定为 null，管理员的 backup 为 null 表示无本地校验记录，same_volume 只表示卷号比较结果，不证明介质独立。scans 是已发布批次的状态，不能作为手机全库完成证明。设备恢复使用离线 relink 和已有 /device-sessions/refresh，详见[恢复手册](recovery.md)。
+
+## 0008 用户管理
+
+- GET /setup 返回 required 和 local。仅本机空库可通过同源 POST /setup 提交 password。管理员名固定为 admin，成功 204，重复设置 409。无注册端点。
+- 登录及 GET /sessions/current 返回 owner、username、role、csrf_token。旧客户端省略 username 时仅匹配 admin。用户名去除首尾空白后为 1–64 个字符，不含控制字符，按 NFC 和大小写折叠判重。新密码为 12–256 个字符，不能全为空格。
+- GET /admin/users 返回 items，条目只含 id、username、role、enabled。POST /admin/users 提交 username、password 创建普通用户。PATCH /admin/users/{id} 单独提交 enabled 或 password 启停或重置普通用户。仅管理员的浏览器会话可用，写入检查 Origin 和 CSRF。管理权限不授予跨用户业务读取能力。
+- PUT /account/password 提交 current_password 和 password 修改本人密码。改密、重置或停用账号会原子撤销该用户所有会话及刷新令牌，启用不会恢复旧凭证。

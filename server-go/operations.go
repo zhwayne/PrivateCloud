@@ -42,7 +42,11 @@ func audit(db database) {
 	rows := query(db, "pragma integrity_check")
 	require(len(rows) == 1 && rows[0]["integrity_check"] == "ok" && find(db, "pragma foreign_key_check") == nil, 409)
 	versions := query(db, "select version_num from alembic_version")
-	require(len(versions) == 1 && versions[0]["version_num"] == "0007", 409)
+	require(len(versions) == 1 && (versions[0]["version_num"] == "0007" || versions[0]["version_num"] == "0008"), 409)
+	if versions[0]["version_num"] == "0008" {
+		require(find(db, "select 1 from account a left join account_profile p on p.owner=a.id where p.owner is null") == nil, 409)
+		require(find(db, "select 1 from account") == nil || find(db, "select 1 from account_profile where role='admin' and enabled=1") != nil, 409)
+	}
 	for _, q := range []string{
 		"SELECT 1 FROM blob WHERE state!='ready'",
 		"SELECT 1 FROM upload WHERE state IN ('publishing','corrupt')",
@@ -127,13 +131,14 @@ func verifyBackup(folder string, complete bool) manifest {
 	var m manifest
 	d := json.NewDecoder(f)
 	check(d.Decode(&m))
-	require(d.Decode(new(any)) == io.EOF && m.Schema == "0007" && m.Format == 1, 409)
+	require(d.Decode(new(any)) == io.EOF && (m.Schema == "0007" || m.Schema == "0008") && m.Format == 1, 409)
 	path := filepath.Join(folder, "snapshot.sqlite")
 	require(checksum(path) == m.Database, 409)
 	db := openSnapshot(path, true)
 	defer db.Close()
 	rows := query(db, "select signature from volume")
 	require(len(rows) == 1 && rows[0]["signature"] == m.Signature, 409)
+	require(one(db, "select version_num from alembic_version")["version_num"] == m.Schema, 409)
 	entries := records(db)
 	for i, item := range entries {
 		path := filepath.Join(folder, item.Key)
@@ -191,7 +196,7 @@ func (s *service) backup(folder string) manifest {
 	s.snapshot(path)
 	db := openSnapshot(path, true)
 	defer db.Close()
-	m := manifest{1, "0007", "0.1.0", str(one(db, "select signature from volume")["signature"]), iso(time.Now().UTC(), "-07:00"), checksum(path), records(db), len(issues)}
+	m := manifest{1, "0008", "0.1.0", str(one(db, "select signature from volume")["signature"]), iso(time.Now().UTC(), "-07:00"), checksum(path), records(db), len(issues)}
 	for i, item := range m.Files {
 		kind := "objects"
 		if item.Kind == "stage" {
@@ -235,6 +240,13 @@ func restore(folder, path, env string) string {
 	defer db.Close()
 	// 快照不能复活已失效的凭证。保留设备来源映射，管理员可另行重连。
 	write(db, func(tx database) any {
+		if m.Schema == "0007" {
+			// 在独立副本升级，原始快照保持可由旧服务读取。
+			_, ddl, ok := strings.Cut(schema, "-- migration 0008\n")
+			require(ok, 409)
+			exec(tx, ddl)
+			exec(tx, "update alembic_version set version_num='0008'")
+		}
 		exec(tx, "update volume set signature=?", sig)
 		exec(tx, "update login set revoked=unixepoch() where device is null and revoked is null")
 		exec(tx, "update login set expires=0,refresh=null,refresh_until=0 where device is not null")

@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "PrivateCloud",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "paths": {
     "/api/v1/sessions": {
@@ -21,10 +21,12 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/WebSession"
+                }
               }
             }
           },
@@ -47,10 +49,12 @@
         "operationId": "current_api_v1_sessions_current_get",
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "成功",
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/WebSession"
+                }
               }
             }
           }
@@ -2229,6 +2233,343 @@
           }
         }
       }
+    },
+    "/api/v1/setup": {
+      "get": {
+        "summary": "读取管理员初始化状态",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "required": {
+                      "type": "boolean"
+                    },
+                    "local": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "required",
+                    "local"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "只允许空库在本机同源创建管理员",
+        "responses": {
+          "204": {
+            "description": "成功，无响应体"
+          },
+          "403": {
+            "description": "权限或来源不符"
+          },
+          "409": {
+            "description": "用户名冲突或已完成初始化"
+          },
+          "422": {
+            "description": "参数错误"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 12,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/users": {
+      "get": {
+        "summary": "管理员查看账号",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/ManagedUser"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "权限或来源不符"
+          }
+        },
+        "security": [
+          {
+            "WebCookie": []
+          }
+        ]
+      },
+      "post": {
+        "summary": "管理员创建普通用户",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedUser"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "权限或来源不符"
+          },
+          "409": {
+            "description": "用户名冲突或已完成初始化"
+          },
+          "422": {
+            "description": "参数错误"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 12,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "WebCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}": {
+      "patch": {
+        "summary": "管理员启停账号或重置密码",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedUser"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "权限或来源不符"
+          },
+          "404": {
+            "description": "账号不存在"
+          },
+          "422": {
+            "description": "参数错误"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "enabled": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "enabled"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "password": {
+                        "type": "string",
+                        "format": "password",
+                        "writeOnly": true,
+                        "minLength": 12,
+                        "maxLength": 256
+                      }
+                    },
+                    "required": [
+                      "password"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "WebCookie": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/password": {
+      "put": {
+        "summary": "修改本人密码并撤销所有会话",
+        "responses": {
+          "204": {
+            "description": "成功，无响应体"
+          },
+          "401": {
+            "description": "未登录"
+          },
+          "403": {
+            "description": "权限或来源不符"
+          },
+          "422": {
+            "description": "参数错误"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "current_password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "password": {
+                    "type": "string",
+                    "format": "password",
+                    "writeOnly": true,
+                    "minLength": 12,
+                    "maxLength": 256
+                  }
+                },
+                "required": [
+                  "current_password",
+                  "password"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "WebCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -2243,7 +2584,7 @@
           },
           "revision": {
             "type": "integer",
-            "minimum": 1.0,
+            "minimum": 1,
             "title": "Revision"
           },
           "action": {
@@ -2295,8 +2636,8 @@
           },
           "version": {
             "type": "integer",
-            "maximum": 2147483647.0,
-            "minimum": 1.0,
+            "maximum": 2147483647,
+            "minimum": 1,
             "title": "Version"
           },
           "resources": {
@@ -2395,8 +2736,8 @@
           },
           "position": {
             "type": "integer",
-            "maximum": 2147483647.0,
-            "minimum": 0.0,
+            "maximum": 2147483647,
+            "minimum": 0,
             "title": "Position",
             "default": 0
           },
@@ -2466,6 +2807,12 @@
             "maxLength": 80,
             "minLength": 1,
             "title": "Label"
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "新客户端应提交用户名。旧客户端省略时仅匹配 admin。"
           }
         },
         "type": "object",
@@ -2510,6 +2857,12 @@
             "format": "password",
             "title": "Password",
             "writeOnly": true
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "新客户端应提交用户名。旧客户端省略时仅匹配 admin。"
           }
         },
         "type": "object",
@@ -2534,7 +2887,7 @@
           },
           "base_sequence": {
             "type": "integer",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "Base Sequence"
           },
           "access": {
@@ -2559,12 +2912,12 @@
           },
           "unread": {
             "type": "integer",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "Unread"
           },
           "failures": {
             "type": "integer",
-            "minimum": 0.0,
+            "minimum": 0,
             "title": "Failures"
           },
           "assets": {
@@ -2623,8 +2976,8 @@
           },
           "position": {
             "type": "integer",
-            "maximum": 2147483647.0,
-            "minimum": 0.0,
+            "maximum": 2147483647,
+            "minimum": 0,
             "title": "Position",
             "default": 0
           },
@@ -2646,8 +2999,8 @@
         "properties": {
           "position": {
             "type": "integer",
-            "maximum": 2147483647.0,
-            "minimum": 0.0,
+            "maximum": 2147483647,
+            "minimum": 0,
             "title": "Position"
           }
         },
@@ -2708,8 +3061,8 @@
           },
           "size": {
             "type": "integer",
-            "maximum": 9.223372036854776e+18,
-            "exclusiveMinimum": 0.0,
+            "maximum": 9223372036854776000,
+            "exclusiveMinimum": 0,
             "title": "Size"
           },
           "sha256": {
@@ -2743,8 +3096,8 @@
           },
           "size": {
             "type": "integer",
-            "maximum": 9.223372036854776e+18,
-            "minimum": 0.0,
+            "maximum": 9223372036854776000,
+            "minimum": 0,
             "title": "Size"
           },
           "sha256": {
@@ -2857,8 +3210,8 @@
           },
           "position": {
             "type": "integer",
-            "maximum": 2147483647.0,
-            "minimum": 0.0,
+            "maximum": 2147483647,
+            "minimum": 0,
             "title": "Position",
             "default": 0
           }
@@ -2869,6 +3222,71 @@
           "title"
         ],
         "title": "Edit"
+      },
+      "ManagedUser": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "user"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "role",
+          "enabled"
+        ],
+        "additionalProperties": false
+      },
+      "WebSession": {
+        "type": "object",
+        "properties": {
+          "owner": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "user"
+            ]
+          },
+          "csrf_token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "username",
+          "role",
+          "csrf_token"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "securitySchemes": {
+      "WebCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "pc_session"
       }
     }
   }

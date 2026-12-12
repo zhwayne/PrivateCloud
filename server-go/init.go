@@ -55,7 +55,7 @@ func Initialize(path, env string) (string, error) {
 		return "", e
 	}
 	defer tx.Rollback()
-	if _, e = tx.Exec(schema + "\nINSERT INTO alembic_version VALUES ('0007');"); e != nil {
+	if _, e = tx.Exec(schema + "\nINSERT INTO alembic_version VALUES ('0008');"); e != nil {
 		return "", e
 	}
 	if _, e = tx.Exec("insert into volume values(?)", sig); e != nil {
@@ -67,21 +67,11 @@ func Initialize(path, env string) (string, error) {
 	return id, os.WriteFile(filepath.Join(path, ".privatecloud"), []byte(sig), 0600)
 }
 
-func (r *Root) Account(password string) error {
-	if n := utf8.RuneCountInString(password); n < 12 || n > 256 {
-		return errors.New("密码需 12 到 256 个字符")
-	}
+func passwordHash(password string) string {
+	require(utf8.RuneCountInString(password) >= 12 && utf8.RuneCountInString(password) <= 256 && strings.TrimSpace(password) != "", 422)
 	salt := random(16)
 	encode := base64.RawStdEncoding.EncodeToString
-	hash := "$argon2id$v=19$m=65536,t=3,p=4$" + encode(salt) + "$" + encode(argon2.IDKey([]byte(password), salt, 3, 65536, 4, 32))
-	res, e := r.db.Exec("insert into account select ?,? where not exists(select 1 from account)", key(), hash)
-	if e != nil {
-		return e
-	}
-	if n, _ := res.RowsAffected(); n != 1 {
-		return errors.New("账户已存在")
-	}
-	return nil
+	return "$argon2id$v=19$m=65536,t=3,p=4$" + encode(salt) + "$" + encode(argon2.IDKey([]byte(password), salt, 3, 65536, 4, 32))
 }
 
 func within(path, base string) bool {
@@ -108,9 +98,19 @@ func Migrate(path, signature string) error {
 	}
 	defer r.Close()
 	_, e = protect(func() any {
+		// 为旧单账户库保留独立的升级前数据库副本，迁移事务只增加档案表。
+		if one(r.db, "select version_num from alembic_version")["version_num"] == "0007" {
+			backup := filepath.Join(path, "db", "before-0008-"+key()+".sqlite")
+			r.snapshot(backup)
+			old := openSnapshot(backup, true)
+			defer old.Close()
+			audit(old)
+			require(one(old, "select signature from volume")["signature"] == signature, 409)
+			syncDir(filepath.Dir(backup))
+		}
 		return write(r.db, func(tx database) any {
 			version := str(one(tx, "select version_num from alembic_version")["version_num"])
-			require(len(version) == 4 && strings.HasPrefix(version, "000") && version >= "0001" && version <= "0007", 409)
+			require(len(version) == 4 && strings.HasPrefix(version, "000") && version >= "0001" && version <= "0008", 409)
 			for _, step := range strings.Split(schema, "-- migration ")[1:] {
 				next, ddl, _ := strings.Cut(step, "\n")
 				if next > version {

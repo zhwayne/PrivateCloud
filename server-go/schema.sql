@@ -90,3 +90,15 @@ CREATE INDEX member_asset ON member(asset);
 CREATE TABLE backup_record(
         snapshot TEXT PRIMARY KEY NOT NULL, files INTEGER NOT NULL,
         same_volume INTEGER NOT NULL, issues INTEGER NOT NULL);
+-- migration 0008
+CREATE TABLE account_profile(
+    owner TEXT PRIMARY KEY NOT NULL REFERENCES account(id),
+    username TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    role TEXT NOT NULL CHECK(role IN ('admin','user')),
+    enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+    CHECK(role!='admin' OR enabled=1)
+);
+CREATE UNIQUE INDEX single_admin ON account_profile(role) WHERE role='admin';
+-- 旧版只支持单账户。若旧库意外含多个主体，唯一约束让整个升级回滚。
+INSERT INTO account_profile(owner,username,name_key,role) SELECT id,'admin','admin','admin' FROM account;

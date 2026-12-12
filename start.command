@@ -15,7 +15,7 @@ if [[ ${1:-} == stop ]]; then
     compose stop
     exit 0
 fi
-if [[ ${1:-} == rebuild ]] || ! docker --context colima image inspect privatecloud:local >/dev/null 2>&1; then
+if [[ ${1:-} == rebuild ]] || [[ $(docker --context colima image inspect --format '{{index .Config.Labels "privatecloud.schema"}}' privatecloud:local 2>/dev/null || true) != 0008 ]]; then
     bash scripts/build-colima.sh
 fi
 if [[ ! -f "$state/identity.env" ]]; then
@@ -27,11 +27,12 @@ if [[ ! -f "$state/identity.env" ]]; then
     id=$(compose run --rm --no-deps -T cloud init)
     [[ $id =~ ^[a-f0-9-]{36}$ ]]
     printf 'PC_IDENTITY=%s\n' "$id" > "$state/identity.env"
-fi
-if [[ ! -e "$state/initialized" ]]; then
-    echo "首次使用，请输入两次 12–256 个字符的密码。输入时不会显示字符。"
-    compose run --rm --no-deps cloud account
-    touch "$state/initialized"
+    touch "$state/initialized" "$state/schema-0008"
+elif [[ ! -e "$state/schema-0008" ]]; then
+    # 仅升级旧卷，保持原有账户、身份和文件归属。失败时不启动新服务。
+    compose stop cloud
+    compose run --rm --no-deps -T cloud migrate
+    touch "$state/initialized" "$state/schema-0008"
 fi
 compose up -d --no-build --wait
 # Colima 将容器端口转发到 Mac 可能稍晚于容器健康检查。
