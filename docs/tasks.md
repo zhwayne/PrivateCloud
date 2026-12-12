@@ -19,12 +19,12 @@
 |O6B|6|高|HTTPS 与托管配置生成|O6A|回环 TLS、配置语法、干净全量验证|完成|61+3+6、TLS|da22f1a|
 |O6C|6|高|升级回退、重建预览和空间预警|O6B|旧版与当前版合成样本回归|完成|62+3+6，0006→0007→0006|O6C|
 |G0|6|高|冻结 Python 基线和测试样本|批准更换|go-migration.md G0|完成|64 pytest、3 Vitest、6 Chrome|G0 冻结|
-|G1|6|高|Go 最小服务与兼容实验|G0|go-migration.md G1|进行中|见 reviews/go-migration.md|G1 验证|
-|G2|6|高|存储引擎与启动对账|G1|go-migration.md G2|待办|未验|—|
-|G3|6|高|认证、网盘、传输和状态|G2|go-migration.md G3|待办|未验|—|
-|G4|6|高|相册批次、资源版本、云端管理和预览|G3|go-migration.md G4|待办|未验|—|
-|G5|6|高|维护命令、迁移、TLS、日志与托管|G4|go-migration.md G5|待办|未验|—|
-|G6|6|高|候选版本与切换演练|G5|go-migration.md G6|待办|未验|—|
+|G1|6|高|Go 最小服务与兼容实验|G0|go-migration.md G1|交接通过|见 reviews/go-migration.md|afd5bb2|
+|G2|6|高|存储引擎与启动对账|G1|go-migration.md G2|中断验证通过|见 reviews/go-migration.md|afd5bb2|
+|G3|6|高|认证、网盘、传输和状态|G2|go-migration.md G3|主要场景通过|见 reviews/go-migration.md|afd5bb2|
+|G4|6|高|相册批次、资源版本、云端管理和预览|G3|go-migration.md G4|部分通过|见 reviews/go-migration.md|afd5bb2|
+|G5|6|高|维护命令、迁移、TLS、日志与托管|G4|go-migration.md G5|部分通过|见 reviews/go-migration.md|afd5bb2|
+|G6|6|高|候选版本与切换演练|G5|go-migration.md G6|待完整验收|见 reviews/go-migration.md|afd5bb2|
 |G7|6|高|用 Go 候选版本重做 O6D、O6E|G6、目标机和介质授权|go-migration.md G7|BLOCKED|未验|—|
 |O6D|6|高|目标机服务权限与运行验证|O6C、目标 Mac 授权|托管、重启、睡眠、局域网、隔离|BLOCKED|仅回环和配置检查|—|
 |O6E|6|高|独立物理介质恢复|O6C、专用测试卷授权|断开源盘、全量核对与恢复目标|BLOCKED|仅同盘临时目录|—|

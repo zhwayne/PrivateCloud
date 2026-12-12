@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 
@@ -200,10 +201,27 @@ test("设备批次发布 Live Photo 后网页可播放并下载，来源不可�
   const png = await page.evaluate(
     () => document.createElement("canvas").toDataURL().split(",")[1],
   );
-  const movie = execFileSync("../server/.venv/bin/python", [
-    "-c",
-    "import imageio_ffmpeg,subprocess;subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-f','lavfi','-i','color=c=blue:s=160x90:d=1','-c:v','libx264','-movflags','frag_keyframe+empty_moov','-f','mp4','pipe:1'],check=True)",
-  ]);
+  const movie = execFileSync(
+    process.env.PC_FFMPEG ||
+      (existsSync("../server-go/.tools/ffmpeg")
+        ? "../server-go/.tools/ffmpeg"
+        : "ffmpeg"),
+    [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=blue:s=160x90:d=1",
+      "-c:v",
+      "libx264",
+      "-movflags",
+      "frag_keyframe+empty_moov",
+      "-f",
+      "mp4",
+      "pipe:1",
+    ],
+  );
   const bytes: Record<string, Buffer> = {
     photo: Buffer.from(png, "base64"),
     pairedVideo: movie,

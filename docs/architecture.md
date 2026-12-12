@@ -4,7 +4,7 @@
 
 ## 建议的边界
 
-按阶段建立 `server/`、`web/`、`ios/`，运行数据放仓库外。Web 静态资源与 API 同源部署，Uvicorn 加载 FastAPI 应用。即使没有 Web 构建产物也能独立启动 API。
+按阶段建立 `server-go/`、`web/`、`ios/`，运行数据放仓库外。Web 静态资源与 API 同源部署，Go net/http 直接处理请求。即使没有 Web 构建产物也能独立启动 API。
 
 | 模块 | 拥有的职责 | 调用边界 |
 | --- | --- | --- |
@@ -15,11 +15,11 @@
 | media | 缩略图和播放副本 | 只读原件，输出可丢弃缓存 |
 | operations | 健康状态、巡检、备份与恢复 | 维护模式协调写入和回收，恢复操作仅限本机 |
 
-## Python 请求周期与数据流（建议）
+## Go 请求周期与数据流
 
-1. Uvicorn 处理 ASGI 网络事件。FastAPI 路由通过依赖注入取得身份，Pydantic 验证字段类型和范围。资源归属、循环移动等业务规则由应用服务判断，数据库唯一约束处理并发冲突。
-2. 初期单进程，采用同步 SQLAlchemy。每段数据库工作在线程内创建并关闭独立 Session，事务成功提交、异常回滚。Session 跟踪对象变化，flush 只把 SQL 发送到数据库。上传等待网络时不占用写事务。参见 [SQLAlchemy Session](https://docs.sqlalchemy.org/en/20/orm/session_basics.html)。
-3. 普通同步路由可用 `def`。流式入口用 `async def` 等待请求块，逐块等待受限线程池完成阻塞写入，形成背压。直接调用同步工具函数仍会阻塞事件循环，见 [FastAPI 并发机制](https://fastapi.tiangolo.com/async/)。
+1. net/http 提供同源 Web 和 v1 路由。身份校验后按主体、设备与资源关系限制访问。
+2. 单进程持有根锁，database/sql 连接逐条检查身份、版本和外键。写事务采用 BEGIN IMMEDIATE，失败时整体回滚。
+3. 同时最多接收两块上传，每块上限 4 MiB，等待网络时不持有数据库写事务。
 4. 上传按[提交协议](storage-design.md)生成文件引用或资产资源。下载先鉴权，再按范围读取。媒体任务在业务提交后从数据库待处理记录领取，限制并发和执行时间，重启重扫未完成任务。转码失败只影响预览。
 5. 手机按[批次协议](album-design.md)提交来源变更。Web 只查询已发布状态，云端编辑独立提交。服务端无需回调手机。
 
