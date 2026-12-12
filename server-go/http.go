@@ -21,12 +21,12 @@ import (
 type service struct {
 	uploadsInFlight chan struct{}
 	*Root
-	origin, path string
-	loginMu      sync.Mutex
-	attempts     []loginFailure
-	locks        [128]sync.Mutex
-	issues       int
-	checkpoint   func(string)
+	origin, path, lanOrigin string
+	loginMu                 sync.Mutex
+	attempts                []loginFailure
+	locks                   [128]sync.Mutex
+	issues                  int
+	checkpoint              func(string)
 }
 
 type loginFailure struct {
@@ -37,6 +37,7 @@ type loginFailure struct {
 type request struct {
 	*service
 	*http.Request
+	origin                    string
 	w                         http.ResponseWriter
 	owner, device, token, raw string
 	username, role            string
@@ -214,7 +215,11 @@ func (s *service) serve(fn handler, public bool) http.HandlerFunc {
 		}()
 		require(r.ContentLength >= 0, 411)
 		require(r.ContentLength <= maxChunk, 413)
-		a := &request{service: s, Request: r, w: w, body: M{}}
+		origin := s.origin
+		if s.lanOrigin != "" && r.TLS != nil {
+			origin = s.lanOrigin
+		}
+		a := &request{origin: origin, service: s, Request: r, w: w, body: M{}}
 		if c, e := r.Cookie("pc_session"); e == nil {
 			a.raw = c.Value
 		}
@@ -247,7 +252,15 @@ func (s *service) routes(m *http.ServeMux, fn handler, patterns ...string) {
 }
 
 func (r *Root) Handler(origin, dist string) http.Handler {
+	return r.DualHandler(origin, dist, "")
+}
+
+// 两个入口共享限流、上传并发和文件锁。只按 TLS 连接选择预设来源。
+func (r *Root) DualHandler(origin, dist, lanHost string) http.Handler {
 	s := &service{uploadsInFlight: make(chan struct{}, 2), Root: r, origin: origin, path: filepath.Dir(r.marker.Name())}
+	if lanHost != "" {
+		s.lanOrigin = "https://" + lanHost
+	}
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/v1/health", s.serve(func(*request) any { return M{"status": "ok"} }, true))
 	for _, p := range []string{"sessions", "device-sessions", "device-sessions/refresh"} {
@@ -267,6 +280,10 @@ func (r *Root) Handler(origin, dist string) http.Handler {
 		m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, filepath.Join(dist, "index.html")) })
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if lanHost != "" && r.TLS != nil && r.Host != lanHost {
+			w.WriteHeader(http.StatusMisdirectedRequest)
+			return
+		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
 		if _, pattern := m.Handler(r); pattern == "" {
 			// ServeMux 默认返回纯文本，v1 的未知路由和错误方法也要携带请求号。

@@ -133,19 +133,43 @@ func run() error {
 		}
 		addr = "0.0.0.0:8000"
 	}
-	srv := &http.Server{Addr: addr, Handler: r.Handler(origin, "../web/dist"), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: time.Minute}
+	lan := os.Getenv("PC_CONTAINER_LAN")
+	lanHost := ""
+	if lan != "" {
+		if action != "container" || !net.ParseIP(lan).IsPrivate() {
+			return fmt.Errorf("局域网入口仅允许容器使用私网地址")
+		}
+		if e := validate(lan, "8443", "lan", path, "/tls/server.crt", "/tls/server.key"); e != nil {
+			return e
+		}
+		lanHost = net.JoinHostPort(lan, "8443")
+	}
+	handler := r.DualHandler(origin, "../web/dist", lanHost)
+	server := func(address string) *http.Server {
+		return &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: time.Minute}
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	done := make(chan struct{})
-	go func() { <-ctx.Done(); srv.Shutdown(context.Background()); close(done) }()
-	if cert != "" {
-		e = srv.ListenAndServeTLS(cert, key)
-	} else {
-		e = srv.ListenAndServe()
+	results := make(chan error, 2)
+	servers := []*http.Server{server(addr)}
+	if lanHost != "" {
+		https := server("0.0.0.0:8443")
+		servers = append(servers, https)
+		go func() { results <- https.ListenAndServeTLS("/tls/server.crt", "/tls/server.key") }()
 	}
-	if e == http.ErrServerClosed {
-		<-done
-		return nil
+	go func() {
+		if cert != "" {
+			results <- servers[0].ListenAndServeTLS(cert, key)
+		} else {
+			results <- servers[0].ListenAndServe()
+		}
+	}()
+	select {
+	case <-ctx.Done():
+	case e = <-results:
+	}
+	for _, srv := range servers {
+		srv.Shutdown(context.Background())
 	}
 	return e
 }

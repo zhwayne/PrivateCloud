@@ -1,0 +1,13 @@
+services:
+  cloud:
+    environment:
+      PC_CONTAINER_LAN: ${PC_LAN_IP:?}
+    ports:
+      - "127.0.0.1:18443:8443"
+    volumes:
+      - type: bind
+        source: ${PC_TLS_DIR:?}
+        target: /tls
+        read_only: true
+        bind:
+          create_host_path: false

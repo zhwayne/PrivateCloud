@@ -28,7 +28,7 @@
 
 ## Colima 本机模式
 
-按 [README](../README.md) 使用 start.command。脚本为当前命令指定 colima 上下文，默认只发布 127.0.0.1:8000，Cookie 和写入 Origin 使用相同地址。容器内部通过专用 container 子命令接收网桥请求。原生 serve 仍执行原有监听与证书检查。该模式只供本机使用，禁止直接向局域网或公网发布。
+按 [README](../README.md) 使用 start.command。脚本为当前命令指定 colima 上下文，默认只发布 127.0.0.1:8000，Cookie 和写入 Origin 使用相同地址。容器内部通过专用 container 子命令接收网桥请求。原生 serve 仍执行原有监听与证书检查。默认只供本机使用，禁止直接发布容器 HTTP 端口。局域网使用下述独立 HTTPS 入口。
 
 镜像包含 Go 服务、Web 产物和独立 FFmpeg。启动脚本使用 Mac 当前用户的 UID 运行容器，根文件系统只读，项目 data/private 挂载到容器 /data/private，数据根在其下的 cloud 目录。首次启动显式执行 init，根标识写入项目内被 Git 忽略的 data/identity.env。初始密码只在本机 Web 设置，无终端输入。已迁入项目目录的旧版库升级时脚本先停止服务，由 migrate 校验并保存旧库副本，再补齐用户档案。成功后写入 data/schema-0008 并重启。已初始化后发现根身份不匹配或挂载缺失时，保留现场，核对原卷与配置，禁止重新初始化覆盖。
 
@@ -37,3 +37,11 @@ Apple Silicon 默认从 Mac 下载并比对 FFmpeg 层和二进制摘要，交�
 迁移到另一台 Mac 时先停服，确认新项目下没有其他数据。用目标用户保留权限和隐藏文件复制整个 data/，确保文件归目标用户所有，目录位于 Colima 可写共享路径。不要同时运行两份。只需携带项目源码与 data/，无需复制 .colima/。启动后检查账号、容量和文件，验证完成前保留原副本。目录须防止误删并单独备份，避免将运行中的 SQLite 目录放在同步盘。
 
 从旧命名卷迁入时，启动脚本检测到旧卷会拒绝新建空库。先停止旧容器，创建权限 0700 的空 data/，复制旧 .colima/ 下的 identity.env、initialized 和 schema-0008（若有），使用 docker cp 从停服容器的 /data/private 复制到 data/，保留权限并核对副本后再启动。旧卷只保留切换时的状态，不会同步后续写入。
+
+### Colima 局域网 HTTPS
+
+在可信家庭网络中执行 `./start.command lan 192.168.31.167`，地址替换为 Mac 当前私网 IPv4。需要 Homebrew OpenSSL 和系统 SSH。脚本记住本机选择，之后双击即可。更换 IP 时重跑并重新分发证书。执行 `./start.command local` 关闭局域网入口，`./start.command stop` 停止两者。Colima 重启后须重跑启动脚本以恢复 SSH 转发。
+
+只向自己的设备传输 `~/Library/Application Support/PrivateCloud/tls/<IP>/PrivateCloud.cer` 并在客户端信任，绝不要发送整个目录或 server.key。参见 [Apple 证书信任说明](https://support.apple.com/zh-cn/102390)。使用 https://加上对应 IP 和端口 8443 登录。服务证书有效期 180 天，签发私钥生成后即删除。到期前停服，将对应 IP 的证书目录移至安全位置，重新执行 lan 命令生成新证书并在客户端替换信任。
+
+本机仍用回环 HTTP 初始化。局域网使用独立 TLS 监听器，宿主机 SSH 只转发指定私网地址的 TCP 流量，TLS 由同一个 Go 进程终止。两个入口共享账号、限流和文件锁，按连接选择固定 Origin，校验 HTTPS Host。没有开放公网、修改防火墙或自动导入系统信任。仅绑定 IP 不限制其他可路由到此地址的网络，勿配置公网端口映射。

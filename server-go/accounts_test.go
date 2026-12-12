@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -132,4 +133,28 @@ func TestLegacyAdministrator(t *testing.T) {
 		c.call("POST", "setup", M{"password": password}, 409)
 		check(db.Close())
 	}
+}
+
+func TestDualOrigin(t *testing.T) {
+	r, _, _ := newRoot(t)
+	const host = "192.168.31.167:8443"
+	h := r.DualHandler(origin, "", host)
+	local := client{t, h, http.Header{"Origin": {origin}}}
+	local.call("POST", "setup", M{"password": password}, 204)
+	post := func(authority, from string, status int) {
+		t.Helper()
+		req := httptest.NewRequest("POST", "https://"+authority+"/api/v1/sessions", strings.NewReader(encode(M{"username": "admin", "password": password})))
+		req.Header.Set("Origin", from)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != status {
+			t.Fatalf("状态码 %d，期望 %d", rec.Code, status)
+		}
+		if status == 200 && !strings.Contains(rec.Header().Get("Set-Cookie"), "Secure") {
+			t.Fatal("缺少安全 Cookie")
+		}
+	}
+	post("other.invalid", "https://"+host, 421)
+	post(host, origin, 403)
+	post(host, "https://"+host, 200)
 }
