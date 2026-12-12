@@ -106,3 +106,24 @@ def test_limit(client):
         )
         assert response.status_code == status
     assert response.headers["retry-after"] == "60"
+
+
+def test_contract(client):
+    url = BASE + "/openapi.json"
+    assert client.get(url).status_code == 401
+    login(client)
+    paths = client.get(url).json()["paths"]
+    for endpoint in (
+        "/nodes",
+        "/trash",
+        "/node-actions",
+        "/uploads",
+        "/device-sessions",
+        "/status",
+        "/nodes/{node}/preview",
+        "/nodes/{node}/content",
+    ):
+        assert BASE + endpoint in paths
+    patch = paths[BASE + "/uploads/{upload}"]["patch"]
+    assert "application/octet-stream" in patch["requestBody"]["content"]
+    assert "204" in patch["responses"]

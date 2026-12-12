@@ -320,6 +320,7 @@ class Storage:
 
     def finish_delete(self, key):
         dest = self.final(key)
+        (self.directory(self.root / "cache") / key).unlink(missing_ok=True)
         dest.unlink(missing_ok=True)
         sync_dir(dest.parent)
         self.change(key, "DELETE FROM blob WHERE id=:id AND state='deleting'")

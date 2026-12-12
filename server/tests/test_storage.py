@@ -155,3 +155,24 @@ def test_changed_before_publish(store):
     with pytest.raises(StorageError, match="checksum"):
         store.complete("a", key, sha(b"a"))
     assert not store.final(key).exists()
+
+
+def test_directory_replacement(store):
+    key = store.create("a", "x", 0, sha(b""))
+    store.complete("a", key)
+    path = store.final(key)
+    original = path.parent
+    moved = original.with_name("moved")
+    original.rename(moved)
+    original.symlink_to(moved)
+    with pytest.raises(StorageError):
+        store.read("a", key)
+    with pytest.raises(StorageError):
+        store.finish_delete(key)
+    assert (moved / key).exists()
+    stage = store.root / "staging"
+    stage.rename(store.root / "saved")
+    stage.symlink_to(moved)
+    with pytest.raises(StorageError):
+        store.create("a", "unsafe", 1)
+    assert len(list(moved.iterdir())) == 1

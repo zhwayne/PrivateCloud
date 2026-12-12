@@ -110,7 +110,20 @@ def get(row: Row):
     return public(row)
 
 
-@router.patch("/uploads/{upload}")
+@router.patch(
+    "/uploads/{upload}",
+    status_code=204,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/octet-stream": {
+                    "schema": {"type": "string", "format": "binary"}
+                }
+            },
+        }
+    },
+)
 async def append(
     request: Request,
     row: Row,

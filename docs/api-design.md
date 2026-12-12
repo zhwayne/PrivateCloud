@@ -54,3 +54,7 @@ GET /nodes 无参数读取当前账户根，返回 root_id。sort 支持 name、
 ## S3D 批量与永久删除
 
 POST /node-actions 使用 Idempotency-Key，items 数组 1–100 项，每项包含 node、revision、action（copy、move、trash、restore），复制和移动带 destination（parent_id、name）。结果按 index、status、成功时 node 返回。重发原批次跳过已成功项，修改参数需换键。永久删除先 GET /trash/{id}/scope，展示 count 后经用户确认将 confirmation 置于 Confirm-Deletion 请求头 DELETE /trash/{id}，两次均带相同 If-Match。包含独立回收的子项时拒绝，先单独处理或恢复父目录。
+
+## S3 预览和契约
+
+登录后 GET /api/v1/openapi.json 查看路由、参数和请求模型，返回体细节以本页及测试为准。POST、PUT、PATCH 要求 Content-Length，最大 4 MiB。GET /nodes/{id}/preview 首次请求领取任务，202 按 Retry-After 轮询，200 为不含原始元数据的 JPEG，415 表示不能预览。开发版限静态 PNG/JPEG，输入 64 MiB、2400 万像素以内，输出最长边 1600，失败仍可下载。

@@ -9,7 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from . import auth, drive, transfers
+from . import auth, drive, media, transfers
 from .database import locked_engine
 from .storage import Storage, StorageError, TargetConflict
 
@@ -25,6 +25,7 @@ def error(request, status, *, details=None, reason=None):
         410: ("expired", "上传已过期"),
         412: ("stale", "版本已变化"),
         413: ("too_large", "请求过大"),
+        415: ("unsupported_media", "不支持的媒体类型"),
         416: ("invalid_range", "范围无效"),
         507: ("no_space", "空间不足"),
         404: ("not_found", "资源不存在"),
@@ -60,9 +61,15 @@ def create_app(cfg):
             app.state.origin = f"http://{host}" + (
                 f":{cfg.port}" if cfg.port != 80 else ""
             )
-            yield
+            app.state.previews = media.Previews(app.state.storage)
+            try:
+                yield
+            finally:
+                app.state.previews.worker.shutdown(wait=True)
 
     app = FastAPI(
+        title="PrivateCloud",
+        version="1.0.0",
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
@@ -73,6 +80,7 @@ def create_app(cfg):
     app.include_router(auth.router)
     app.include_router(drive.router)
     app.include_router(transfers.router)
+    app.include_router(media.router)
 
     @app.exception_handler(StorageError)
     async def storage_error(request, exc):
@@ -108,7 +116,16 @@ def create_app(cfg):
         start = time.monotonic()
         request.state.id = uuid4().hex
         try:
-            response = await call_next(request)
+            # JSON 在进入路由前由框架解析。先限制请求大小，二进制分块另有逐段校验。
+            length = request.headers.get("content-length")
+            if request.method in ("POST", "PATCH", "PUT") and length is None:
+                response = error(request, 411)
+            elif length is not None and (
+                not length.isdecimal() or len(length) > 10 or int(length) > 4 * 1024**2
+            ):
+                response = error(request, 413)
+            else:
+                response = await call_next(request)
         except Exception as exc:  # noqa: BLE001 - HTTP 边界仅记录类型，避免泄露输入
             log.error("id=%s failure=%s", request.state.id, type(exc).__name__)
             response = error(request, 500)
@@ -131,6 +148,10 @@ def create_app(cfg):
         if getattr(exc, "headers", None):
             response.headers.update(exc.headers)
         return response
+
+    @app.get("/api/v1/openapi.json", include_in_schema=False)
+    def contract(user: auth.User):
+        return app.openapi()
 
     @app.get("/api/v1/health")
     def health():

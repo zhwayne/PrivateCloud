@@ -160,3 +160,45 @@ def test_interrupted_batch(client, monkeypatch):
     result = client.post(BASE + "/node-actions", headers=h, json=body).json()
     assert [r["status"] for r in result["items"]] == [200, 200]
     assert len(client.get(nodes).json()["items"]) == 3
+
+
+def test_other_owner(client):
+    from cloud.auth import digest
+
+    # 独立测试主体只存在于临时库，生产入口仍禁止注册第二个账户。
+    h = login(client)
+    h["Idempotency-Key"] = "cross"
+    nodes = BASE + "/nodes"
+    root = client.get(nodes).json()["root_id"]
+    private = client.post(
+        nodes, headers=h, json={"name": "secret", "parent_id": root}
+    ).json()["id"]
+    with transaction(client.app.state.engine, write=True) as s:
+        s.execute(text("INSERT INTO account VALUES('second','disabled')"))
+        s.execute(
+            text(
+                "INSERT INTO login(token,owner,device,expires) VALUES(:token,'second','second',unixepoch()+60)"
+            ),
+            {"token": digest("isolated")},
+        )
+    client.cookies.clear()
+    other = {"Authorization": "Bearer isolated", "Idempotency-Key": "cross"}
+    assert client.get(nodes, headers=other).json()["items"] == []
+    for suffix in ("", "/content", "/preview"):
+        assert (
+            client.get(nodes + "/" + private + suffix, headers=other).status_code == 404
+        )
+    result = client.post(
+        BASE + "/node-actions",
+        headers=other,
+        json={"items": [{"node": private, "action": "trash", "revision": 1}]},
+    )
+    assert result.json()["items"][0]["status"] == 404
+    assert (
+        client.post(
+            BASE + "/uploads",
+            headers=other,
+            json={"parent_id": private, "name": "x", "size": 1},
+        ).status_code
+        == 404
+    )
