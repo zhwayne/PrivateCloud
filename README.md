@@ -2,7 +2,7 @@
 
 把闲置 Mac 用作家庭局域网里的私人云。日常从浏览器管理文档和照片，后续通过原生 iPhone 客户端备份原件和可读取的相册结构。长期目标是能独立运行、定位故障，并在原盘损坏后恢复数据。
 
-**当前处于 Phase 1，基础服务开发中。** 仅有设计文档，无可运行服务。正式存放重要资料前必须通过独立介质恢复演练。
+**当前处于 Phase 2，存储开发中。** 已可在回环运行健康接口。正式存放重要资料前必须通过独立介质恢复演练。
 
 ## 已确认的技术路线
 
@@ -19,4 +19,21 @@
 3. 对照[接口契约](docs/api-design.md)、[Web](docs/web-design.md)和[iPhone](docs/ios-design.md)审阅客户端行为。
 4. 用[测试策略](docs/testing-strategy.md)检查交付条件。参与开发前阅读 [AGENTS.md](AGENTS.md)。
 
-全文的“已确认”指项目约束，“建议”指待评审的实现方案，“待定”指仍需实验或选择的问题。设计中的路径、端点和表名均为建议，尚未实现。
+全文的“已确认”指项目约束，“建议”指待评审的实现方案，“待定”指仍需实验或选择的问题。设计中的路径、端点和表名以各阶段验收记录为准。
+
+## 本地隔离开发
+
+macOS 安装 uv 后在仓库根执行以下命令。仅使用新建的临时目录，终端关闭后如需复用请先保存 PC_ROOT、PC_ENV 和 PC_IDENTITY。已初始化的目录跳过 init，先停止服务再迁移。
+
+```bash
+cd server
+uv sync --locked
+export PC_ENV=dev
+export PC_ROOT="$(cd "$(mktemp -d)" && pwd -P)/cloud"
+PC_IDENTITY=$(uv run --locked python -m cloud init)
+export PC_IDENTITY
+uv run --locked alembic upgrade head
+uv run --locked python -m cloud serve
+```
+
+默认仅监听 127.0.0.1:8000，PC_HOST 限回环，PC_PORT 可调整。访问 `GET /api/v1/health`。在 server 执行 `uv run --locked pytest`、`uv run --locked ruff check .` 或 `bash smoke.sh`。后者保留独立临时副本供排查。根目录和子目录权限 0700，标记与库 0600，拒绝符号链接。参见 [进度](docs/progress.md)。

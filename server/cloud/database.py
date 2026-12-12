@@ -1,0 +1,144 @@
+import fcntl
+import os
+import sqlite3
+import stat
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Literal
+from uuid import UUID, uuid4
+
+from alembic.migration import MigrationContext
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import create_engine, event
+from sqlalchemy.pool import NullPool
+
+BASE = Path(__file__).resolve().parents[1]
+HEAD = "0001"
+FOLDERS = ("db", "objects", "staging", "cache")
+
+
+class Settings(BaseModel, hide_input_in_errors=True, frozen=True):
+    root: Path
+    env: Literal["dev", "test"]
+    identity: UUID
+    host: Literal["127.0.0.1", "::1"] = "127.0.0.1"
+    port: int = Field(default=8000, ge=1, le=65535)
+
+    @field_validator("root")
+    @classmethod
+    def validate_root(cls, path):
+        if (
+            not path.is_absolute()
+            or path.resolve() != path
+            or path.is_relative_to(BASE.parent)
+        ):
+            raise ValueError("需要仓库外规范绝对路径")
+        return path
+
+    @classmethod
+    def load(cls, *, init=False):
+        values = {
+            k: os.environ["PC_" + k.upper()]
+            for k in cls.model_fields
+            if "PC_" + k.upper() in os.environ
+        }
+        if init:
+            values["identity"] = uuid4()
+        return cls(**values)
+
+    @property
+    def database(self):
+        return self.root / "db/cloud.sqlite"
+
+    @property
+    def marker(self):
+        return self.root / ".privatecloud"
+
+    @property
+    def signature(self):
+        return f"{self.env}:{self.identity}"
+
+
+def initialize(cfg):
+    cfg.root.mkdir(mode=0o700)
+    for folder in FOLDERS:
+        (cfg.root / folder).mkdir(mode=0o700)
+    cfg.database.touch(mode=0o600, exist_ok=False)
+    with sqlite3.connect(cfg.database, autocommit=False) as db:
+        db.execute("CREATE TABLE volume(signature TEXT PRIMARY KEY NOT NULL)")
+        db.execute("INSERT INTO volume VALUES (?)", (cfg.signature,))
+    db.close()
+    cfg.marker.touch(mode=0o600, exist_ok=False)
+    cfg.marker.write_text(cfg.signature)
+
+
+def check_layout(cfg):
+    device = cfg.root.lstat().st_dev
+    for path in [cfg.root, *(cfg.root / f for f in FOLDERS), cfg.marker, cfg.database]:
+        info = path.lstat()
+        file = path in (cfg.marker, cfg.database)
+        valid = (
+            stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+            if file
+            else stat.S_ISDIR(info.st_mode)
+        )
+        if (
+            not valid
+            or info.st_dev != device
+            or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != (0o600 if file else 0o700)
+        ):
+            raise RuntimeError("数据根布局或权限错误")
+
+
+@contextmanager
+def locked_engine(cfg, *, migrating=False):
+    check_layout(cfg)
+    with cfg.marker.open("r") as marker:
+        fcntl.flock(marker, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if marker.read() != cfg.signature:
+            raise RuntimeError("根身份不匹配")
+        engine = create_engine(
+            "sqlite://",
+            poolclass=NullPool,
+            creator=lambda: sqlite3.connect(
+                cfg.database.as_uri() + "?mode=rw", uri=True, timeout=5
+            ),
+        )
+
+        @event.listens_for(engine, "connect")
+        def configure(db, _):
+            db.isolation_level = None
+            db.execute("PRAGMA foreign_keys=ON")
+            if db.execute("SELECT signature FROM volume").fetchall() != [
+                (cfg.signature,)
+            ]:
+                raise RuntimeError("数据库身份不匹配")
+
+        @event.listens_for(engine, "begin")
+        def begin(conn):
+            conn.exec_driver_sql(
+                "BEGIN IMMEDIATE"
+                if conn.get_execution_options().get("write")
+                else "BEGIN"
+            )
+
+        try:
+            with engine.connect() as conn:
+                if (
+                    not migrating
+                    and MigrationContext.configure(conn).get_current_revision() != HEAD
+                ):
+                    raise RuntimeError("数据库版本不匹配")
+            yield engine
+        finally:
+            engine.dispose()
+
+
+@contextmanager
+def transaction(engine, *, write=False):
+    from sqlalchemy.orm import Session
+
+    with Session(engine, expire_on_commit=False) as session, session.begin():
+        session.connection(execution_options={"write": write})
+        yield session
