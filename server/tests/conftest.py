@@ -1,10 +1,13 @@
+import hashlib
 from uuid import uuid4
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from sqlalchemy import text
 
-from cloud.database import BASE, Settings, initialize
+from cloud.database import BASE, Settings, initialize, locked_engine
+from cloud.storage import Storage, TargetConflict
 
 
 def upgrade(target="head"):
@@ -24,3 +27,28 @@ def volume(tmp_path, monkeypatch):
 def ready(volume):
     upgrade()
     return volume
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def bind(session, row):
+    if row["target"] == "taken":
+        raise TargetConflict
+    session.execute(text("INSERT INTO refs VALUES(:target,:id)"), row)
+    return row["target"]
+
+
+def referenced(session, key):
+    return session.scalar(text("SELECT count(*) FROM refs WHERE blob=:id"), {"id": key})
+
+
+@pytest.fixture
+def store(ready):
+    with locked_engine(ready) as engine:
+        with engine.begin() as conn:
+            conn.exec_driver_sql(
+                "CREATE TABLE refs(name TEXT PRIMARY KEY,blob TEXT REFERENCES blob(id))"
+            )
+        yield Storage(ready.root, engine, bind)
