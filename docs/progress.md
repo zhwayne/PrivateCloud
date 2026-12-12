@@ -1,6 +1,8 @@
 # 2026-12-12 · Phase 6 目标机验收 BLOCKED
 
 Phase 0–5 已完成隔离验收，O6A–C 已完成。服务端 schema 0007，Web 独立构建后同源托管。无实际部署，未创建 iOS 工程。最近任务提交按 [任务索引](tasks.md) 和 git log 定位。
+- Colima 本机入口已通过隔离测试。双击 start.command，首次设置密码。详见 [本机容器说明](macos.md) 与 [复审](reviews/phase-6.md)。
+
 
 - 依据 ADR-014，服务端只保留 server-go。已完成源码切换、双向续传、快照互验、7 个中断点及干净副本回归。详见[验证记录](reviews/go-migration.md)。运行 bash scripts/verify-macos.sh 可复现 Go 与 Web 检查。
 - G6 仍需补齐历史场景、媒体格式、性能对照和写入后回退演练，未批准实际部署。

@@ -1,6 +1,6 @@
 # 系统架构
 
-**已确认**　Monorepo 内独立组织服务端、Web 和 iPhone。Mac 直接运行模块化单体，SQLite 与普通文件系统留在本地。初期不用 Docker、Redis 或微服务。
+**已确认**　Monorepo 内独立组织服务端、Web 和 iPhone。Mac 直接运行模块化单体，SQLite 与普通文件系统留在本地。可选用 Colima 运行单容器，沿用相同的 Web、Go 服务端和存储协议，无需 Redis 或微服务。
 
 ## 建议的边界
 

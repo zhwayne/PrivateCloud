@@ -4,6 +4,15 @@
 
 **当前处于 Phase 6，部署准备与隔离恢复验证中。** 本机网盘和相册已通过隔离验收，目标机与独立介质验收待执行。正式存放重要资料前必须通过独立介质恢复演练。
 
+## 在 Mac 上用 Colima 打开 Web
+
+双击仓库根目录的 [start.command](start.command)，或在该目录执行 `./start.command`。首次使用在终端输入两次 12–256 个字符的密码，输入时不显示字符。以后直接双击，脚本会启动 Colima 默认实例，等待服务就绪，再打开 [本机 Web](http://127.0.0.1:8000)。关闭终端后服务继续运行。若 8000 端口被原生服务占用，请先停掉原生服务。
+
+- 停止应用用 `./start.command stop`，更新代码后用 `./start.command rebuild`。查看日志用 `docker --context colima compose logs --tail=50 cloud`。
+- 数据在 Colima 默认实例的 Docker 命名卷 `privatecloud_data`，与原生 PC_ROOT 隔离。首次使用是空库，不会导入或改写原来的文件。保留 `.colima/identity.env` 和 `.colima/initialized`。删除卷或 Colima 虚拟机会丢失其中的数据。测试卷不能作为唯一备份。
+- 本地需要 Colima、Docker CLI 和 Compose。已有镜像时无需重新构建。Apple Silicon 首次构建还需 Go 1.27.5、Node 26、npm 和 Mac 网络，脚本使用固定摘要的 Linux FFmpeg 8.0.1 和 Colima 内的 Buildx。详情见[本机容器说明](docs/macos.md)。
+
+
 ## 已确认的技术路线
 
 | 产品 | 技术 |

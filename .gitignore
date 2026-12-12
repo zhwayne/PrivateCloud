@@ -18,3 +18,4 @@ test-results/
 playwright-report/
 server-go/.tools/
 /server-go/cloud
+/.colima/

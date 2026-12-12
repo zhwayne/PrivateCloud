@@ -1,0 +1,27 @@
+name: privatecloud
+services:
+  cloud:
+    image: privatecloud:local
+    build: .
+    pull_policy: never
+    restart: unless-stopped
+    stop_grace_period: 2m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    env_file:
+      - path: ${PRIVATECLOUD_STATE:-.colima}/identity.env
+        required: false
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "/bin/cloud", "health"]
+      interval: 10s
+      start_period: 2m
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+volumes:
+  data:

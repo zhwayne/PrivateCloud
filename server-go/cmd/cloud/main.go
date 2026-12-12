@@ -38,10 +38,13 @@ func run() error {
 	}
 	action := os.Args[1]
 	path, env, id := os.Getenv("PC_ROOT"), os.Getenv("PC_ENV"), os.Getenv("PC_IDENTITY")
-	count, ok := map[string]int{"serve": 2, "account": 2, "migrate": 2, "init": 2, "inspect": 2, "relink": 3, "backup": 3, "verify": 3, "restore": 4, "browser-test": 2, "launchd": 3}[action]
+	count, ok := map[string]int{"container": 2, "health": 2, "serve": 2, "account": 2, "migrate": 2, "init": 2, "inspect": 2, "relink": 3, "backup": 3, "verify": 3, "restore": 4, "browser-test": 2, "launchd": 3}[action]
 	if !ok || len(os.Args) != count {
 		fmt.Fprintln(os.Stderr, "命令或参数数量错误")
 		os.Exit(2)
+	}
+	if action == "health" {
+		return health()
 	}
 	maintain := func(root *cloud.Root) error {
 		result, e := cloud.Maintenance(root, os.Args[1:], env)
@@ -119,7 +122,7 @@ func run() error {
 		if e = r.Account("isolated_browser_fixture"); e != nil {
 			return e
 		}
-	case "serve":
+	case "serve", "container":
 		if env == "lan" {
 			syscall.Umask(0077)
 			sink := &rotatingLog{path: filepath.Join(path, "service.log")}
@@ -143,6 +146,13 @@ func run() error {
 		}
 		origin = scheme + "://" + host
 	}
+	if action == "container" {
+		// 只有专用容器入口接收网桥流量，浏览器 Origin 固定为 Mac 回环地址。
+		if _, e := os.Stat("/.dockerenv"); e != nil || env != "dev" || origin != "http://127.0.0.1:8000" {
+			return fmt.Errorf("容器只支持本机 127.0.0.1:8000")
+		}
+		addr = "0.0.0.0:8000"
+	}
 	srv := &http.Server{Addr: addr, Handler: r.Handler(origin, "../web/dist"), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: time.Minute}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -158,4 +168,17 @@ func run() error {
 		return nil
 	}
 	return e
+}
+
+func health() error {
+	client := http.Client{Timeout: 2 * time.Second}
+	res, e := client.Get("http://127.0.0.1:8000/api/v1/health")
+	if e != nil {
+		return e
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return fmt.Errorf("服务未就绪 %d", res.StatusCode)
+	}
+	return nil
 }
