@@ -1,0 +1,22 @@
+# PrivateCloud
+
+把闲置 Mac 用作家庭局域网里的私人云。日常从浏览器管理文档和照片，后续通过原生 iPhone 客户端备份原件和可读取的相册结构。长期目标是能独立运行、定位故障，并在原盘损坏后恢复数据。
+
+**当前处于 Phase 0，待审阅。** 仅有设计文档，无可运行服务。正式存放重要资料前必须通过独立介质恢复演练。
+
+## 已确认的技术路线
+
+| 产品 | 技术 |
+| --- | --- |
+| macOS 服务端 | Python 3.13、uv、FastAPI、Uvicorn、Pydantic、SQLite、SQLAlchemy、Alembic、普通文件系统、Pillow、pillow-heif、FFmpeg、pytest |
+| Web | Vue 3、TypeScript、Vite、Vue Router、Pinia、TanStack Query、Tailwind CSS、Vitest、Playwright |
+| iPhone | Swift、UIKit、Swift Concurrency、URLSession（含后台会话）、PhotoKit、Keychain、CryptoKit |
+
+## 阅读顺序
+
+1. 从[需求](docs/requirements.md)、[开发计划](docs/development-plan.md)和[决策记录](docs/decisions/README.md)了解边界、依赖与待定项。
+2. 顺着[系统架构](docs/architecture.md)查看[存储](docs/storage-design.md)、[数据库](docs/database-design.md)和[相册](docs/album-design.md)如何保存一份原件。
+3. 对照[接口契约](docs/api-design.md)、[Web](docs/web-design.md)和[iPhone](docs/ios-design.md)审阅客户端行为。
+4. 用[测试策略](docs/testing-strategy.md)检查交付条件。参与开发前阅读 [AGENTS.md](AGENTS.md)。
+
+全文的“已确认”指项目约束，“建议”指待评审的实现方案，“待定”指仍需实验或选择的问题。设计中的路径、端点和表名均为建议，尚未实现。

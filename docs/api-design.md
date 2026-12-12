@@ -1,0 +1,40 @@
+# REST API 契约草案
+
+**已确认**　两个客户端共享版本化 REST API，业务资源均需认证授权。下列为建议，按开发阶段通过 OpenAPI 和契约测试固定。
+
+## 通用规则
+
+- `/api/v1`，JSON 字段用 snake_case，ID 为不透明字符串，时间为 RFC 3339 UTC，大小和偏移为非负整数字节。新增可选字段保持兼容，破坏性变化升主版本。客户端忽略未知可选字段，保留未知媒体角色。
+- 列表接受 `limit`（建议默认 50，上限 200）、`cursor`、白名单 `sort` 和筛选项，返回 `items` 与可空 `next_cursor`。游标绑定主体、筛选、排序及末项排序值和 ID。同值按 ID 稳定排序，变更期间允许刷新重查，不用普通分页结果推断来源删除。
+- 错误示例 `{"error":{"code":"offset_conflict","message":"上传位置已变化","details":{"offset":4096},"request_id":"…"}}`。客户端按 code 处理。统一映射框架校验错误，不回显输入或内部路径。401 重新认证，403 无操作权，404 不存在或不可见，409 状态冲突，412 版本过期，413 超限，422 参数或摘要错误，429 限流，507 空间不足。
+- 修改既有对象带 `If-Match` 对应 revision。创建、复制、批量及完成请求带 `Idempotency-Key`，按主体和操作保存请求指纹与业务结果，同键异参返回 409。成功记录和写入同事务提交。批次 ID 和上传 ID 另有持久唯一约束。超出幂等保留期先查询状态，禁止盲重建。批量按项返回结果，失败项独立重试。
+
+## 身份和传输安全
+
+- 本机初始化唯一账户，无默认密码或开放注册。使用成熟库的 [Argon2id](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) 校验密码，登录限速、失败提示统一。使用系统安全随机源生成凭证。
+- Web `POST /sessions` 登录，轮换会话 ID，使用 Secure、HttpOnly、SameSite=Strict 的 host-only Cookie。校验登录来源，后续写请求校验 Origin 和 CSRF Token，默认同源。`DELETE /sessions/current` 立即撤销。见 [OWASP 会话管理](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)。
+- iPhone `POST /device-sessions` 获取设备绑定的短期 Bearer 和可轮换刷新凭证，`POST /device-sessions/refresh` 更新。刷新凭证存 Keychain，可按设备撤销。后台任务遇 401 暂停，恢复授权后查询偏移。禁止凭证出现在 URL、日志或浏览器持久存储。
+- 局域网使用受客户端信任且主机名匹配的 HTTPS，禁止关闭证书校验。仅本机开发允许回环 HTTP。密钥放系统密钥串或仓库外受限配置，日志只记请求 ID、操作、耗时、状态和脱敏错误，过滤请求体、凭证、原名及位置数据。
+- 每次读取、Range、预览、任务查询和批量子项都校验主体与目标。校验名称、实际大小、格式与解码预算。任意文档默认附件下载并使用 nosniff，禁止直接执行或同源渲染用户 HTML/SVG。预览仅开放允许的格式，限制像素、时长、进程权限和输出，禁用媒体解析器外部网络访问。见 [OWASP 上传指南](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html)。
+
+## 资源和操作
+
+| 路径 | 操作 |
+| --- | --- |
+| `GET /health`、`GET /status` | 公开最小存活信号，登录后查看容量、健康、最近独立备份及验证结果 |
+| `/nodes`、`/nodes/{id}` | GET 列表或详情，按 parent_id 或 q 查询；POST 建目录，PATCH 改名或移动，DELETE 移入回收站 |
+| `/nodes/{id}/copies`、`/node-actions` | POST 复制或批量操作，目录复制生成新树并复用原件 |
+| `/trash`、`/trash/{id}/restore`、`/trash/{id}` | GET 列表、POST 恢复、DELETE 确认永久删除 |
+| `/assets`、`/album-folders`、`/albums` | GET 时间轴和树，云端集合支持 POST、PATCH、DELETE，非空文件夹删除返回冲突 |
+| `/albums/{id}/assets/{asset_id}` | PUT 加入或改序，DELETE 移除成员 |
+| `/backup-state`、`/backup-batches`、`/backup-batches/{id}` | GET 来源进度、POST 清单、GET 批次结果；POST 子路径 `/complete` 发布，设备身份须匹配来源 |
+| `/nodes/{id}/content`、`/asset-resources/{id}/content` | GET 原件；节点和资产另有 `/preview` 子路径，生成中返回 202 |
+
+## 上传和下载
+
+1. `POST /uploads` 指定目标（父目录和名称，或批次资源槽）、size、可选 sha256，返回 id、offset、max_chunk_size、expires_at。允许 GET 列表恢复传输面板。
+2. `PATCH /uploads/{id}` 使用 application/octet-stream、Upload-Offset、Content-Length、Upload-Checksum（SHA-256 十六进制）。按序接收，成功返回 204 与新 Upload-Offset。偏移不符返回 409 和权威位置，校验失败不推进。响应丢失先 `GET /uploads/{id}` 查状态，过期返回 410 后重新建会话。DELETE 取消未发布任务。
+3. `POST /uploads/{id}/complete` 按[存储协议](storage-design.md)校验发布，返回文件或暂存资源 ID、大小和摘要。媒体批次还须单独完成。断网、429 和临时 5xx 有界退避并遵守 Retry-After。507 等待释放空间。
+4. 下载流式返回 200，支持单段 Range、206 和 Content-Range，不可满足返回 416。使用强 ETag 与 If-Range，版本变化收到 200 时丢弃旧片段。完成后比对原件摘要。
+
+**待定**　分块上限、会话和幂等结果有效期、证书签发与轮换方式。
