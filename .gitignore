@@ -19,3 +19,7 @@ playwright-report/
 server-go/.tools/
 /server-go/cloud
 /.colima/
+
+xcuserdata/
+DerivedData/
+*.xcresult/
