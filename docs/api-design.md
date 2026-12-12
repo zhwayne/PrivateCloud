@@ -42,3 +42,7 @@
 ## 0003 身份接口实装
 
 Web 登录 JSON 含 password，Origin 必须与 PC_HOST、PC_PORT 完全对应。登录或 GET /sessions/current 取得 csrf_token，写入使用 X-CSRF-Token。会话 12 小时，Cookie 仅在本机 HTTP 开发模式省略 Secure。单账户每分钟最多五次失败，重启重置。设备 POST /device-sessions 使用 password、label 登记新 ID，返回 device_id、access_token、refresh_token、expires_in。刷新提交 device_id 和 refresh_token，旧令牌立即失效。访问有效 15 分钟，刷新有效 30 天。Web GET /device-sessions 列出设备，DELETE /device-sessions/{device} 撤销。两端均可 DELETE /sessions/current。设备重新授权接续原身份尚待实现。
+
+## 0004 目录接口实装
+
+GET /nodes 无参数读取当前账户根，返回 root_id。sort 支持 name、created、size 升序，q 在整个可见树内查找。分页以排序值和 ID 排序，游标定位上一项并重查其排序值，条目消失或条件改变返回 409，目录变动后应刷新。POST /nodes 及 POST /nodes/{id}/copies 传 parent_id 和 name，带 Idempotency-Key。复制、PATCH、DELETE 和 POST 恢复使用十进制 If-Match。修改仅提交有变化的 name 或 parent_id。GET /trash 查看已回收顶点。

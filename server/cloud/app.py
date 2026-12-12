@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from . import auth
+from . import auth, drive
 from .database import locked_engine
 
 log = logging.getLogger("privatecloud")
@@ -58,6 +58,7 @@ def create_app(cfg):
     )
 
     app.include_router(auth.router)
+    app.include_router(drive.router)
 
     @app.middleware("http")
     async def trace(request: Request, call_next):
