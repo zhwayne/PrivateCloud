@@ -3,6 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { ApiError, describe } from "@/api/client";
 import * as transfersApi from "@/api/transfers";
+import { createFolder, listNodes } from "@/api/drive";
 import type { UploadSession } from "@/api/types";
 import { queryClient } from "@/app/query";
 
@@ -24,6 +25,8 @@ export type TransferTask = {
   parent: string;
   /** 非空表示上传到照片时间轴，值来自文件 MIME 推断。 */
   media: "photo" | "video" | null;
+  /** 文件夹上传时相对 last parent 的目录层级，逐级确保存在。 */
+  dirs: string[];
   size: number;
   hash?: string;
   offset: number;
@@ -37,6 +40,40 @@ export type TransferTask = {
 
 // 服务端全局只允许两个上传同时写入，客户端保持一致以免触发限流。
 const CONCURRENCY = 2;
+
+/**
+ * 文件夹上传的目录缓存。
+ * 同一层目录只创建一次；并发任务共享同一个 Promise，失败后移除以便重试。
+ */
+const folderCache = new Map<string, Promise<string>>();
+
+async function ensureFolders(
+  root: string,
+  dirs: string[],
+  signal: AbortSignal,
+): Promise<string> {
+  let parent = root;
+  for (const segment of dirs) {
+    signal.throwIfAborted();
+    const key = parent + "\u0000" + segment;
+    let pending = folderCache.get(key);
+    if (!pending) {
+      pending = (async () => {
+        const listing = await listNodes({ parent, limit: 200, signal });
+        const found = listing.items.find(
+          (node) => node.kind === "folder" && node.name === segment,
+        );
+        if (found) return found.id;
+        const created = await createFolder(parent, segment);
+        return created.id;
+      })();
+      folderCache.set(key, pending);
+      pending.catch(() => folderCache.delete(key));
+    }
+    parent = await pending;
+  }
+  return parent;
+}
 const HASH_CHUNK = 4 * 1024 * 1024;
 const SPEED_WINDOW = 600;
 
@@ -102,6 +139,10 @@ async function run(key: string) {
     if (file.size !== task.size) {
       throw new Error("文件大小与原任务不一致，请重新选择");
     }
+    // 文件夹上传先补齐目录层级；失败时任务保留并可按重试继续。
+    const parent = task.dirs.length
+      ? await ensureFolders(task.parent, task.dirs, signal)
+      : task.parent;
 
     const checksum = task.hash ?? (await hashBlob(file, signal));
     patchTask(key, { hash: checksum });
@@ -122,7 +163,7 @@ async function run(key: string) {
           )
         : await transfersApi.createUpload(
             {
-              parent_id: task.parent,
+              parent_id: parent,
               name: task.name,
               size: task.size,
               sha256: checksum,
@@ -208,11 +249,18 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
     set((state) => ({
       tasks: [
         ...state.tasks,
-        ...files.map((file) => ({
+        ...files.map((file) => {
+          const relative =
+            (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
+            "";
+          const parts = relative.split("/").filter(Boolean);
+          parts.pop();
+          return {
           key: crypto.randomUUID(),
           file,
           name: file.name,
           parent,
+          dirs: parts,
           media: media
             ? file.type.startsWith("video/")
               ? ("video" as const)
@@ -223,7 +271,8 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
           speed: 0,
           phase: "queued" as const,
           createdAt: Date.now(),
-        })),
+          };
+        }),
       ],
     }));
     pump();
@@ -256,6 +305,7 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
           id: session.id,
           name: session.name,
           parent: session.parent_id,
+          dirs: [],
           media:
             session.kind === "photo" || session.kind === "video"
               ? session.kind

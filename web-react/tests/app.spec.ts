@@ -1,4 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 const PASSWORD = "isolated-test-password";
 const PNG = Buffer.from(
@@ -96,6 +99,38 @@ test("照片：上传后进入选择模式并显示数量", async ({ page }) => 
   await expect(page.getByText("已选 1 项")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByText(/已选 1 项/)).toHaveCount(0);
+});
+
+test("文件夹上传保留目录层级", async ({ page }) => {
+  await enter(page);
+  const root = mkdtempSync(path.join(tmpdir(), "pc-upload-"));
+  const base = path.join(root, `上传目录-${Date.now().toString(36)}`);
+  mkdirSync(path.join(base, "子目录"), { recursive: true });
+  writeFileSync(path.join(base, "说明.txt"), "根目录文件\n".repeat(20));
+  writeFileSync(path.join(base, "子目录", "明细.txt"), "子目录文件\n".repeat(20));
+
+  await page.locator('input[webkitdirectory]').setInputFiles(base);
+  const folder = page.getByText(path.basename(base), { exact: true });
+  await expect(folder).toBeVisible({ timeout: 30_000 });
+  await folder.dblclick();
+  await expect(page.getByText("说明.txt", { exact: true })).toBeVisible();
+  await page.getByText("子目录", { exact: true }).dblclick();
+  await expect(page.getByText("明细.txt", { exact: true })).toBeVisible();
+});
+
+test("读取失败显示错误与重试而不是空库", async ({ page }) => {
+  await enter(page);
+  await page.route("**/api/v1/assets?**", (route) => route.abort());
+  await page.goto("/photos");
+  await expect(
+    page.getByText("网络中断，请检查连接后重试"),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "重试" })).toBeVisible();
+  await page.unroute("**/api/v1/assets?**");
+  await page.getByRole("button", { name: "重试" }).click();
+  await expect(page.getByText("网络中断，请检查连接后重试")).toHaveCount(0, {
+    timeout: 20_000,
+  });
 });
 
 test("全局搜索与深浅色切换", async ({ page }) => {

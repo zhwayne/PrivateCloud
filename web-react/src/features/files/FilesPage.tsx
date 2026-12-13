@@ -16,6 +16,7 @@ import {
   Toast,
 } from "@douyinfe/semi-ui";
 import {
+  IconChevronDown,
   IconChevronRight,
   IconCopy,
   IconDelete,
@@ -48,6 +49,12 @@ import styles from "./FilesPage.module.css";
 const PAGE_SIZE = 100;
 const BATCH_LIMIT = 100;
 const EXPORT_LIMIT = 10_000;
+
+// HTML 标准尚未把目录选择属性放进 React 类型，但 Chrome/Safari 需要这些原始属性。
+const FOLDER_INPUT_PROPS = {
+  webkitdirectory: "",
+  directory: "",
+} as unknown as React.InputHTMLAttributes<HTMLInputElement>;
 
 const SORTS: { value: NodeSort; label: string }[] = [
   { value: "name", label: "名称" },
@@ -114,6 +121,7 @@ export function FilesPage() {
   const anchorIndex = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const uploadInput = useRef<HTMLInputElement | null>(null);
+  const folderInput = useRef<HTMLInputElement | null>(null);
   const restoredFor = useRef<string | null>(null);
 
   const trail = useQuery({
@@ -737,6 +745,27 @@ export function FilesPage() {
               >
                 上传
               </Button>
+              <Dropdown
+                trigger="click"
+                position="bottomLeft"
+                render={
+                  <Dropdown.Menu>
+                    <Dropdown.Item onClick={() => uploadInput.current?.click()}>
+                      上传文件
+                    </Dropdown.Item>
+                    <Dropdown.Item onClick={() => folderInput.current?.click()}>
+                      上传文件夹
+                    </Dropdown.Item>
+                  </Dropdown.Menu>
+                }
+              >
+                <Button
+                  theme="borderless"
+                  icon={<IconChevronDown aria-hidden />}
+                  aria-label="更多上传方式"
+                  title="更多上传方式"
+                />
+              </Dropdown>
               <Button
                 theme="borderless"
                 icon={<IconPlus aria-hidden />}
@@ -1103,6 +1132,17 @@ export function FilesPage() {
         type="file"
         multiple
         hidden
+        onChange={(event) => {
+          if (event.target.files) upload(event.target.files);
+          event.target.value = "";
+        }}
+      />
+      <input
+        ref={folderInput}
+        type="file"
+        multiple
+        hidden
+        {...FOLDER_INPUT_PROPS}
         onChange={(event) => {
           if (event.target.files) upload(event.target.files);
           event.target.value = "";

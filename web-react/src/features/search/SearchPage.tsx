@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Banner, Button, Empty, Skeleton, Toast } from "@douyinfe/semi-ui";
 import { IconSearch } from "@douyinfe/semi-icons";
 import { describe } from "@/api/client";
@@ -38,22 +38,43 @@ export function SearchPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query]);
 
-  const files = useQuery({
+  const files = useInfiniteQuery({
     queryKey: ["search-nodes", query],
-    queryFn: ({ signal }) =>
-      drive.listNodes({ query, limit: 100, signal }),
+    queryFn: ({ pageParam, signal }) =>
+      drive.listNodes({ query, limit: 60, cursor: pageParam, signal }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled: query.length > 0,
     staleTime: 20_000,
   });
-  const photos = useQuery({
+  const photos = useInfiniteQuery({
     queryKey: ["search-assets", query],
-    queryFn: () => listAssets({ q: query }, { limit: 100 }),
+    queryFn: ({ pageParam }) =>
+      listAssets({ q: query }, { limit: 60, cursor: pageParam }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
     enabled: query.length > 0,
     staleTime: 20_000,
   });
 
-  const fileItems = files.data?.items ?? [];
-  const photoItems = useMemo(() => photos.data?.items ?? [], [photos.data]);
+  const fileItems = useMemo(
+    () => files.data?.pages.flatMap((page) => page.items) ?? [],
+    [files.data],
+  );
+  const photoItems = useMemo(
+    () => photos.data?.pages.flatMap((page) => page.items) ?? [],
+    [photos.data],
+  );
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const loadMore = () => {
+    if (tab === "files" && files.hasNextPage && !files.isFetchingNextPage) {
+      void files.fetchNextPage();
+    }
+    if (tab === "photos" && photos.hasNextPage && !photos.isFetchingNextPage) {
+      void photos.fetchNextPage();
+    }
+  };
 
   const openNode = (node: Node) => {
     if (node.kind === "folder") {
@@ -105,7 +126,19 @@ export function SearchPage() {
         }
       />
 
-      <div className={styles.body}>
+      <div
+        className={styles.body}
+        ref={scrollRef}
+        onScroll={(event) => {
+          const element = event.currentTarget;
+          if (
+            element.scrollHeight - element.scrollTop - element.clientHeight <
+            400
+          ) {
+            loadMore();
+          }
+        }}
+      >
         <div className={styles.tabs} role="tablist" aria-label="搜索范围">
           <button
             type="button"
@@ -199,10 +232,8 @@ export function SearchPage() {
                   ) : null}
                 </div>
               ))}
-              {files.data?.next_cursor ? (
-                <p className={styles.more}>
-                  结果较多，仅显示前 100 项。继续输入可以缩小范围。
-                </p>
+              {files.isFetchingNextPage ? (
+                <p className={styles.more}>正在加载更多结果…</p>
               ) : null}
             </div>
           )
@@ -232,6 +263,7 @@ export function SearchPage() {
             />
           </div>
         ) : (
+          <>
           <div className={styles.photoGrid}>
             {photoItems.map((asset, index) => (
               <button
@@ -245,6 +277,10 @@ export function SearchPage() {
               </button>
             ))}
           </div>
+          {photos.isFetchingNextPage ? (
+            <p className={styles.more}>正在加载更多结果…</p>
+          ) : null}
+          </>
         )}
       </div>
 
