@@ -65,6 +65,6 @@
 
 - `35-webkit-photos-dark.png`：Playwright WebKit（Safari 引擎）下的照片页深色；不等于真实 Safari。
 - 截图使用合成渐变图与统一样例名；时间、磁盘数字会随隔离根变化，不作为真实数据。
-- 1024 宽度覆盖文件、照片、相册；390 宽度覆盖文件与照片；其余页面为 1440。深色覆盖文件、照片、查看器与 WebKit 照片页。
+- 1024 宽度截图覆盖文件、照片、相册；390 宽度截图覆盖文件与照片；其余页面为 1440。自动化另在 390/1024 下遍历全部顶层路由检查横向溢出。深色覆盖文件、照片、查看器与 WebKit 照片页。
 - `34-originals.png`、`36-files-scale.png` 属于性能证据，规模与限制见[性能记录](performance.md)。
 - 测试覆盖与未验项见[阶段记录](../../reviews/web-react-rebuild/README.md)和[已知问题](../../known-issues.md)。
