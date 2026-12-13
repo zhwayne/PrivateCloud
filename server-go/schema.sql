@@ -111,3 +111,9 @@ CREATE TABLE album_cover(
  FOREIGN KEY(album,asset) REFERENCES member(album,asset) ON DELETE CASCADE
 );
 CREATE INDEX member_order ON member(album,position,asset DESC);
+
+-- migration 0010
+ALTER TABLE asset ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0,1));
+ALTER TABLE asset ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0,1));
+ALTER TABLE asset ADD COLUMN adjusted_taken TEXT;
+CREATE INDEX library_visible ON asset(owner,trashed,hidden,archived,coalesce(adjusted_taken,taken,''),id);

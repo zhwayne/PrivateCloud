@@ -19,12 +19,19 @@ with create_engine("sqlite://").begin() as db:
     )
     config.attributes["connection"] = db
     command.upgrade(config, "head")
-    assert db.exec_driver_sql("SELECT caption,trashed FROM asset").one() == ("", 0)
+    assert db.exec_driver_sql("SELECT caption,trashed,hidden,archived FROM asset").one() == ("", 0, 0, 0)
     command.downgrade(config, "0008")
     command.upgrade(config, "head")
-    assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0009"
+    assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0010"
     assert not db.exec_driver_sql("PRAGMA foreign_key_check").all()
-    db.exec_driver_sql("UPDATE asset SET trashed=-1")
+    db.exec_driver_sql("UPDATE asset SET hidden=1")
+    try:
+        command.downgrade(config, "0009")
+    except RuntimeError as error:
+        assert "升级前快照" in str(error)
+    else:
+        raise AssertionError("不应丢弃隐藏标志")
+    db.exec_driver_sql("UPDATE asset SET hidden=0,trashed=-1")
     try:
         command.downgrade(config, "0008")
     except RuntimeError as error:

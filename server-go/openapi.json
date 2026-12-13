@@ -422,6 +422,11 @@
         "summary": "Timeline",
         "operationId": "timeline_api_v1_assets_get",
         "parameters": [
+          {"name":"near","in":"query","schema":{"type":"string"},"description":"纬度,经度，各 ±0.1 度"},
+          {"name":"min_pixels","in":"query","schema":{"type":"integer","minimum":1}},
+          {"name":"subtype","in":"query","schema":{"type":"string","enum":["screenshot","panorama","burst"]}},
+          {"name":"hidden","in":"query","schema":{"type":"string","enum":["1"]}},
+          {"name":"archived","in":"query","schema":{"type":"string","enum":["1"]}},
           {
             "name": "unfiled",
             "in": "query",
@@ -2869,6 +2874,8 @@
                   "action"
                 ],
                 "properties": {
+                  "title":{"type":"string","minLength":1,"maxLength":512},
+                  "taken": {"type":"string","format":"date-time"},
                   "action": {
                     "type": "string",
                     "enum": [
@@ -2881,7 +2888,7 @@
                       "restore",
                       "purge",
                       "favorite",
-                      "unfavorite"
+                      "unfavorite", "archive", "unarchive", "hide", "unhide", "set_taken", "reset_taken", "create_album"
                     ]
                   },
                   "items": {
@@ -2929,6 +2936,8 @@
                   }
                 },
                 "allOf": [
+                  {"if":{"properties":{"action":{"const":"create_album"}}},"then":{"required":["title"]}},
+                  {"if":{"properties":{"action":{"const":"set_taken"}}},"then":{"required":["taken"]}},
                   {
                     "if": {
                       "properties": {

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBatchHistory(t *testing.T) {
@@ -569,6 +570,14 @@ func TestLibrarySearch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, cursor := range []string{"", "010000"} {
+		start := time.Now()
+		rows := c.call("GET", "assets?limit=90&cursor="+cursor, nil, 200)["items"].([]any)
+		t.Logf("100000 项，游标 %q，90 项含 HTTP 编解码 %v", cursor, time.Since(start))
+		if len(rows) != 90 || cursor != "" && rows[0].(M)["id"] != "009999" {
+			t.Fatal("深分页错位")
+		}
+	}
 	path := "assets?kind=video&from=2020-01-01T02:00:00Z&until=2020-01-01T06:00:00Z&sort=asc&limit=1&unfiled=1&q=trip%25"
 	a := c.call("GET", path, nil, 200)
 	if a["next_cursor"] != "000002" {
@@ -581,4 +590,89 @@ func TestLibrarySearch(t *testing.T) {
 	c.call("GET", path+"&cursor=000003", nil, 409)
 	c.call("GET", "assets?kind=other", nil, 422)
 	c.call("GET", "assets?from=bad", nil, 422)
+}
+
+func TestOrganizationState(t *testing.T) {
+	r, _, _ := newRoot(t)
+	c := login(t, r)
+	owner := one(r.db, "select id from account")["id"]
+	exec(r.db, "insert into asset(id,owner,source,local_id,kind,version,metadata,taken,favorite) values('p',?,'fixture','p','photo',1,'{}','2025-01-01T00:00:00+00:00',1)", owner)
+	c.headers.Set("Idempotency-Key", key())
+	album := str(c.call("POST", "albums", M{"title": "相册"}, 200)["id"])
+	exec(r.db, "insert into member values(?,'p',0)", album)
+	apply := func(action string, revision int) {
+		c.headers.Set("Idempotency-Key", key())
+		c.call("POST", "photo-actions", M{"action": action, "items": []M{{"id": "p", "revision": revision}}, "taken": "2026-01-01T08:00:00+08:00"}, 200)
+	}
+	count := func(params string, want int) {
+		t.Helper()
+		if n := len(c.call("GET", "assets?"+params, nil, 200)["items"].([]any)); n != want {
+			t.Fatalf("%s: %d", params, n)
+		}
+	}
+	create := M{"action": "create_album", "title": "整理", "items": []M{{"id": "p", "revision": 2}}}
+	c.headers.Set("Idempotency-Key", key())
+	c.call("POST", "photo-actions", create, 412)
+	if num(one(r.db, "select count(*) n from collection where title='整理'")["n"]) != 0 {
+		t.Fatal("失败遗留空相册")
+	}
+	create["items"] = []M{{"id": "p", "revision": 1}}
+	c.headers.Set("Idempotency-Key", key())
+	result := c.call("POST", "photo-actions", create, 200)
+	if c.call("POST", "photo-actions", create, 200)["album"] != result["album"] {
+		t.Fatal("幂等重试创建重复相册")
+	}
+	count("album="+str(result["album"]), 1)
+	count("subtype=screenshot", 0)
+	exec(r.db, `update asset set metadata='{"screenshot":true,"width":4000,"height":3000,"latitude":30.1,"longitude":179.98}' where id='p'`)
+	count("subtype=screenshot&min_pixels=12000000&near=30.11,-179.99", 1)
+	count("near=31,179.98", 0)
+	count("min_pixels=12000001", 0)
+	c.call("GET", "assets?near=NaN,0", nil, 422)
+	apply("set_taken", 1)
+	count("from=2026-01-01T00:00:00Z", 1)
+	apply("archive", 2)
+	count("", 0)
+	count("album="+album, 1)
+	count("favorite=1", 1)
+	apply("hide", 3)
+	count("hidden=1", 1)
+	count("album="+album, 0)
+	count("archived=1", 0)
+	if num(c.call("GET", "albums/"+album, nil, 200)["asset_count"]) != 0 {
+		t.Fatal("隐藏项计数泄漏")
+	}
+	apply("trash", 4)
+	count("trash=1", 1)
+	apply("restore", 5)
+	count("hidden=1", 1)
+	apply("unhide", 6)
+	count("archived=1", 1)
+	count("album="+album, 1)
+	apply("unarchive", 7)
+	apply("reset_taken", 8)
+	count("from=2026-01-01T00:00:00Z", 0)
+	count("favorite=1", 1)
+}
+
+func TestUpgradeVisibility(t *testing.T) {
+	r, path, sig := newRoot(t)
+	c := login(t, r)
+	up := c.start("fixture.png", "shared")
+	c.append(up, 0, "shared", 204)
+	c.call("POST", up+"/complete", M{}, 200)
+	owner := one(r.db, "select id from account")["id"]
+	blob := strings.TrimPrefix(up, "uploads/")
+	exec(r.db, "drop index library_visible; alter table asset drop column adjusted_taken; alter table asset drop column hidden; alter table asset drop column archived; update alembic_version set version_num='0009'")
+	exec(r.db, "insert into asset(id,owner,source,local_id,kind,version,metadata,caption,trashed) values('a',?,'fixture','a','photo',1,'{}','保留',123)", owner)
+	exec(r.db, "insert into resource(id,asset,local_id,version,resource_key,role,name,media_type,position,size,digest,blob) values('p','a','a',1,'p','photo','p','image/jpeg',0,6,?,?)", digest("shared"), blob)
+	check(r.Close())
+	check(Migrate(path, sig))
+	db, e := OpenRoot(path, sig)
+	check(e)
+	defer db.Close()
+	row := one(db.db, "select * from asset where id='a'")
+	if row["caption"] != "保留" || num(row["trashed"]) != 123 || row["adjusted_taken"] != nil || num(row["hidden"]) != 0 || num(row["archived"]) != 0 {
+		t.Fatal(row)
+	}
 }

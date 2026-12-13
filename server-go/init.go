@@ -20,6 +20,15 @@ import (
 //go:embed schema.sql
 var schema string
 
+const currentSchema = "0010"
+
+// 只允许已知可审计的旧版本作为快照来源，恢复和原根升级共用同一顺序。
+var snapshotUpgrade = map[string]string{"0007": "0008", "0008": "0009", "0009": currentSchema}
+
+func supportedSnapshot(version string) bool {
+	return version == currentSchema || snapshotUpgrade[version] != ""
+}
+
 func key() string         { return hex.EncodeToString(random(16)) }
 func random(n int) []byte { b := make([]byte, n); rand.Read(b); return b }
 
@@ -55,7 +64,7 @@ func Initialize(path, env string) (string, error) {
 		return "", e
 	}
 	defer tx.Rollback()
-	if _, e = tx.Exec(schema + "\nINSERT INTO alembic_version VALUES ('0009');"); e != nil {
+	if _, e = tx.Exec(schema + "\nINSERT INTO alembic_version VALUES ('0010');"); e != nil {
 		return "", e
 	}
 	if _, e = tx.Exec("insert into volume values(?)", sig); e != nil {
@@ -99,8 +108,8 @@ func Migrate(path, signature string) error {
 	defer r.Close()
 	_, e = protect(func() any {
 		// 为可审计的旧库保留升级前副本。
-		if v := str(one(r.db, "select version_num from alembic_version")["version_num"]); v == "0007" || v == "0008" {
-			next := map[string]string{"0007": "0008", "0008": "0009"}[v]
+		version := str(one(r.db, "select version_num from alembic_version")["version_num"])
+		if next := snapshotUpgrade[version]; next != "" {
 			backup := filepath.Join(path, "db", "before-"+next+"-"+key()+".sqlite")
 			r.snapshot(backup)
 			old := openSnapshot(backup, true)
@@ -111,7 +120,7 @@ func Migrate(path, signature string) error {
 		}
 		return write(r.db, func(tx database) any {
 			version := str(one(tx, "select version_num from alembic_version")["version_num"])
-			require(len(version) == 4 && strings.HasPrefix(version, "000") && version >= "0001" && version <= "0009", 409)
+			require(len(version) == 4 && ((strings.HasPrefix(version, "000") && version >= "0001" && version <= "0009") || version == currentSchema), 409)
 			for _, step := range strings.Split(schema, "-- migration ")[1:] {
 				next, ddl, _ := strings.Cut(step, "\n")
 				if next > version {

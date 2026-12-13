@@ -342,5 +342,5 @@ func TestAPIErrorEnvelope(t *testing.T) {
 }
 
 func rollbackAlbums(db database) {
-	exec(db, "drop table album_cover; drop index member_order; drop index asset_trash; alter table asset drop column caption; alter table asset drop column trashed")
+	exec(db, "drop index library_visible; alter table asset drop column adjusted_taken; alter table asset drop column hidden; alter table asset drop column archived; drop table album_cover; drop index member_order; drop index asset_trash; alter table asset drop column caption; alter table asset drop column trashed")
 }

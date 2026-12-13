@@ -12,6 +12,10 @@ func assetInfo(r M) M {
 	var meta M
 	check(json.Unmarshal([]byte(str(r["metadata"])), &meta))
 	r["metadata"] = meta
+	r["original_taken"] = r["taken"]
+	if r["adjusted_taken"] != nil {
+		r["taken"] = r["adjusted_taken"]
+	}
 	return r
 }
 
@@ -26,7 +30,9 @@ func (a *request) timeline() any {
 	album := q.Get("album")
 	limit := pageLimit(a)
 	sql := " from asset a "
-	order := "coalesce(a.taken,'')"
+	// 与 library_visible 索引和分页游标使用同一表达式，未知时间在倒序末尾。
+	const captured = "coalesce(a.adjusted_taken,a.taken,'')"
+	order := captured
 	args := []any{}
 	if album != "" {
 		a.collection(a.db, album, "album", false)
@@ -42,9 +48,43 @@ func (a *request) timeline() any {
 		order = "a.trashed"
 	} else {
 		sql += " and a.trashed=0"
+		if q.Get("hidden") == "1" {
+			require(album == "", 422)
+			sql += " and a.hidden=1"
+		} else {
+			sql += " and a.hidden=0"
+		}
+		if q.Get("archived") == "1" {
+			sql += " and a.archived=1"
+		} else if album == "" && q.Get("favorite") != "1" && q.Get("hidden") != "1" && q.Get("q") == "" && q.Get("source") == "" && q.Get("duplicates") != "1" {
+			sql += " and a.archived=0"
+		}
 	}
 	if q.Get("favorite") == "1" {
 		sql += " and a.favorite=1"
+	}
+	if subtype := q.Get("subtype"); subtype != "" {
+		require(subtype == "screenshot" || subtype == "panorama" || subtype == "burst", 422)
+		sql += " and json_type(a.metadata,?)='true'"
+		args = append(args, "$."+subtype)
+	}
+	if raw := q.Get("min_pixels"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		require(err == nil && n > 0, 422)
+		sql += ` and json_type(a.metadata,'$.width')='integer' and json_type(a.metadata,'$.height')='integer'
+ and json_extract(a.metadata,'$.width')*json_extract(a.metadata,'$.height')>=?`
+		args = append(args, n)
+	}
+	if raw := q.Get("near"); raw != "" {
+		lat, lon, ok := strings.Cut(raw, ",")
+		y, e1 := strconv.ParseFloat(strings.TrimSpace(lat), 64)
+		x, e2 := strconv.ParseFloat(strings.TrimSpace(lon), 64)
+		require(ok && e1 == nil && e2 == nil && y >= -90 && y <= 90 && x >= -180 && x <= 180, 422)
+		// 以经纬度窗口检索，跨越国际日期变更线时也纳入另一侧。
+		sql += ` and json_type(a.metadata,'$.latitude') in ('integer','real') and json_type(a.metadata,'$.longitude') in ('integer','real')
+ and abs(json_extract(a.metadata,'$.latitude')-?)<=0.1
+ and (abs(json_extract(a.metadata,'$.longitude')-?)<=0.1 or abs(json_extract(a.metadata,'$.longitude')-?)>=359.9)`
+		args = append(args, y, x, x)
 	}
 	if src := q.Get("source"); src != "" {
 		sql += " and a.source=?"
@@ -67,9 +107,9 @@ func (a *request) timeline() any {
  select id,count(*) over(partition by kind,signature) copies from (
  select x.id,x.kind,json_group_array(json_array(r.role,r.digest,r.size) order by r.role,r.digest,r.size) signature
  from asset x join resource r on r.asset=x.id and r.version=x.version
- where x.owner=? and x.trashed=0 group by x.id
+ where x.owner=? and x.trashed=0 and x.hidden=? group by x.id
  )) where copies>1)`
-		args = append(args, a.owner)
+		args = append(args, a.owner, q.Get("hidden") == "1")
 	}
 	if kind := q.Get("kind"); kind != "" {
 		require(kind == "photo" || kind == "video" || kind == "live" || kind == "raw", 422)
@@ -85,12 +125,15 @@ func (a *request) timeline() any {
 	}
 	// 客户端将本地日界换成 UTC 秒；半开区间包含结束日前的所有小数秒。
 	start, end := q.Get("from"), q.Get("until")
+	if end != "" && start == "" {
+		sql += " and " + captured + ">''"
+	}
 	require(start == "" || end == "" || start < end, 422)
 	for i, bound := range []string{start, end} {
 		if bound != "" {
 			t, err := time.Parse(time.RFC3339, bound)
 			require(err == nil && t.UTC().Format(time.RFC3339) == bound, 422)
-			sql += " and a.taken " + []string{">=", "<"}[i] + " ?"
+			sql += " and " + captured + " " + []string{">=", "<"}[i] + " ?"
 			args = append(args, strings.TrimSuffix(bound, "Z"))
 		}
 	}
@@ -102,12 +145,13 @@ func (a *request) timeline() any {
 	if c := q.Get("cursor"); c != "" {
 		last := find(a.db, "select "+order+" v"+sql+" and a.id=?", append(args, c)...)
 		require(last != nil, 409)
+		// SQLite 对表达式索引的元组比较可能从首行扫描，额外指定首列界限以定位深页。
+		if order == captured {
+			sql += " and " + captured + cmp + "=?"
+			args = append(args, last["v"])
+		}
 		sql += " and (" + order + ",a.id)" + cmp + "(?,?)"
 		args = append(args, last["v"], c)
-	}
-	// SQLite 的 NULL 在升序排最前，与游标空串语义一致。直接按列排序可使用 timeline 索引。
-	if album == "" && q.Get("trash") != "1" {
-		order = "a.taken"
 	}
 	rows := query(a.db, "select a.*"+sql+" order by "+order+dir+",a.id"+dir+" limit ?", append(args, limit+1)...)
 	var cursor any
@@ -214,6 +258,16 @@ func defaults(m, values M) {
 	}
 }
 
+func (a *request) newRootAlbum(tx database, title string) string {
+	title = strings.TrimSpace(title)
+	require(title != "" && len([]rune(title)) <= 512, 422)
+	src := "cloud:" + a.owner
+	pos := nextIn(tx, "select coalesce(max(position),-1)+1 n from collection where source=? and parent is null", src)
+	id := key()
+	exec(tx, "insert into collection(id,owner,source,local_id,kind,title,position) values(?,?,?,?,'album',?,?)", id, a.owner, src, id, title, pos)
+	return id
+}
+
 func (a *request) collections() any {
 	kind := "album"
 	if strings.HasPrefix(a.URL.Path, "/api/v1/album-folders") {
@@ -231,10 +285,8 @@ func (a *request) collections() any {
 			rev := a.version()
 			return a.once(tx, "copy-album", []any{id, rev, title}, func() any {
 				require(a.collection(tx, id, "album", false)["revision"] == rev, 412)
-				pos := nextIn(tx, "select coalesce(max(position),-1)+1 n from collection where source=? and parent is null", src)
-				copyID := key()
-				exec(tx, "insert into collection(id,owner,source,local_id,kind,title,position) values(?,?,?,?,'album',?,?)", copyID, a.owner, src, copyID, title, pos)
-				exec(tx, "insert into member select ?,m.asset,m.position from member m join asset a on a.id=m.asset where m.album=? and a.trashed=0", copyID, id)
+				copyID := a.newRootAlbum(tx, title)
+				exec(tx, "insert into member select ?,m.asset,m.position from member m join asset a on a.id=m.asset where m.album=? and a.trashed=0 and a.hidden=0", copyID, id)
 				return a.collection(tx, copyID, "album", true)
 			})
 		}
@@ -326,7 +378,7 @@ func (a *request) photoUsage() any {
 	return M{"items": query(a.db, `select a.source,a.kind,max(l.label) label,count(distinct a.id) assets,coalesce(sum(r.size),0) bytes
  from asset a left join resource r on r.asset=a.id and r.version=a.version
  left join login l on l.owner=a.owner and l.device=substr(a.source,1,instr(a.source,':')-1)
- where a.owner=? and a.trashed=0 group by a.source,a.kind order by bytes desc,a.source,a.kind`, a.owner)}
+ where a.owner=? and a.trashed=0 and a.hidden=0 group by a.source,a.kind order by bytes desc,a.source,a.kind`, a.owner)}
 }
 
 func (s *service) registerPhotos(m *http.ServeMux) {

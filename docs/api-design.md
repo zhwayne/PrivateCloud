@@ -108,3 +108,12 @@ POST /photo-actions 原子执行，传 action 和 items（1–500 项，每项�
 
 ### v1 图库检索
 GET /assets 保留原参数，新增 q（当前版本文件名或说明，ASCII 忽略大小写）、kind（photo/video/live/raw）、from 和 until（UTC 整秒 Z，左闭右开，未知拍摄时间不匹配）、sort=asc 反转当前顺序（时间轴未知时间排在最前，默认倒序末尾）、unfiled=1（无自建相册成员）、source（精确来源）、extension（不带点）、min_bytes（当前版本总字节）、duplicates=1（同一账户在库资产有相同类型及完整角色、摘要、大小多重集，不能与回收站组合）。所有条件取交集，改变条件清空游标。GET /photo-usage 返回 items，按 source 和 kind 列出 label、assets、bytes。仅计当前在库逻辑资源，不表示物理占用或可回收空间。
+
+### 0010 的 v1 增量
+
+- GET /assets 返回 hidden、archived 整数标志，original_taken 是最新来源时间，adjusted_taken 是云端覆盖，taken 为有效展示时间。日期过滤与排序使用有效时间。GET /assets/{id} 同义。
+- 默认时间轴排除隐藏和归档。归档保留在相册、收藏、文件名或说明检索、来源和判重结果。archived=1 单查归档，hidden=1 只看隐藏，可叠加归档。隐藏项不计入相册数量、封面、可见成员复制和容量面板。回收站保留两个状态，恢复后仍生效。隐藏不阻断已授权的按 ID 访问。
+- POST /photo-actions 增加 archive、unarchive、hide、unhide、set_taken、reset_taken。set_taken 传顶层 taken（RFC3339），所选项统一设为同一时刻，reset_taken 恢复来源值。沿用 500 项上限、版本前置条件和幂等键。不更改原件、EXIF、来源相册或手机图库。旧服务无法理解新增命令，先升级服务端。
+
+- POST /photo-actions 的 create_album 传 title 和 items，在根目录建云端相册并按提交顺序追加成员，返回 album（ID）和 count。任一项过期或不存在则创建与加入同时回滚。
+- GET /assets 增加 subtype（screenshot、panorama、burst，只匹配 JSON 布尔真）、min_pixels（正整数，宽乘高）、near（纬度,经度，两轴各 ±0.1°，支持跨日期变更线）。无位置或尺寸的资产不匹配对应条件。坐标窗口不等价于地名检索或固定距离半径。手机上传 metadata 增加同名布尔字段，不上传连拍标识。旧资产不触发强制重新上传。

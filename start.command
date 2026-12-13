@@ -17,7 +17,7 @@ if [[ ${1:-} == stop ]]; then
     compose stop
     exit 0
 fi
-if [[ ${1:-} == rebuild ]] || [[ $(docker --context colima image inspect --format '{{index .Config.Labels "privatecloud.storage"}}:{{index .Config.Labels "privatecloud.schema"}}' privatecloud:local 2>/dev/null || true) != bind-v2:0009 ]]; then
+if [[ ${1:-} == rebuild ]] || [[ $(docker --context colima image inspect --format '{{index .Config.Labels "privatecloud.storage"}}:{{index .Config.Labels "privatecloud.schema"}}' privatecloud:local 2>/dev/null || true) != bind-v2:0010 ]]; then
     bash scripts/build-colima.sh
 fi
 if [[ -L data || -L data/private || -L data/identity.env ]]; then
@@ -34,12 +34,12 @@ if [[ ! -f "$state/identity.env" ]]; then
     id=$(compose run --rm --no-deps -T cloud init)
     [[ $id =~ ^[a-f0-9-]{36}$ ]]
     printf 'PC_IDENTITY=%s\n' "$id" > "$state/identity.env"
-    touch "$state/initialized" "$state/schema-0009"
-elif [[ ! -e "$state/schema-0009" ]]; then
+    touch "$state/initialized" "$state/schema-0010"
+elif [[ ! -e "$state/schema-0010" ]]; then
     # 仅升级旧卷，保持原有账户、身份和文件归属。失败时不启动新服务。
     compose stop cloud
     compose run --rm --no-deps -T cloud migrate
-    touch "$state/initialized" "$state/schema-0009"
+    touch "$state/initialized" "$state/schema-0010"
 fi
 mkdir -p .colima
 touch .colima/initialized
