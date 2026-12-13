@@ -30,6 +30,7 @@ export function TrashPage() {
   const anchor = useRef<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [selecting, setSelecting] = useState(false);
+  const [focusIndex, setFocusIndex] = useState<number | null>(null);
 
   const summary = useQuery({
     queryKey: queryKeys.trashSummary,
@@ -103,6 +104,18 @@ export function TrashPage() {
       void fetchNextPage();
     }
   }, [tail, items.length, list.hasNextPage, list.isFetchingNextPage, fetchNextPage]);
+
+  // 与文件列表一致：方向键移动焦点并单选，空格切换当前项。
+  useEffect(() => {
+    if (focusIndex === null) return;
+    virtualizer.scrollToIndex(focusIndex, { align: "auto" });
+    const timer = setTimeout(() => {
+      document
+        .querySelector<HTMLElement>(`[data-trash-index="${focusIndex}"]`)
+        ?.focus();
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [focusIndex, virtualizer]);
 
   const selectRow = (index: number, event: React.MouseEvent) => {
     const node = items[index];
@@ -472,6 +485,48 @@ export function TrashPage() {
                   >
                     <div
                       className={styles.rowInner}
+                      tabIndex={
+                        focusIndex === null
+                          ? virtualRow.index === 0
+                            ? 0
+                            : -1
+                          : focusIndex === virtualRow.index
+                            ? 0
+                            : -1
+                      }
+                      data-trash-index={virtualRow.index}
+                      onFocus={() => setFocusIndex(virtualRow.index)}
+                      onKeyDown={(event) => {
+                        if (event.key === " ") {
+                          event.preventDefault();
+                          setSelected((previous) => {
+                            const next = new Set(previous);
+                            if (next.has(node.id)) next.delete(node.id);
+                            else next.add(node.id);
+                            return next;
+                          });
+                          setSelecting(true);
+                          return;
+                        }
+                        const moves: Record<string, number | undefined> = {
+                          ArrowDown: virtualRow.index + 1,
+                          ArrowUp: virtualRow.index - 1,
+                          Home: 0,
+                          End: items.length - 1,
+                        };
+                        const target = moves[event.key];
+                        if (target === undefined) return;
+                        event.preventDefault();
+                        const bounded = Math.max(
+                          0,
+                          Math.min(items.length - 1, target),
+                        );
+                        const row = items[bounded];
+                        if (!row) return;
+                        setFocusIndex(bounded);
+                        setSelected(new Set([row.id]));
+                        setSelecting(true);
+                      }}
                       onClick={(event) => selectRow(virtualRow.index, event)}
                       onContextMenu={() => {
                         if (!selected.has(node.id)) setSelected(new Set([node.id]));

@@ -24,13 +24,13 @@ export default defineConfig({
     {
       command: "cd ../server-go && go run ./cmd/cloud browser-test",
       url: "http://127.0.0.1:18763/api/v1/health",
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 120_000,
     },
     {
       command: "npm run dev",
       url: baseURL,
-      reuseExistingServer: true,
+      reuseExistingServer: false,
       timeout: 60_000,
     },
   ],

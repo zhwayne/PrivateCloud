@@ -38,7 +38,12 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { InputDialog } from "@/components/ui/InputDialog";
 import { usePrefs } from "@/stores/prefs";
 import { MarqueeOverlay, useMarquee } from "@/components/ui/useMarquee";
-import { browserDownload, startDownload, useTransfers } from "@/stores/transfers";
+import {
+  browserDownload,
+  startDownload,
+  useTransfers,
+  type UploadEntry,
+} from "@/stores/transfers";
 import { formatBytes, formatSmartTime } from "@/lib/format";
 import { FileIcon, isPreviewableImage, isPreviewableVideo, isTimelineImportable } from "./FileIcon";
 import { FolderPickerDialog } from "./FolderPickerDialog";
@@ -55,6 +60,38 @@ const FOLDER_INPUT_PROPS = {
   webkitdirectory: "",
   directory: "",
 } as unknown as React.InputHTMLAttributes<HTMLInputElement>;
+
+function readDirectory(
+  reader: FileSystemDirectoryReader,
+): Promise<FileSystemEntry[]> {
+  return new Promise((resolve, reject) => reader.readEntries(resolve, reject));
+}
+
+/**
+ * 递归读取拖入的文件或目录。
+ * DataTransfer 的目录项只在拖放事件期间可用，必须先同步取出 entry，再异步读取。
+ */
+async function collectEntry(
+  entry: FileSystemEntry,
+  dirs: string[],
+  output: UploadEntry[],
+) {
+  if (entry.isFile) {
+    const file = await new Promise<File>((resolve, reject) => {
+      (entry as FileSystemFileEntry).file(resolve, reject);
+    });
+    output.push({ file, dirs });
+    return;
+  }
+  if (!entry.isDirectory) return;
+  const reader = (entry as FileSystemDirectoryEntry).createReader();
+  const next = [...dirs, entry.name];
+  for (;;) {
+    const batch = await readDirectory(reader);
+    if (batch.length === 0) break;
+    for (const child of batch) await collectEntry(child, next, output);
+  }
+}
 
 const SORTS: { value: NodeSort; label: string }[] = [
   { value: "name", label: "名称" },
@@ -110,6 +147,7 @@ export function FilesPage() {
   const setSort = usePrefs((state) => state.setDriveSort);
   const touchRecent = usePrefs((state) => state.touchRecent);
   const addFiles = useTransfers((state) => state.addFiles);
+  const addEntries = useTransfers((state) => state.addEntries);
 
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [previewId, setPreviewId] = useState<string | null>(null);
@@ -292,6 +330,34 @@ export function FilesPage() {
     }
     addFiles(chosen, currentParentId);
     Toast.success(`已加入 ${chosen.length} 个上传任务`);
+  };
+
+  const dropUpload = async (dataTransfer: DataTransfer) => {
+    if (!currentParentId) {
+      Toast.error("目录尚未加载完成，请稍后重试");
+      return;
+    }
+    const entries = Array.from(dataTransfer.items)
+      .map((item) =>
+        typeof item.webkitGetAsEntry === "function"
+          ? item.webkitGetAsEntry()
+          : null,
+      )
+      .filter((entry): entry is FileSystemEntry => Boolean(entry));
+    if (entries.length > 0) {
+      const collected: UploadEntry[] = [];
+      try {
+        for (const entry of entries) await collectEntry(entry, [], collected);
+      } catch {
+        Toast.error("读取拖入的文件夹失败，请改用上传文件夹");
+      }
+      if (collected.length > 0) {
+        addEntries(collected, currentParentId);
+        Toast.success(`已加入 ${collected.length} 个上传任务`);
+        return;
+      }
+    }
+    if (dataTransfer.files.length > 0) upload(dataTransfer.files);
   };
 
   const runBatch = async (
@@ -861,11 +927,10 @@ export function FilesPage() {
           if (dragDepth.current === 0) setDragging(false);
         }}
         onDrop={(event) => {
-          if (!event.dataTransfer.files.length) return;
           event.preventDefault();
           dragDepth.current = 0;
           setDragging(false);
-          upload(event.dataTransfer.files);
+          void dropUpload(event.dataTransfer);
         }}
       >
         {list.isError ? (

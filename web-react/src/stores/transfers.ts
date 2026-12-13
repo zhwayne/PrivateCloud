@@ -35,6 +35,8 @@ type SaveFilePicker = (options?: {
 
 export type TransferDirection = "up" | "down";
 
+export type UploadEntry = { file: File; dirs: string[] };
+
 export type TransferTask = {
   key: string;
   id?: string;
@@ -118,6 +120,7 @@ type TransfersState = {
   tasks: TransferTask[];
   restored: boolean;
   addFiles: (files: File[], parent: string, media?: boolean) => void;
+  addEntries: (entries: UploadEntry[], parent: string, media?: boolean) => void;
   addDownload: (
     url: string,
     name: string,
@@ -364,21 +367,30 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
   restored: false,
 
   addFiles: (files, parent, media = false) => {
+    get().addEntries(
+      files.map((file) => {
+        const relative =
+          (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
+          "";
+        const parts = relative.split("/").filter(Boolean);
+        parts.pop();
+        return { file, dirs: parts };
+      }),
+      parent,
+      media,
+    );
+  },
+
+  addEntries: (entries, parent, media = false) => {
     set((state) => ({
       tasks: [
         ...state.tasks,
-        ...files.map((file) => {
-          const relative =
-            (file as File & { webkitRelativePath?: string }).webkitRelativePath ||
-            "";
-          const parts = relative.split("/").filter(Boolean);
-          parts.pop();
-          return {
+        ...entries.map(({ file, dirs }) => ({
           key: crypto.randomUUID(),
           file,
           name: file.name,
           parent,
-          dirs: parts,
+          dirs,
           direction: "up" as const,
           media: media
             ? file.type.startsWith("video/")
@@ -390,8 +402,7 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
           speed: 0,
           phase: "queued" as const,
           createdAt: Date.now(),
-          };
-        }),
+        })),
       ],
     }));
     pump();
