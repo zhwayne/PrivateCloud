@@ -94,7 +94,75 @@ const mode = ref(""),
   picked = ref<Asset[]>([]),
   destination = ref("");
 const trash = computed(() => mode.value === "trash");
-watch([focus, mode, selecting], () => {
+const kindNames: Record<string, string> = {
+  photo: "照片",
+  video: "视频",
+  live: "实况",
+  raw: "RAW",
+};
+type Usage = {
+  source: string;
+  label: string | null;
+  kind: string;
+  assets: number;
+  bytes: number;
+};
+const analyzing = ref(false);
+const usage = useQuery({
+  queryKey: ["photos", "usage"],
+  enabled: analyzing,
+  queryFn: () => api<{ items: Usage[] }>("/photo-usage"),
+});
+function inspect(row: Usage) {
+  draft.value = { ...blank(), source: row.source, kind: row.kind };
+  applyFilters();
+}
+const blank = () => ({
+  source: "",
+  extension: "",
+  minimum: 0,
+  duplicates: false,
+  q: "",
+  kind: "",
+  start: "",
+  end: "",
+  unfiled: false,
+  asc: false,
+});
+const draft = ref(blank()),
+  filters = ref<Record<string, string>>({});
+function applyFilters() {
+  const { q, kind, start, end, unfiled, asc } = draft.value;
+  function boundary(day: string, next = false) {
+    const d = new Date(day + "T00:00:00");
+    if (next) d.setDate(d.getDate() + 1);
+    return d.toISOString().replace(".000Z", "Z");
+  }
+  filters.value = {
+    ...(draft.value.source ? { source: draft.value.source } : {}),
+    ...(draft.value.extension.trim()
+      ? { extension: draft.value.extension.trim().replace(/^\./, "") }
+      : {}),
+    ...(draft.value.minimum
+      ? { min_bytes: String(Math.ceil(draft.value.minimum * 1048576)) }
+      : {}),
+    ...(draft.value.duplicates ? { duplicates: "1" } : {}),
+    ...(q.trim() ? { q: q.trim() } : {}),
+    ...(kind ? { kind } : {}),
+    ...(start ? { from: boundary(start) } : {}),
+    ...(end ? { until: boundary(end, true) } : {}),
+    ...(unfiled ? { unfiled: "1" } : {}),
+    ...(asc ? { sort: "asc" } : {}),
+  };
+}
+function resetFilters() {
+  draft.value = blank();
+  applyFilters();
+}
+watch([focus, mode], resetFilters);
+let anchor = "";
+watch([focus, mode, selecting, filters], () => {
+  anchor = "";
   picked.value = [];
   destination.value = "";
 });
@@ -138,8 +206,28 @@ function browse(next: string) {
   selecting.value = next === "trash";
   search.value = "";
 }
-async function choose(item: Asset) {
+function groupPick(items: Asset[], toggle = true) {
+  const ids = new Set(items.map((i) => i.id));
+  const all = new Map(picked.value.map((i) => [i.id, i]));
+  if (toggle && items.every((i) => all.has(i.id)))
+    picked.value = picked.value.filter((i) => !ids.has(i.id));
+  else {
+    for (const item of items) all.set(item.id, item);
+    if (all.size > 500) throw Error("每次最多选择 500 项");
+    picked.value = [...all.values()];
+  }
+  anchor = "";
+}
+async function choose(item: Asset, shift = false) {
   if (!selecting.value && !trash.value) return open(item);
+  if (shift && anchor) {
+    const items = Array.from(timeline.value.values()).flat();
+    const a = items.findIndex((i) => i.id === anchor),
+      b = items.findIndex((i) => i.id === item.id);
+    if (a >= 0)
+      return groupPick(items.slice(Math.min(a, b), Math.max(a, b) + 1), false);
+  }
+  anchor = item.id;
   const i = picked.value.findIndex((v) => v.id === item.id);
   if (i >= 0) picked.value.splice(i, 1);
   else if (picked.value.length < 500) picked.value.push(item);
@@ -217,12 +305,19 @@ async function caption() {
   await refresh();
 }
 const list = useInfiniteQuery({
-  queryKey: computed(() => ["photos", "assets", album.value, mode.value]),
+  queryKey: computed(() => [
+    "photos",
+    "assets",
+    album.value,
+    mode.value,
+    filters.value,
+  ]),
   initialPageParam: "",
   queryFn: ({ pageParam }) =>
     api<Page>(
       "/assets?" +
         new URLSearchParams({
+          ...filters.value,
           ...(mode.value ? { [mode.value]: "1" } : {}),
           ...(album.value ? { album: album.value } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
@@ -272,7 +367,38 @@ const paired = computed(() =>
     (r) => r.version === photo.value?.version && r.role === "pairedVideo",
   ),
 );
+const density = ref(155);
+const ordered = computed(() => Array.from(timeline.value.values()).flat());
+const current = computed(() =>
+  ordered.value.findIndex((i) => i.id === photo.value?.id),
+);
+let requestID = 0;
+async function step(delta: number) {
+  const previous = photo.value;
+  if (!previous || current.value < 0) return;
+  if (previous.caption !== originalCaption && !confirm("放弃尚未保存的说明？"))
+    return;
+  if (
+    delta > 0 &&
+    current.value === ordered.value.length - 1 &&
+    list.hasNextPage.value
+  )
+    await list.fetchNextPage({ throwOnError: true });
+  if (photo.value !== previous || current.value < 0) return;
+  const item = ordered.value[current.value + delta];
+  if (item) await open(item);
+}
+function navigate(event: KeyboardEvent) {
+  if ((event.target as HTMLElement).closest("input,select,textarea,video"))
+    return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    void guard(() => step(event.key === "ArrowRight" ? 1 : -1));
+  }
+}
+let originalCaption = "";
 function close() {
+  requestID++;
   viewer.value?.close();
   photo.value = undefined;
   playing.value = false;
@@ -289,10 +415,24 @@ async function guard(work: () => Promise<void>) {
 }
 async function refresh() {
   await cache.invalidateQueries({ queryKey: ["photos"] });
-  if (photo.value) photo.value = await api<Detail>("/assets/" + photo.value.id);
+  const active = photo.value;
+  if (active) {
+    const detail = await api<Detail>("/assets/" + active.id);
+    if (photo.value === active) {
+      photo.value = detail;
+      originalCaption = detail.caption;
+    }
+  }
 }
 async function open(item: Asset) {
-  photo.value = await api<Detail>("/assets/" + item.id);
+  const id = ++requestID;
+  const result = await api<Detail>("/assets/" + item.id);
+  if (id !== requestID) return;
+  photo.value = result;
+  originalCaption = result.caption;
+  playing.value = false;
+  target.value = "";
+  position.value = null;
   viewer.value?.showModal();
 }
 const form = ref({
@@ -494,6 +634,110 @@ async function favorite() {
       </div>
     </div>
     <template v-if="!managing && selected?.kind !== 'folder'">
+      <details
+        v-if="!album && !mode"
+        @toggle="analyzing = ($event.target as HTMLDetailsElement).open"
+      >
+        <summary>存储分析</summary>
+        <p>
+          按来源统计在库资产当前版本的逻辑大小。共享原件会重复计入，实际可释放空间可能更少。
+        </p>
+        <p v-if="usage.isLoading.value">正在统计…</p>
+        <button v-else-if="usage.isError.value" @click="usage.refetch()">
+          统计失败，重试
+        </button>
+        <div v-else class="toolbar">
+          <button
+            v-for="row in usage.data.value?.items"
+            :key="row.source + row.kind"
+            @click="inspect(row)"
+          >
+            {{
+              row.source.startsWith("cloud:")
+                ? "云端导入"
+                : (row.label || "备份设备") + " · " + row.source.slice(-6)
+            }}
+            · {{ kindNames[row.kind] }} · {{ row.assets }} 项 ·
+            {{ size(row.bytes) }}
+          </button>
+          <span v-if="!usage.data.value?.items.length">暂无在库资产</span>
+        </div>
+      </details>
+      <form class="toolbar" @submit.prevent="applyFilters">
+        <span v-if="draft.source">{{
+          draft.source.startsWith("cloud:")
+            ? "云端导入"
+            : "备份来源 · " + draft.source.slice(-6)
+        }}</span>
+        <input type="search" placeholder="文件名或说明" v-model="draft.q" />
+        <select aria-label="媒体类型" v-model="draft.kind">
+          <option value="">全部类型</option>
+          <option value="photo">照片</option>
+          <option value="video">视频</option>
+          <option value="live">Live Photo</option>
+          <option value="raw">RAW</option>
+        </select>
+        <details
+          :open="
+            !!(
+              filters.from ||
+              filters.until ||
+              filters.unfiled ||
+              filters.sort ||
+              filters.min_bytes ||
+              filters.extension ||
+              filters.duplicates
+            )
+          "
+        >
+          <summary>更多筛选</summary>
+          <label
+            >扩展名<input placeholder="例如 HEIC" v-model="draft.extension"
+          /></label>
+          <label
+            >最小体积（MiB）<input
+              type="number"
+              min="0"
+              step="any"
+              v-model.number="draft.minimum"
+          /></label>
+          <label v-if="!trash"
+            ><input
+              type="checkbox"
+              v-model="draft.duplicates"
+            />当前资源完全重复</label
+          >
+          <label
+            >拍摄自
+            <input
+              type="date"
+              v-model="draft.start"
+              :max="draft.end || undefined"
+          /></label>
+          <label
+            >至
+            <input
+              type="date"
+              v-model="draft.end"
+              :min="draft.start || undefined"
+          /></label>
+          <label v-if="!album"
+            ><input
+              type="checkbox"
+              v-model="draft.unfiled"
+            />未加入云端相册</label
+          >
+          <label><input type="checkbox" v-model="draft.asc" />反向排序</label>
+        </details>
+        <button>筛选</button
+        ><button
+          v-if="Object.keys(filters).length"
+          type="button"
+          @click="resetFilters"
+        >
+          清除筛选
+        </button>
+      </form>
       <div class="toolbar">
         <template v-if="album && selected"
           >{{ selected.asset_count }} 项 · {{ selected.video_count }} 个视频
@@ -501,6 +745,11 @@ async function favorite() {
             自动封面
           </button></template
         >
+        <select v-if="!selecting" v-model="density" aria-label="网格密度">
+          <option :value="96">紧凑</option>
+          <option :value="155">标准</option>
+          <option :value="235">大图</option>
+        </select>
         <button v-if="!trash" @click="selecting = !selecting">
           {{ selecting ? "取消选择" : "批量选择" }}
         </button>
@@ -511,7 +760,14 @@ async function favorite() {
           >
             选择前 500 项（已加载）
           </button>
-          <button @click="picked = []">清除选择</button>
+          <button
+            @click="
+              picked = [];
+              anchor = '';
+            "
+          >
+            清除选择
+          </button>
           <template v-if="picked.length">
             <template v-if="trash">
               <button @click="guard(() => batch('restore'))">恢复</button>
@@ -567,23 +823,40 @@ async function favorite() {
           ></template
         >
       </div>
+      <p v-if="filters.duplicates">
+        这些资产在图库中有相同的当前资源。说明、历史版本和所属相册可能不同，请逐项核对后再删除。
+      </p>
       <p v-if="list.isPending.value">正在读取…</p>
       <div class="empty" v-else-if="!timeline.size && !list.isError.value">
         <Images />{{
-          mode
-            ? "暂无内容"
-            : album
-              ? "在时间轴打开照片后加入此相册"
-              : "可从我的文件选择照片或视频加入时间轴"
+          Object.keys(filters).length
+            ? "没有匹配的照片或视频"
+            : mode
+              ? "暂无内容"
+              : album
+                ? "在时间轴打开照片后加入此相册"
+                : "可从我的文件选择照片或视频加入时间轴"
         }}
       </div>
       <template v-for="[label, items] in timeline" :key="label">
-        <h2>{{ label }}</h2>
-        <div class="grid-photos">
+        <h2>
+          {{ label }}
+          <button v-if="selecting" @click="guard(async () => groupPick(items))">
+            {{
+              items.every((i) => picked.some((p) => p.id === i.id))
+                ? "取消本组"
+                : "选择本组"
+            }}（已加载 {{ items.length }} 项）
+          </button>
+        </h2>
+        <div class="grid-photos" :style="{ '--tile': density + 'px' }">
           <button
             v-for="item in items"
             :key="item.id"
-            @click="guard(() => choose(item))"
+            @click="
+              ((event: MouseEvent) =>
+                guard(() => choose(item, event.shiftKey)))($event)
+            "
             :aria-pressed="
               selecting ? picked.some((v) => v.id === item.id) : undefined
             "
@@ -644,7 +917,12 @@ async function favorite() {
         <footer><button class="primary">保存</button></footer>
       </form>
     </dialog>
-    <dialog ref="viewer" class="viewer" @cancel.prevent="close">
+    <dialog
+      ref="viewer"
+      class="viewer"
+      @keydown="navigate"
+      @cancel.prevent="close"
+    >
       <template v-if="photo">
         <header>
           <h2>
@@ -654,6 +932,23 @@ async function favorite() {
                 : "拍摄时间未知"
             }}
           </h2>
+          <button
+            aria-label="上一张"
+            :disabled="current <= 0"
+            @click="guard(() => step(-1))"
+          >
+            ←
+          </button>
+          <button
+            aria-label="下一张"
+            :disabled="
+              current < 0 ||
+              (current === ordered.length - 1 && !list.hasNextPage.value)
+            "
+            @click="guard(() => step(1))"
+          >
+            →
+          </button>
           <button
             :aria-label="photo.favorite ? '取消收藏' : '收藏'"
             @click="guard(favorite)"
@@ -668,7 +963,7 @@ async function favorite() {
           :path="'/asset-resources/' + paired.id"
           large
         />
-        <Media v-else :path="'/assets/' + photo.id" large />
+        <Media v-else :key="photo.id" :path="'/assets/' + photo.id" large />
         <button v-if="paired" @click="playing = !playing">
           {{ playing ? "查看静态图" : "播放 Live Photo" }}
         </button>
@@ -844,7 +1139,7 @@ async function favorite() {
 }
 .grid-photos {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(155px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile)), 1fr));
   gap: 10px;
   margin: 15px 0 30px;
 }

@@ -17,3 +17,5 @@ GitHub 默认分支检查（2026-12-12），没有移植以下源码。仓库级
 |[PhotoPrism 相册备份](https://github.com/photoprism/photoprism/blob/develop/internal/photoprism/backup/albums.go)|NOASSERTION，未确认|独立备份及还原相册。Go 后端恢复过程不能代替手机上 PhotoKit 的写权限检查。|
 
 2026-12-13 使用同一 MIT 图标的白色矢量变体制作 AppIcon.icon，Xcode 负责生成旧系统所需的位图。背景使用系统图标容器，应用资源中保留许可全文。
+
+2026-12-13 图库检索继续使用 UIKit 日期选择、分段控件与 URLComponents。Reicon MCP 检索并读取 filter Outline，按已有 MIT 授权和模板规则集成。沿用项目缩略图调度与集合视图，筛选参数不经本地整库扫描。

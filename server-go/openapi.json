@@ -409,11 +409,102 @@
         }
       }
     },
+    "/api/v1/photo-usage": {
+      "get": {
+        "summary": "按来源与媒体类型汇总逻辑容量",
+        "responses": {
+          "200": { "description": "items: source, kind, label, assets, bytes" }
+        }
+      }
+    },
     "/api/v1/assets": {
       "get": {
         "summary": "Timeline",
         "operationId": "timeline_api_v1_assets_get",
         "parameters": [
+          {
+            "name": "unfiled",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "photo",
+                "video",
+                "live",
+                "raw"
+              ]
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "extension",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "min_bytes",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "duplicates",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "album",
             "in": "query",

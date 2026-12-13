@@ -3,7 +3,9 @@ package cloud
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
 func assetInfo(r M) M {
@@ -44,13 +46,70 @@ func (a *request) timeline() any {
 	if q.Get("favorite") == "1" {
 		sql += " and a.favorite=1"
 	}
+	if src := q.Get("source"); src != "" {
+		sql += " and a.source=?"
+		args = append(args, src)
+	}
+	if raw := q.Get("min_bytes"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		require(err == nil && n >= 0, 422)
+		sql += " and (select sum(r.size) from resource r where r.asset=a.id and r.version=a.version)>=?"
+		args = append(args, n)
+	}
+	if ext := q.Get("extension"); ext != "" {
+		sql += " and exists(select 1 from resource r where r.asset=a.id and r.version=a.version and lower(substr(r.name,-length(?)))=lower(?))"
+		args = append(args, "."+ext, "."+ext)
+	}
+	if q.Get("duplicates") == "1" {
+		require(q.Get("trash") != "1", 422)
+		// 仅比较本人在库资产。保留资源角色和重复次数，实况静帧相同并不足以判重。
+		sql += ` and a.id in (select id from (
+ select id,count(*) over(partition by kind,signature) copies from (
+ select x.id,x.kind,json_group_array(json_array(r.role,r.digest,r.size) order by r.role,r.digest,r.size) signature
+ from asset x join resource r on r.asset=x.id and r.version=x.version
+ where x.owner=? and x.trashed=0 group by x.id
+ )) where copies>1)`
+		args = append(args, a.owner)
+	}
+	if kind := q.Get("kind"); kind != "" {
+		require(kind == "photo" || kind == "video" || kind == "live" || kind == "raw", 422)
+		sql += " and a.kind=?"
+		args = append(args, kind)
+	}
+	if q.Get("unfiled") == "1" {
+		sql += " and not exists(select 1 from member m join collection c on c.id=m.album where m.asset=a.id and c.owner=a.owner and c.source='cloud:'||a.owner)"
+	}
+	if name := strings.TrimSpace(q.Get("q")); name != "" {
+		sql += " and (instr(lower(a.caption),lower(?))>0 or exists(select 1 from resource r where r.asset=a.id and r.version=a.version and instr(lower(r.name),lower(?))>0))"
+		args = append(args, name, name)
+	}
+	// 客户端将本地日界换成 UTC 秒；半开区间包含结束日前的所有小数秒。
+	start, end := q.Get("from"), q.Get("until")
+	require(start == "" || end == "" || start < end, 422)
+	for i, bound := range []string{start, end} {
+		if bound != "" {
+			t, err := time.Parse(time.RFC3339, bound)
+			require(err == nil && t.UTC().Format(time.RFC3339) == bound, 422)
+			sql += " and a.taken " + []string{">=", "<"}[i] + " ?"
+			args = append(args, strings.TrimSuffix(bound, "Z"))
+		}
+	}
+	dir, cmp := " desc", "<"
+	require(q.Get("sort") == "" || q.Get("sort") == "asc" || q.Get("sort") == "desc", 422)
+	if q.Get("sort") == "asc" {
+		dir, cmp = " asc", ">"
+	}
 	if c := q.Get("cursor"); c != "" {
 		last := find(a.db, "select "+order+" v"+sql+" and a.id=?", append(args, c)...)
 		require(last != nil, 409)
-		sql += " and (" + order + ",a.id)<(?,?)"
+		sql += " and (" + order + ",a.id)" + cmp + "(?,?)"
 		args = append(args, last["v"], c)
 	}
-	rows := query(a.db, "select a.*"+sql+" order by "+order+" desc,a.id desc limit ?", append(args, limit+1)...)
+	// SQLite 的 NULL 在升序排最前，与游标空串语义一致。直接按列排序可使用 timeline 索引。
+	if album == "" && q.Get("trash") != "1" {
+		order = "a.taken"
+	}
+	rows := query(a.db, "select a.*"+sql+" order by "+order+dir+",a.id"+dir+" limit ?", append(args, limit+1)...)
 	var cursor any
 	if len(rows) > limit {
 		rows = rows[:limit]
@@ -262,8 +321,17 @@ func (a *request) collections() any {
 	})
 }
 
+// 逻辑容量按当前版本逐资产累计，不代表去重后能释放的磁盘空间。
+func (a *request) photoUsage() any {
+	return M{"items": query(a.db, `select a.source,a.kind,max(l.label) label,count(distinct a.id) assets,coalesce(sum(r.size),0) bytes
+ from asset a left join resource r on r.asset=a.id and r.version=a.version
+ left join login l on l.owner=a.owner and l.device=substr(a.source,1,instr(a.source,':')-1)
+ where a.owner=? and a.trashed=0 group by a.source,a.kind order by bytes desc,a.source,a.kind`, a.owner)}
+}
+
 func (s *service) registerPhotos(m *http.ServeMux) {
 	s.routes(m, (*request).photoActions, "POST photo-actions")
+	s.routes(m, (*request).photoUsage, "GET photo-usage")
 	s.routes(m, (*request).timeline, "GET assets")
 	s.routes(m, (*request).asset, "GET assets/{id}", "PATCH assets/{id}", "GET assets/{id}/preview")
 	s.routes(m, (*request).resource, "GET asset-resources/{id}/content", "GET asset-resources/{id}/preview")

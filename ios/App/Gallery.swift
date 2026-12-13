@@ -306,7 +306,27 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   private var selecting = false
   private var chosen = [JSON]()
   var info = JSON(), filter = ""
+  private var criteria = LibraryCriteria()
   private func controls() {
+    if album.isEmpty && filter.isEmpty {
+      let button = UIBarButtonItem(image: UIImage(named: "Filter"), primaryAction: UIAction { [weak self] _ in
+        guard let self else { return }
+        let page = LibraryFilters()
+        page.criteria = self.criteria
+        page.apply = { [weak self] value in
+          guard let self else { return }
+          self.criteria = value
+          self.sections.removeAll()
+          self.cursor = ""
+          self.collectionView.reloadData()
+          self.controls()
+          self.refresh()
+        }
+        self.present(UINavigationController(rootViewController: page), animated: true)
+      })
+      button.accessibilityLabel = "筛选图库"
+      navigationItem.leftBarButtonItem = selecting ? nil : button
+    }
     let trash = filter == "trash"
     let editable = info.string("source").hasPrefix("cloud:")
     var actions = [UIAction]()
@@ -340,7 +360,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     } else {
       navigationItem.prompt =
         album.isEmpty
-        ? nil
+        ? (criteria.query.isEmpty ? nil : "已筛选 · 点左上角修改")
         : "\(info.int("asset_count")) 项 · \(info.int("video_count")) 个视频 · \(bytes(info.int("byte_count")))"
       var buttons = [
         UIBarButtonItem(
@@ -461,7 +481,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         }
         let suffix = filter.isEmpty ? "" : "&" + filter + "=1"
         let result = try await hub.cloud.api(
-          "assets?limit=90&album=" + album + "&cursor=" + token + suffix)
+          "assets?limit=90&album=" + album + "&cursor=" + token + suffix + "&" + criteria.query)
         try Task.checkCancellation()
         if token.isEmpty {
           sections = []
@@ -474,7 +494,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         Self.appendPage(
           result.list(), album: !album.isEmpty, sections: &sections, seen: &displayedIDs)
         collectionView.reloadData()
-        empty(sections.isEmpty ? "暂无照片" : nil, "photo.on.rectangle")
+        empty(sections.isEmpty ? (criteria.query.isEmpty ? "暂无照片" : "没有匹配的照片或视频") : nil, "photo.on.rectangle")
       } catch { if !Task.isCancelled { report(error.localizedDescription) } }
     }
   }
@@ -1021,5 +1041,122 @@ final class ZoomPhoto: UIViewController, UIScrollViewDelegate {
     scroll.zoom(
       to: CGRect(origin: CGPoint(x: pt.x - size.width / 2, y: pt.y - size.height / 2), size: size),
       animated: !UIAccessibility.isReduceMotionEnabled)
+  }
+}
+
+private struct LibraryCriteria {
+  var text = "", type = 0, unfiled = false, ascending = false
+  var start: Date?, end: Date?
+  var large = false, duplicates = false
+  var query: String {
+    var parts = URLComponents()
+    var items = [URLQueryItem]()
+    func add(_ key: String, _ value: String) {
+      items.append(URLQueryItem(name: key, value: value))
+    }
+    if !text.isEmpty { add("q", text) }
+    if type > 0 { add("kind", ["", "photo", "video", "live", "raw"][type]) }
+    if unfiled { add("unfiled", "1") }
+    if large { add("min_bytes", "104857600") }
+    if duplicates { add("duplicates", "1") }
+    if ascending { add("sort", "asc") }
+    let calendar = Calendar.current
+    let iso = ISO8601DateFormatter()
+    if let start { add("from", iso.string(from: calendar.startOfDay(for: start))) }
+    if let end, let interval = calendar.dateInterval(of: .day, for: end) {
+      add("until", iso.string(from: interval.end))
+    }
+    parts.queryItems = items
+    return (parts.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+  }
+}
+
+private final class LibraryFilters: UIViewController {
+  var criteria = LibraryCriteria()
+  var apply: ((LibraryCriteria) -> Void)?
+  private let field = UITextField()
+  private let kind = UISegmentedControl(items: ["全部", "照片", "视频", "实况", "RAW"])
+  private let unfiled = UISwitch(), ascending = UISwitch()
+  private let start = UIDatePicker(), end = UIDatePicker()
+  private let large = UISwitch(), duplicates = UISwitch()
+  private let since = UISwitch(), through = UISwitch()
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    title = "筛选图库"
+    navigationItem.leftBarButtonItem = UIBarButtonItem(title: "重置", primaryAction: UIAction { [weak self] _ in
+      self?.finish(LibraryCriteria())
+    })
+    navigationItem.rightBarButtonItem = UIBarButtonItem(title: "完成", primaryAction: UIAction { [weak self] _ in
+      guard let self else { return }
+      self.finish(LibraryCriteria(text: self.field.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+        type: self.kind.selectedSegmentIndex, unfiled: self.unfiled.isOn, ascending: self.ascending.isOn,
+        start: self.since.isOn ? self.start.date : nil, end: self.through.isOn ? self.end.date : nil,
+        large: self.large.isOn, duplicates: self.duplicates.isOn))
+    })
+    view.backgroundColor = .systemGroupedBackground
+    let scroll = UIScrollView()
+    scroll.keyboardDismissMode = .interactive
+    let stack = UIStackView()
+    stack.axis = .vertical
+    stack.spacing = 20
+    view.addSubview(scroll)
+    scroll.addSubview(stack)
+    scroll.translatesAutoresizingMaskIntoConstraints = false
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    NSLayoutConstraint.activate([
+      scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+      scroll.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+      scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 20),
+      stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -20),
+      stack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
+      stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -36)
+    ])
+    field.borderStyle = .roundedRect
+    field.placeholder = "文件名或说明"
+    field.text = criteria.text
+    field.clearButtonMode = .whileEditing
+    field.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+    kind.selectedSegmentIndex = criteria.type
+    stack.addArrangedSubview(field)
+    stack.addArrangedSubview(kind)
+    func row(_ title: String, _ toggle: UISwitch, _ on: Bool, _ picker: UIDatePicker? = nil) {
+      let label = UILabel()
+      label.text = title
+      label.font = .preferredFont(forTextStyle: .body)
+      label.adjustsFontForContentSizeCategory = true
+      label.numberOfLines = 0
+      toggle.accessibilityLabel = title
+      toggle.isOn = on
+      let line = UIStackView(arrangedSubviews: [label, toggle])
+      line.alignment = .center
+      if let picker {
+        picker.datePickerMode = .date
+        picker.isEnabled = on
+        line.insertArrangedSubview(picker, at: 1)
+        line.spacing = 8
+        toggle.addAction(UIAction { [weak toggle] _ in picker.isEnabled = toggle?.isOn == true }, for: .valueChanged)
+      }
+      stack.addArrangedSubview(line)
+    }
+    start.date = criteria.start ?? Date()
+    end.date = criteria.end ?? Date()
+    row("拍摄自", since, criteria.start != nil, start)
+    row("截至", through, criteria.end != nil, end)
+    row("未加入云端相册", unfiled, criteria.unfiled)
+    row("至少 100 MiB", large, criteria.large)
+    row("当前资源完全重复", duplicates, criteria.duplicates)
+    row("最早拍摄优先", ascending, criteria.ascending)
+  }
+
+  private func finish(_ value: LibraryCriteria) {
+    if let a = value.start, let b = value.end, Calendar.current.compare(a, to: b, toGranularity: .day) == .orderedDescending {
+      navigationItem.prompt = "结束日期不能早于开始日期"
+      return
+    }
+    apply?(value)
+    dismiss(animated: true)
   }
 }

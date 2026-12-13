@@ -105,3 +105,6 @@ POST /photo-actions 原子执行，传 action 和 items（1–500 项，每项�
 ```json
 {"action":"move","album":"a","revision":4,"target":"b","target_revision":7,"items":[{"id":"photo","revision":3}]}
 ```
+
+### v1 图库检索
+GET /assets 保留原参数，新增 q（当前版本文件名或说明，ASCII 忽略大小写）、kind（photo/video/live/raw）、from 和 until（UTC 整秒 Z，左闭右开，未知拍摄时间不匹配）、sort=asc 反转当前顺序（时间轴未知时间排在最前，默认倒序末尾）、unfiled=1（无自建相册成员）、source（精确来源）、extension（不带点）、min_bytes（当前版本总字节）、duplicates=1（同一账户在库资产有相同类型及完整角色、摘要、大小多重集，不能与回收站组合）。所有条件取交集，改变条件清空游标。GET /photo-usage 返回 items，按 source 和 kind 列出 label、assets、bytes。仅计当前在库逻辑资源，不表示物理占用或可回收空间。

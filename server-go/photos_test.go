@@ -246,6 +246,16 @@ func TestCloudAlbumActions(t *testing.T) {
 		exec(r.db, "insert into asset(id,owner,source,local_id,kind,version,metadata) values(?,?,'phone',?,'photo',1,'{}')", id, owner, id)
 		exec(r.db, "insert into resource(id,asset,local_id,version,resource_key,role,name,media_type,position,size,digest,blob) values(?,?,?,1,'p','photo','p','image/jpeg',0,6,?,?)", id, id, id, digest("shared"), blob)
 	}
+	if len(c.call("GET", "assets?duplicates=1&source=phone&min_bytes=6", nil, 200)["items"].([]any)) != 2 {
+		t.Fatal("未识别相同资源")
+	}
+	if len(c.call("GET", "assets?min_bytes=7", nil, 200)["items"].([]any)) != 0 {
+		t.Fatal("大小过滤错误")
+	}
+	usage := c.call("GET", "photo-usage", nil, 200)["items"].([]any)[0].(M)
+	if num(usage["bytes"]) != 12 || num(usage["assets"]) != 2 {
+		t.Fatal(usage)
+	}
 	create := func(title string) string {
 		c.headers.Set("Idempotency-Key", key())
 		return str(c.call("POST", "albums", M{"title": title}, 200)["id"])
@@ -547,4 +557,28 @@ func TestDirectMedia(t *testing.T) {
 		}
 	}
 	audit(r.db)
+}
+
+func TestLibrarySearch(t *testing.T) {
+	r, _, _ := newRoot(t)
+	c := login(t, r)
+	owner := one(r.db, "select id from account")["id"]
+	_, err := r.db.Exec(`with recursive n(i) as (select 1 union all select i+1 from n where i<100000)
+ insert into asset(id,owner,source,local_id,kind,version,metadata,taken,caption)
+ select printf('%06d',i),?,'fixture',i,case when i%2=0 then 'video' else 'photo' end,1,'{}',strftime('%Y-%m-%dT%H:%M:%S+00:00','2020-01-01','+'||i||' hours'),'Trip%' from n`, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := "assets?kind=video&from=2020-01-01T02:00:00Z&until=2020-01-01T06:00:00Z&sort=asc&limit=1&unfiled=1&q=trip%25"
+	a := c.call("GET", path, nil, 200)
+	if a["next_cursor"] != "000002" {
+		t.Fatal(a)
+	}
+	b := c.call("GET", path+"&cursor=000002", nil, 200)
+	if b["next_cursor"] != nil || b["items"].([]any)[0].(M)["id"] != "000004" {
+		t.Fatal(b)
+	}
+	c.call("GET", path+"&cursor=000003", nil, 409)
+	c.call("GET", "assets?kind=other", nil, 422)
+	c.call("GET", "assets?from=bad", nil, 422)
 }

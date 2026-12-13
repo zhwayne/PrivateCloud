@@ -462,8 +462,32 @@ test("相册文件夹嵌套、批量加入、封面和删除保留照片", async
   await page.getByText("时间轴", { exact: true }).click();
   await page.getByText("批量选择").click();
   const tiles = page.getByLabel("查看资产");
+  await page.getByText("存储分析", { exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /云端导入 · 照片/ }),
+  ).toBeVisible();
+  await page.getByText("更多筛选").click();
+  await page.getByLabel("当前资源完全重复").check();
+  await page.getByPlaceholder("例如 HEIC").fill("PNG");
+  await page.getByPlaceholder("文件名或说明").fill("ARCHIVE-A");
+  await page.getByRole("button", { name: "筛选", exact: true }).click();
+  await expect(tiles).toHaveCount(1);
+  await page.getByPlaceholder("文件名或说明").fill("archive-");
+  await page.getByRole("button", { name: "筛选", exact: true }).click();
+  await expect(tiles).toHaveCount(2);
+  await page.getByText("取消选择", { exact: true }).click();
+  await tiles.first().click();
+  await expect(page.getByLabel("上一张")).toBeDisabled();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByLabel("下一张")).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByText("批量选择").click();
+  await page.getByText(/选择本组/).click();
+  await expect(page.getByText("已选 2 项")).toBeVisible();
+  await page.getByText("清除选择").click();
   await tiles.nth(0).click();
-  await tiles.nth(1).click();
+  await tiles.nth(1).click({ modifiers: ["Shift"] });
+  await page.screenshot({ path: "test-results/library.png" });
   await page
     .getByLabel("批量目标")
     .selectOption({ label: "归档 / 2026 / 精选" });
