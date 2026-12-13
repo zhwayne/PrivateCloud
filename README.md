@@ -20,7 +20,7 @@
 | 产品 | 技术 |
 | --- | --- |
 | macOS 服务端 | Go 1.27.5、net/http、database/sql、modernc.org/sqlite、普通文件系统、独立 FFmpeg |
-| Web | React 19、TypeScript、Vite、Semi Design、React Router、TanStack Query、Vitest、Playwright（旧 Vue 工程迁移期保留在 `web/`） |
+| Web | React 19、TypeScript、Vite、Semi Design、React Router、TanStack Query、Vitest、Playwright |
 | iPhone | Swift、UIKit、Swift Concurrency、URLSession、BGTaskScheduler、PhotoKit、Keychain、CryptoKit |
 
 ## iPhone 开发版
@@ -59,11 +59,11 @@ export PC_IDENTITY
 
 ## Web 网盘与相册
 
-Web 端正按[重构任务书](docs/web-react-rebuild.md)迁移到 React + Semi Design。新工程在 `web-react/`，旧 Vue 工程 `web/` 只作业务参考与回退，**不要继续给 Vue 增加功能**；切换部署后删除。设计、进度与未验项见 [Web 设计系统](docs/web-react-design.md)、[任务索引](docs/tasks.md)和[阶段记录](docs/reviews/web-react-rebuild/README.md)。
+Web 端已按[重构任务书](docs/web-react-rebuild.md)迁移到 React + Semi Design，构建与部署使用 `web-react/`。旧 Vue 工程 `web/` 只作回退参考，不参与构建，**不要继续给 Vue 增加功能**；最终清理前保留。设计、进度与未验项见 [Web 设计系统](docs/web-react-design.md)、[任务索引](docs/tasks.md)和[阶段记录](docs/reviews/web-react-rebuild/README.md)。
 
-新工程使用 Node.js 26 和 npm 11。在 `web-react/` 执行 `npm ci`、`npm test`、`npm run build`；本地开发执行 `npm run dev`，默认把 `/api` 代理到隔离服务端 `127.0.0.1:18763`（`PC_DEV_API` 可覆盖，禁止误连日常实例）。浏览器回归在 `web-react/` 执行 `npm run e2e`，要求本机 Chrome 与回环端口 18763/5173，测试自行建立管理员并用合成数据操作临时根。截图走查用 `node scripts/screenshots.mjs`，只允许指向隔离根。
+使用 Node.js 26 和 npm 11。在 `web-react/` 执行 `npm ci`、`npm test`、`npm run build`；本地开发执行 `npm run dev`，默认把 `/api` 代理到隔离服务端 `127.0.0.1:18763`（`PC_DEV_API` 可覆盖，禁止误连日常实例）。浏览器回归在 `web-react/` 执行 `npm run e2e`，要求本机 Chrome 与回环端口 18763/5173，测试自行建立管理员并用合成数据操作临时根。截图走查用 `node scripts/screenshots.mjs`，只允许指向隔离根。
 
-当前本机容器与 [本机网盘](http://127.0.0.1:8000) 仍托管旧工程构建产物；切换 React 部署需重新构建镜像并按部署规则核验。切换前不得声称本机已在运行新版页面。
+本机容器与局域网入口托管 `web-react` 的生产构建；旧 Vue 目录不再打包。切换或回退都要重新构建镜像并按部署规则核验，不能只更新源码。
 
 
 图片和视频预览需要 FFmpeg。已验证 Apple Silicon 的 FFmpeg 9.0，要求支持 fd、MOV、MJPEG 和 libx264。可将可执行文件放在 server-go/.tools/ffmpeg、安装至 PATH 或设置 PC_FFMPEG 为绝对路径。外部二进制不提交到 Git。

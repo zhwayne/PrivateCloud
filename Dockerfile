@@ -2,9 +2,9 @@
 ARG ARTIFACTS=compiled
 FROM node:26-alpine AS web
 WORKDIR /web
-COPY web/package*.json ./
+COPY web-react/package*.json ./
 RUN npm ci --no-audit --no-fund
-COPY web/ ./
+COPY web-react/ ./
 RUN npm run build
 
 FROM golang:1.27.5-alpine AS api

@@ -50,6 +50,14 @@
 - 验证：Vitest 14 项、Playwright 4 项（含框选与拖拽移动）、类型检查与构建通过；隔离 Chrome 走查 26 张截图，控制台除首次未登录 401 与清理上传会话的 409 外无错误。相册改序另用隔离浏览器核对前后顺序。
 - 规模：1 万/5 万/10 万项共享原件下，DOM 519、挂载照片 78、首屏 482/501/373 ms，见[性能记录](../../quality-review/web-react/performance.md)。
 
+### 本机部署切换 · 2026-12-13
+
+- Dockerfile 与 `scripts/build-colima.sh` 改为构建 `web-react`；`.dockerignore`、`verify-macos.sh` 同步。
+- 保留回退镜像 `privatecloud:rollback-vue-2e8b6cc5`，重建后容器 `healthy`。
+- 核验：HTTP `http://127.0.0.1:8000/api/v1/health` 200；局域网 `https://192.168.31.167:8443`（CA 校验）200；`/login` 与 `/files` 返回 React 入口（历史路由回退）；JS 资源 200；未知 API JSON 404；未登录 API 401。
+- 未登录浏览器加载 `/login` 正常，深链 `/files` 跳转到 `/login`。未使用真实账号登录，已认证页面以隔离根证据为准。
+- 构建关闭 source map，前端产物约 3.1 MB。
+
 ### 下一步
 
 1. 框选选择、拖拽移动/排序、相册成员改序与跨册移动；下载任务与传输历史。

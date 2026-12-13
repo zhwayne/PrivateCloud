@@ -15,6 +15,13 @@
 !web/tsconfig.json
 !web/index.html
 !web/vite.config.ts
+!web-react/
+!web-react/package*.json
+!web-react/src/
+!web-react/src/**
+!web-react/tsconfig.json
+!web-react/index.html
+!web-react/vite.config.ts
 !.colima/
 !.colima/build/
 !.colima/build/cloud

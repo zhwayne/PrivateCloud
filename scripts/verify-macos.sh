@@ -15,9 +15,9 @@ if [[ -z "${PC_FFMPEG:-}" ]]; then
 fi
 export PC_FFMPEG
 "$PC_FFMPEG" -version | sed -n '1p'
-mkdir -p "$work/src/server-go" "$work/src/web"
+mkdir -p "$work/src/server-go" "$work/src/web-react"
 cp -R server-go/{*.go,go.mod,go.sum,*.sql,openapi.json,cmd,testdata} "$work/src/server-go/"
-cp -R web/{src,tests,package.json,package-lock.json,index.html,tsconfig.json,playwright.config.ts,vite.config.ts} "$work/src/web/"
+cp -R web-react/{src,tests,package.json,package-lock.json,index.html,tsconfig.json,playwright.config.ts,vite.config.ts} "$work/src/web-react/"
 cd "$work/src/server-go"
 test -z "$(gofmt -l .)"
 go mod verify
@@ -50,7 +50,7 @@ trap - EXIT
 "$work/cloud" verify "$work/snapshot"
 "$work/cloud" restore "$work/snapshot" "$work/restored"
 unset PC_ROOT PC_ENV PC_IDENTITY PC_HOST PC_PORT PC_KEY PC_CERT
-cd ../web
+cd ../web-react
 npm ci --no-fund --no-audit
 npm test
 npm run build
