@@ -421,6 +421,12 @@ export function SearchPage() {
           </button>
         </div>
 
+        {tab === "photos" && selection.error ? (
+          <div className={styles.inlineError}>
+            <Banner type="danger" description={selection.error} closeIcon={null} />
+          </div>
+        ) : null}
+
         {!query ? (
           <div className={styles.state}>
             <Empty

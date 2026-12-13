@@ -149,3 +149,7 @@
   background: var(--pc-surface-2);
   color: var(--pc-text);
 }
+
+.inlineError {
+  padding: 12px 16px 0;
+}

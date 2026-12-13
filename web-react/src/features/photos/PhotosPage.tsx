@@ -642,6 +642,11 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
         onScroll={onScroll}
         data-testid="photo-scroll"
       >
+        {selection.error ? (
+          <div className={styles.inlineError}>
+            <Banner type="danger" description={selection.error} closeIcon={null} />
+          </div>
+        ) : null}
         {main.isError ? (
           <div className={styles.state}>
             <Banner

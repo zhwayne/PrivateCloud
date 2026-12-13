@@ -474,6 +474,11 @@ export function AlbumPage() {
         className={styles.body}
         ref={scrollRef}
       >
+        {selection.error ? (
+          <div className={styles.inlineError}>
+            <Banner type="danger" description={selection.error} closeIcon={null} />
+          </div>
+        ) : null}
         {album.isError ? (
           <div className={styles.state}>
             <Banner

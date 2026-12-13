@@ -107,6 +107,42 @@ test("照片网格方向键移动焦点并可用空格选择", async ({ page }) 
   await page.keyboard.press("Escape");
 });
 
+test("照片选择遇到 412 显示范围变化提示", async ({ page }) => {
+  await enter(page);
+  await page.goto("/photos");
+  const before = await photoCount(page);
+  await page.locator('input[accept="image/*,video/*"]').setInputFiles({
+    name: `冲突照片-${Date.now().toString(36)}.png`,
+    mimeType: "image/png",
+    buffer: PNG,
+  });
+  await expect
+    .poll(() => photoCount(page), { timeout: 30_000 })
+    .toBe(before + 1);
+  await page.reload();
+  await page.waitForTimeout(800);
+  await page.getByRole("button", { name: "选择", exact: true }).click();
+  await page.locator("[data-photo-tile]").first().click();
+  await page.route("**/api/v1/photo-selection?**", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({
+        status: 412,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { code: "precondition_failed", message: "版本冲突" },
+        }),
+      });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.getByRole("button", { name: "收藏", exact: true }).click();
+  await expect(
+    page.getByText("照片范围已变化，请重新确认后操作"),
+  ).toBeVisible({ timeout: 15_000 });
+  await page.unroute("**/api/v1/photo-selection?**");
+});
+
 test("下载任务写入流并在面板显示完成", async ({ page }) => {
   await page.addInitScript(() => {
     const state = { bytes: 0, closed: false, aborted: false };
