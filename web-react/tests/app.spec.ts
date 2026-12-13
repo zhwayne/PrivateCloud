@@ -166,15 +166,16 @@ test("下载任务写入流并在面板显示完成", async ({ page }) => {
   });
   await enter(page);
   const name = `下载测试-${Date.now().toString(36)}.txt`;
-  await page.locator('input[type="file"]').first().setInputFiles({
-    name,
-    mimeType: "text/plain",
-    buffer: Buffer.from("下载任务验收内容\n".repeat(80)),
-  });
-  await expect(page.getByText(name, { exact: true })).toBeVisible({
-    timeout: 30_000,
-  });
+  await page
+    .locator('#main-content input[type="file"]')
+    .first()
+    .setInputFiles({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from("下载任务验收内容\n".repeat(80)),
+    });
   const row = page.locator("[data-row-index]").filter({ hasText: name });
+  await expect(row).toBeVisible({ timeout: 30_000 });
   await row.click();
   await expect(page.getByText("已选 1 项")).toBeVisible();
   await page.getByRole("button", { name: /下载$/ }).first().click();
