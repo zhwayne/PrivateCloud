@@ -631,14 +631,6 @@ export const hasPausedUploads = (tasks: TransferTask[]) =>
 export const transferProgress = (task: TransferTask) =>
   task.size > 0 ? Math.min(1, task.offset / task.size) : 0;
 
-export function supportsDownloadTasks() {
-  return (
-    typeof window !== "undefined" &&
-    typeof (window as unknown as { showSaveFilePicker?: unknown })
-      .showSaveFilePicker === "function"
-  );
-}
-
 /** 浏览器不支持文件流写入时退回原生下载，并明确告知没有进度面板。 */
 export function browserDownload(url: string, name: string) {
   const anchor = document.createElement("a");
