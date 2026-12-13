@@ -1,26 +1,7 @@
 import { existsSync } from "node:fs";
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-
-async function login(page: Page) {
-  await page.goto("/");
-  const username = page.getByPlaceholder("输入用户名");
-  await expect(username).toBeVisible();
-  if ((await username.getAttribute("readonly")) !== null) {
-    await page
-      .getByPlaceholder("至少 12 个字符")
-      .fill("isolated_browser_fixture");
-    await page
-      .getByPlaceholder("再次输入密码")
-      .fill("isolated_browser_fixture");
-    await page.getByRole("button", { name: "设置并登录" }).click();
-  } else {
-    await username.fill("admin");
-    await page.getByPlaceholder("输入密码").fill("isolated_browser_fixture");
-    await page.getByRole("button", { name: "登录", exact: true }).click();
-  }
-  await expect(page.getByRole("heading", { name: "我的文件" })).toBeVisible();
-}
+import { login } from "./support";
 test("拖放、下载、回收和恢复", async ({ page }) => {
   page.on("pageerror", (e) => console.log(e));
   await login(page);
@@ -420,6 +401,80 @@ test("相册直接上传不创建网盘节点", async ({ page }) => {
   await expect(page.getByText("timeline-only.png")).toHaveCount(0);
 });
 
+test("回收站恢复全部与清空回收站、打包下载", async ({ page }) => {
+  await login(page);
+  // 浏览器测试共用一个数据目录，数量以服务端统计为准，不假设库里是空的。
+  const total = async (query = "") =>
+    (
+      await (
+        await page.request.get("/api/v1/photo-selection" + query)
+      ).json()
+    ).count as number;
+  const base = await total();
+  const data = await page.evaluate(
+    () => document.createElement("canvas").toDataURL().split(",")[1],
+  );
+  await page.getByRole("link", { name: "云端相册" }).click();
+  const upload = page.waitForResponse(
+    (r) => r.url().endsWith("/complete") && r.request().method() === "POST",
+  );
+  await page.locator('input[accept="image/*,video/*"]').setInputFiles(
+    ["batch-a.png", "batch-b.png"].map((name) => ({
+      name,
+      mimeType: "image/png",
+      buffer: Buffer.from(data, "base64"),
+    })),
+  );
+  await upload;
+  const all = base + 2;
+  await expect.poll(() => total()).toBe(all);
+  // 上传完成后界面停在传输列表，回到云端相册继续操作。
+  await page.getByRole("link", { name: "云端相册" }).click();
+  await expect(page.getByLabel("查看资产").first()).toBeVisible();
+  // 打包下载由服务端一次生成 zip，不逐条调用单资源接口。
+  await page.getByText("批量选择").click();
+  await page.getByText("全选所有匹配项").click();
+  await expect(
+    page.getByText(new RegExp(`已选 ${all} 项（跨全部页面`)),
+  ).toBeVisible();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByText("下载", { exact: true }).click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/\.zip$/);
+  const saved = await file.path();
+  expect(saved).not.toBeNull();
+  const head = await readFile(saved!);
+  expect(head.subarray(0, 2).toString()).toBe("PK");
+  expect(head.byteLength).toBeGreaterThan(200);
+  // 回收站提供独立的「恢复全部」，一次恢复整批而不需要逐项操作。
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByText("移到回收站", { exact: true }).click();
+  await expect.poll(() => total("?trash=1")).toBe(all);
+  await page.getByText("相册回收站", { exact: true }).click();
+  await expect(page.getByLabel("查看资产").first()).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByText("恢复全部", { exact: true }).click();
+  await expect(page.getByText(`已恢复 ${all} 项`)).toBeVisible();
+  await expect(page.getByLabel("查看资产")).toHaveCount(0);
+  await expect.poll(() => total("?trash=1")).toBe(0);
+  // 「清空回收站」是唯一的不可撤销批量动作，需要单独确认。
+  await page.getByText("时间轴", { exact: true }).click();
+  await page.getByText("批量选择").click();
+  await page.getByText("全选所有匹配项").click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByText("移到回收站", { exact: true }).click();
+  await expect.poll(() => total("?trash=1")).toBe(all);
+  await page.getByText("相册回收站", { exact: true }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByText("清空回收站", { exact: true }).click();
+  await expect(page.getByText(`已清空回收站 ${all} 项`)).toBeVisible();
+  await expect(page.getByLabel("查看资产")).toHaveCount(0);
+  // 本次全选覆盖整个隔离图库，清空后库里没有残留资产，回收站也为空。
+  await expect.poll(() => total()).toBe(0);
+  await expect.poll(() => total("?trash=1")).toBe(0);
+});
+
 test("相册文件夹嵌套、批量加入、封面和删除保留照片", async ({ page }) => {
   await login(page);
   const data = await page.evaluate(
@@ -482,46 +537,74 @@ test("相册文件夹嵌套、批量加入、封面和删除保留照片", async
   await expect(page.getByLabel("下一张")).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.getByText("批量选择").click();
-  await page.getByText(/选择本组/).click();
+  await page.getByLabel(/的全部照片/).first().click();
   await expect(page.getByText("已选 2 项")).toBeVisible();
-  await page.getByText("清除选择").click();
-  await tiles.nth(0).click();
+  await page.getByText("取消选择", { exact: true }).click();
+  // 单击勾选控件建立锚点，Shift 单击另一张即可跨页选中两点之间的全部照片。
+  await tiles.nth(0).hover();
+  await page.locator(".grid-photos .pick").nth(0).click();
   await tiles.nth(1).click({ modifiers: ["Shift"] });
+  await expect(page.getByText("已选 2 项")).toBeVisible();
+  // 「更多整理」是浮层菜单：先展开，再点其中的操作，不影响工具栏高度。
+  const more = async (name: string) => {
+    await page.getByText("更多整理").click();
+    await page.locator(".more-menu").getByText(name).click();
+  };
   page.once("dialog", (d) => d.accept("批量新建"));
-  await page.getByText("用所选项目新建相册").click();
+  await more("用所选项目新建相册");
   await expect(
     page.locator(".album-card").filter({ hasText: "批量新建" }),
   ).toContainText("2 项");
-  await page.getByText(/选择本组/).click();
+  await page.getByLabel(/的全部照片/).first().click();
   await page.screenshot({ path: "test-results/library.png", fullPage: true });
-  await page.getByText("更多整理").click();
-  await page.getByText("调整拍摄时间").click();
+  await more("调整拍摄时间");
   await page.getByLabel("新的拍摄时间").fill("2024-04-02T12:00");
   page.once("dialog", (d) => d.accept());
   await page.getByText("统一设置").click();
   await expect(
     page.getByRole("heading", { name: /2024年4月2日/ }),
   ).toBeVisible();
-  await page.getByText(/选择本组/).click();
-  await page.getByText("更多整理").click();
-  await page.getByText("隐藏（不加密）", { exact: true }).click();
+  await page.getByLabel(/的全部照片/).first().click();
+  await more("隐藏（不加密）");
   await expect(tiles).toHaveCount(0);
   await page.getByRole("button", { name: "撤销", exact: true }).click();
   await expect(tiles).toHaveCount(2);
-  await page.getByText(/选择本组/).click();
+  await page.getByLabel(/的全部照片/).first().click();
   await page
     .getByLabel("批量目标")
     .selectOption({ label: "归档 / 2026 / 精选" });
   await page.getByText("批量加入").click();
   await expect(page.getByText("已选 0 项")).toBeVisible();
-  await page.getByRole("button", { name: /^归档/ }).click();
+  await page.getByRole("button", { name: /^归档 云端/ }).click();
   await page.getByRole("button", { name: /2026/ }).click();
   await page.getByRole("button", { name: /精选/ }).click();
   await expect(page.getByLabel("查看资产")).toHaveCount(2);
   await expect(page.getByText(/2 项 · 0 个视频/)).toBeVisible();
-  // 批量选择状态在切换相册后保留，直接选一项设置封面并用详情校验。
-  await page.getByLabel("查看资产").first().click();
-  await page.getByText("设为封面").click();
+  await page.getByText("全选所有匹配项").click();
+  await expect(page.getByText(/已选 2 项（跨全部页面/)).toBeVisible();
+  await tiles.first().click();
+  await expect(page.getByText(/已选 1 项（跨全部页面/)).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await page.getByText("移到回收站", { exact: true }).click();
+  await expect(tiles).toHaveCount(1);
+  await page.getByText("相册回收站", { exact: true }).click();
+  await page.getByPlaceholder("文件名或说明").fill("archive-");
+  await page.getByRole("button", { name: "筛选", exact: true }).click();
+  await expect(tiles).toHaveCount(1);
+  await page.getByText("全选所有匹配项").click();
+  await page.getByText("恢复", { exact: true }).click({ trial: true });
+  // 恢复不弹确认框，批量操作直接执行；这里不留对话框处理器，避免影响后续断言。
+  await page.getByText("恢复", { exact: true }).click();
+  await expect(tiles).toHaveCount(0);
+  await page.getByText("时间轴", { exact: true }).click();
+  await page.getByRole("button", { name: /^归档 云端/ }).click();
+  await page.getByRole("button", { name: /2026/ }).click();
+  await page.getByRole("button", { name: /精选/ }).click();
+  await expect(tiles).toHaveCount(2);
+  // 批量选择模式下单击照片即选中，工具栏据此给出单项操作。
+  await page.getByText("批量选择").click();
+  await tiles.first().click();
+  await page.getByText("设为封面", { exact: true }).click();
   const albums = await (
     await page.request.get("/api/v1/albums?q=" + encodeURIComponent("精选"))
   ).json();
@@ -544,7 +627,7 @@ test("相册文件夹嵌套、批量加入、封面和删除保留照片", async
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.getByText("时间轴", { exact: true }).click();
-  await page.getByRole("button", { name: /^归档/ }).click();
+  await page.getByRole("button", { name: /^归档 云端/ }).click();
   await page.getByRole("button", { name: /2026/ }).click();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "删除", exact: true }).click();
@@ -605,16 +688,20 @@ test("十万项分页夹具按月浏览、跨页连选和网格密度", async ({
     const url = new URL(route.request().url());
     const offset = Number(url.searchParams.get("cursor") || 0);
     const end = Math.min(offset + 50, 100000);
-    const items = Array.from({ length: end - offset }, (_, i) => ({
-      id: String(offset + i + 1),
-      kind: "photo",
-      version: 1,
-      revision: 1,
-      metadata: {},
-      taken: new Date(
+    const items = Array.from({ length: end - offset }, (_, i) => {
+      const taken = new Date(
         Date.UTC(2026, 10, 30, 0, -(offset + i) * 60),
-      ).toISOString(),
-    }));
+      ).toISOString();
+      return {
+        id: String(offset + i + 1),
+        kind: "photo",
+        version: 1,
+        revision: 1,
+        metadata: {},
+        taken,
+        order_key: taken,
+      };
+    });
     pages++;
     return route.fulfill({
       json: { items, next_cursor: end < 100000 ? String(end) : null },
@@ -641,5 +728,21 @@ test("十万项分页夹具按月浏览、跨页连选和网格密度", async ({
   await expect(page.getByText("已选 44 项")).toBeVisible();
   await expect(tiles.first().locator("img")).toBeVisible();
   await page.screenshot({ path: "test-results/month.png" });
+  // 统计接口按选择描述返回数量，客户端不遍历分页也能得到准确总数。
+  await page.route("**/api/v1/photo-selection*", (route) => {
+    const sel = JSON.parse(
+      new URL(route.request().url()).searchParams.get("sel") || "{}",
+    );
+    const count = sel.all ? 100000 - (sel.minus?.length || 0) : 0;
+    return route.fulfill({ json: { snapshot: "fixture", count } });
+  });
+  await page.getByText("全选所有匹配项").click();
+  await expect(page.getByText(/已选 100000 项/)).toBeVisible();
+  await tiles.nth(15).click();
+  await expect(page.getByText(/已选 99999 项/)).toBeVisible();
+  await page.screenshot({ path: "test-results/select-all.png" });
+  page.once("dialog", (d) => d.dismiss());
+  await page.getByText("移到回收站", { exact: true }).click();
+  await expect(page.getByText(/已选 99999 项/)).toBeVisible();
   expect(pages).toBe(2);
 });
