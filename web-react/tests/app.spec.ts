@@ -294,6 +294,35 @@ test("登录页标题", async ({ page }) => {
   await expect(page.getByRole("button", { name: "登录" })).toBeVisible();
 });
 
+test("照片说明保存并在重新打开后保留", async ({ page }) => {
+  await enter(page);
+  await page.goto("/photos");
+  const before = await photoCount(page);
+  await page.locator('input[accept="image/*,video/*"]').setInputFiles({
+    name: `说明照片-${Date.now().toString(36)}.png`,
+    mimeType: "image/png",
+    buffer: PNG,
+  });
+  await expect
+    .poll(() => photoCount(page), { timeout: 30_000 })
+    .toBe(before + 1);
+  await page.reload();
+  await page.waitForTimeout(800);
+
+  await page.locator("[data-photo-tile]").first().click();
+  await page.getByRole("button", { name: "照片信息" }).click();
+  const caption = page.getByLabel("照片说明");
+  await caption.fill("这是一段验收说明");
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByText("说明已保存")).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "关闭预览" }).click();
+
+  await page.locator("[data-photo-tile]").first().click();
+  await page.getByRole("button", { name: "照片信息" }).click();
+  await expect(page.getByLabel("照片说明")).toHaveValue("这是一段验收说明");
+  await page.getByRole("button", { name: "关闭预览" }).click();
+});
+
 test("断网提示与恢复", async ({ page, context }) => {
   await enter(page);
   await context.setOffline(true);

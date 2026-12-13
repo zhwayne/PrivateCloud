@@ -100,6 +100,32 @@ test("主要页面无 serious/critical 无障碍违规", async ({ page }) => {
     });
   }
 
+  // 查看器信息面板单独审查（含说明输入框与操作按钮）。
+  await page.goto("/photos");
+  await page.locator("[data-photo-tile]").first().click();
+  await page.getByRole("button", { name: "照片信息" }).click();
+  await page.waitForTimeout(500);
+  const viewerAudit = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  for (const violation of viewerAudit.violations) {
+    if (violation.impact !== "serious" && violation.impact !== "critical") {
+      continue;
+    }
+    issues.push({
+      route: "/viewer (info)",
+      id: violation.id,
+      impact: violation.impact,
+      help: violation.help,
+      targets: violation.nodes.slice(0, 4).map((node) => ({
+        target: node.target,
+        summary: node.failureSummary,
+        html: node.html.slice(0, 240),
+      })),
+    });
+  }
+  await page.getByRole("button", { name: "关闭预览" }).click();
+
   // 注销后的登录页单独审查。
   await page.context().clearCookies();
   await page.goto("/login");

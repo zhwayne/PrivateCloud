@@ -237,6 +237,7 @@ function InfoPanel({
             <h3 className={styles.infoTitle}>说明</h3>
             <textarea
               className={styles.caption}
+              aria-label="照片说明"
               value={caption}
               maxLength={2048}
               placeholder="为这张照片添加说明"
