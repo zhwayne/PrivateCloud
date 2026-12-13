@@ -25,17 +25,18 @@ func (a *request) collection(tx database, id, kind string, edit bool) M {
 	return r
 }
 
-func (a *request) timeline() any {
+// 列表、跨页全选预览和提交共用相同的账户边界与筛选条件。
+const captured = "coalesce(a.adjusted_taken,a.taken,'')"
+
+func (a *request) assetFilter(db database) (string, []any, string) {
 	q := a.URL.Query()
 	album := q.Get("album")
-	limit := pageLimit(a)
 	sql := " from asset a "
 	// 与 library_visible 索引和分页游标使用同一表达式，未知时间在倒序末尾。
-	const captured = "coalesce(a.adjusted_taken,a.taken,'')"
 	order := captured
 	args := []any{}
 	if album != "" {
-		a.collection(a.db, album, "album", false)
+		a.collection(db, album, "album", false)
 		sql += "join member m on m.asset=a.id and m.album=? "
 		args = append(args, album)
 		order = "-m.position"
@@ -137,6 +138,13 @@ func (a *request) timeline() any {
 			args = append(args, strings.TrimSuffix(bound, "Z"))
 		}
 	}
+	return sql, args, order
+}
+
+func (a *request) timeline() any {
+	q := a.URL.Query()
+	limit := pageLimit(a)
+	sql, args, order := a.assetFilter(a.db)
 	dir, cmp := " desc", "<"
 	require(q.Get("sort") == "" || q.Get("sort") == "asc" || q.Get("sort") == "desc", 422)
 	if q.Get("sort") == "asc" {
@@ -153,7 +161,13 @@ func (a *request) timeline() any {
 		sql += " and (" + order + ",a.id)" + cmp + "(?,?)"
 		args = append(args, last["v"], c)
 	}
-	rows := query(a.db, "select a.*"+sql+" order by "+order+dir+",a.id"+dir+" limit ?", append(args, limit+1)...)
+	// 跳转按顺序键直接定位，不需要逐页加载到目标日期；相册内按位置排序，跳转没有意义。
+	if s := q.Get("seek"); s != "" && q.Get("cursor") == "" {
+		require(len([]rune(q.Get("album"))) == 0 && len([]rune(s)) <= 40, 422)
+		sql += " and " + order + cmp + "=?"
+		args = append(args, s)
+	}
+	rows := query(a.db, "select a.*,"+a.assetKey(q)+" order_key"+sql+" order by "+order+dir+",a.id"+dir+" limit ?", append(args, limit+1)...)
 	var cursor any
 	if len(rows) > limit {
 		rows = rows[:limit]
@@ -382,6 +396,7 @@ func (a *request) photoUsage() any {
 }
 
 func (s *service) registerPhotos(m *http.ServeMux) {
+	s.routes(m, (*request).photoSelection, "GET photo-selection", "POST photo-selection", "GET photo-selection/export")
 	s.routes(m, (*request).photoActions, "POST photo-actions")
 	s.routes(m, (*request).photoUsage, "GET photo-usage")
 	s.routes(m, (*request).timeline, "GET assets")

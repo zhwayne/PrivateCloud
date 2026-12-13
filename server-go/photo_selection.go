@@ -1,0 +1,350 @@
+package cloud
+
+import (
+	"archive/zip"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// 选择是声明式的：作用域内全选、若干范围或单个资产，再减去若干例外。
+// 客户端始终只持有这份描述，不持有资产列表，因此跨日期分组、跨分页、
+// 未加载区域和缓存回收都不会改变实际选中的集合；最终成员由服务端解析。
+type selection struct {
+	All   bool   `json:"all"`
+	Plus  []term `json:"plus"`
+	Minus []term `json:"minus"`
+}
+
+// 三种基本条件互斥：单个资产、当前排序内的键区间、按拍摄时间的区间。
+// 键区间用列表里的顺序键表示，所以跨分页连续选择不需要提前加载中间资产。
+// 键用指针区分「没有这个字段」和「字段为空串」：没有拍摄时间的资产顺序键就是空串，
+// 它们排在时间轴末尾，框选或一次点中两张这类资产时自然形成 [空串, 空串] 区间。
+type term struct {
+	ID   string  `json:"id,omitempty"`
+	Lo   *string `json:"lo,omitempty"`
+	Hi   *string `json:"hi,omitempty"`
+	From int64   `json:"from,omitempty"`
+	To   int64   `json:"to,omitempty"`
+}
+
+const maxTerms = 2000
+
+// 顺序键与列表排序使用同一表达式：按时间轴为拍摄时间文本，按相册为位置。
+// 客户端拿到的 order_key 可以直接用于选择，不需要知道底层排序方式。
+func (a *request) assetKey(q url.Values) string {
+	if q.Get("album") != "" {
+		return "printf('%010d',m.position)"
+	}
+	return captured
+}
+
+func decodeSelection(raw any) *selection {
+	// 查询参数里没有 sel 表示整段作用域；请求体里没有 selection 走旧版排除项路径。
+	if v, ok := raw.(string); ok {
+		if v == "" {
+			return nil
+		}
+	} else if raw == nil {
+		return nil
+	}
+	var s selection
+	text := encode(raw)
+	// 查询参数里是 JSON 文本，请求体里是已解码的对象，两者都按同一结构严格校验。
+	if v, ok := raw.(string); ok {
+		text = v
+	}
+	d := json.NewDecoder(strings.NewReader(text))
+	d.DisallowUnknownFields()
+	require(d.Decode(&s) == nil, 422)
+	require(len(s.Plus) <= maxTerms && len(s.Minus) <= maxTerms, 422)
+	for _, list := range [][]term{s.Plus, s.Minus} {
+		for _, t := range list {
+			keyed := t.Lo != nil && t.Hi != nil && *t.Lo <= *t.Hi && t.From == 0 && t.To == 0
+			// 一个条件只表达一件事，混填会被当成越界范围静默放大。
+			require(
+				(t.ID != "" && t.Lo == nil && t.Hi == nil && t.From == 0 && t.To == 0) ||
+					(t.ID == "" && keyed) ||
+					(t.ID == "" && t.Lo == nil && t.Hi == nil && t.From > 0 && t.To > 0 && t.From < t.To),
+				422)
+			require(len(t.ID) <= 64, 422)
+			if keyed {
+				require(len([]rune(*t.Lo)) <= 40 && len([]rune(*t.Hi)) <= 40, 422)
+			}
+		}
+	}
+	return &s
+}
+
+// 返回不带前缀的 SQL 条件；全选且无例外时返回空串，调用方按恒真处理。
+func (s *selection) where(key string) (string, []any) {
+	if s == nil {
+		return "", nil
+	}
+	var parts []string
+	var args []any
+	if s.All {
+		parts = append(parts, "1")
+	}
+	for _, t := range s.Plus {
+		q, v := t.where(key)
+		parts = append(parts, q)
+		args = append(args, v...)
+	}
+	if len(parts) == 0 {
+		// 没有正选条件时结果必为空，例外项无从生效。
+		return "0", nil
+	}
+	cond := "(" + strings.Join(parts, " or ") + ")"
+	if len(s.Minus) > 0 {
+		var m []string
+		for _, t := range s.Minus {
+			q, v := t.where(key)
+			m = append(m, q)
+			args = append(args, v...)
+		}
+		// 例外优先：范围与单个资产的组合只要命中排除项就不选中。
+		cond += " and not (" + strings.Join(m, " or ") + ")"
+	}
+	return cond, args
+}
+
+func (t term) where(key string) (string, []any) {
+	switch {
+	case t.ID != "":
+		return "a.id=?", []any{t.ID}
+	case t.From > 0:
+		// 时间是半开区间，与列表筛选一致；换算成与库里相同的文本格式后可用同一索引。
+		return captured + ">=? and " + captured + "<?",
+			[]any{iso(time.Unix(t.From, 0).UTC(), "-07:00"), iso(time.Unix(t.To, 0).UTC(), "-07:00")}
+	default:
+		return key + ">=? and " + key + "<=?", []any{*t.Lo, *t.Hi}
+	}
+}
+
+// 一次扫描同时得到作用域成员数、版本合计和选中数量。
+// 快照固定的是作用域成员，不随选择变化，提交时用它拦截期间新增或删除的资产。
+func (a *request) selectionState(db database, sel *selection) (int, string) {
+	sql, args, _ := a.assetFilter(db)
+	cond, selArgs := sel.where(a.assetKey(a.URL.Query()))
+	if cond == "" {
+		cond = "1"
+	}
+	row := one(db, "select count(*) n,coalesce(sum(a.revision),0) r,coalesce(sum(case when "+cond+" then 1 else 0 end),0) c"+sql,
+		append(selArgs, args...)...)
+	clean := a.URL.Query()
+	clean.Del("sel")
+	h := sha256.Sum256([]byte(clean.Encode() + "\n" +
+		strconv.FormatInt(num(row["n"]), 10) + "\n" + strconv.FormatInt(num(row["r"]), 10)))
+	return int(num(row["c"])), fmt.Sprintf("%x", h)
+}
+
+// 作用域成员在事务内物化一次，统计、执行和影响行数校验因此针对同一集合。
+func (a *request) materializeSelection(tx database, sel *selection) int64 {
+	sql, args, _ := a.assetFilter(tx)
+	cond, selArgs := sel.where(a.assetKey(a.URL.Query()))
+	if cond == "" {
+		cond = "1"
+	}
+	exec(tx, "drop table if exists photo_scope")
+	exec(tx, "create temp table photo_scope as select a.id id,"+a.assetKey(a.URL.Query())+" k"+sql+" and ("+cond+")",
+		append(args, selArgs...)...)
+	return num(one(tx, "select count(*) n from photo_scope")["n"])
+}
+
+const selectionMembers = "select id from photo_scope"
+
+// 所有动作都在一条语句或一组固定语句里完成，不按资产逐条回源。
+// 返回实际处理数量与提交后才能删除的原件，影响数不符时整个事务回滚。
+func (a *request) runSelection(tx database, sel *selection, action, dest string, revision int64) (int64, []string) {
+	total := a.materializeSelection(tx, sel)
+	require(total > 0, 422)
+	var garbage []string
+	m := selectionMembers
+	switch action {
+	case "trash", "restore":
+		// 软删除只推进资产与相关相册版本，成员和原件保留。
+		exec(tx, "update collection set revision=revision+1 where owner=? and id in (select album from member where asset in ("+m+"))", a.owner)
+		n := exec(tx, "update asset set trashed=case when ? then unixepoch() else 0 end,revision=revision+1 where owner=? and id in ("+m+")", action == "trash", a.owner)
+		require(n == total, 412)
+	case "purge":
+		require(find(tx, "select 1 from photo_scope p join asset a on a.id=p.id where a.trashed=0 limit 1") == nil, 409)
+		// 未发布批次里的暂存资源仍可能在提交后绑定这些资产，必须阻止。
+		require(find(tx, `select 1 from resource r join batch b on b.id=r.batch
+ join asset a on a.source=b.device||':'||b.epoch and a.local_id=r.local_id
+ where a.id in (`+m+`) and b.sequence is null and r.asset is null limit 1`) == nil, 409)
+		exec(tx, "drop table if exists photo_blob")
+		exec(tx, "create temp table photo_blob as select distinct blob from resource where asset in ("+m+")")
+		exec(tx, "update collection set revision=revision+1 where owner=? and id in (select album from member where asset in ("+m+"))", a.owner)
+		exec(tx, "delete from member where asset in ("+m+")")
+		exec(tx, "delete from resource where asset in ("+m+")")
+		n := exec(tx, "update asset set trashed=-1,hidden=0,archived=0,metadata='{}',taken=null,adjusted_taken=null,caption='',favorite=0,revision=revision+1 where owner=? and id in ("+m+")", a.owner)
+		require(n == total, 412)
+		// 与单独永久删除一致：仍被其他版本或节点引用的原件只标记，不进入删除队列。
+		exec(tx, `update blob set state='deleting' where state='ready' and id in (select blob from photo_blob)
+ and not exists(select 1 from node n where n.blob=blob.id) and not exists(select 1 from resource r where r.blob=blob.id)`)
+		for _, r := range query(tx, "select b.id from photo_blob p join blob b on b.id=p.blob where b.state='deleting'") {
+			garbage = append(garbage, str(r["id"]))
+		}
+		exec(tx, "drop table photo_blob")
+	case "favorite", "unfavorite":
+		n := exec(tx, "update asset set favorite=?,revision=revision+1 where owner=? and id in ("+m+")", action == "favorite", a.owner)
+		require(n == total, 412)
+	case "archive", "unarchive":
+		n := exec(tx, "update asset set archived=?,revision=revision+1 where owner=? and id in ("+m+")", action == "archive", a.owner)
+		require(n == total, 412)
+	case "hide", "unhide":
+		exec(tx, "update collection set revision=revision+1 where owner=? and id in (select album from member where asset in ("+m+"))", a.owner)
+		n := exec(tx, "update asset set hidden=?,revision=revision+1 where owner=? and id in ("+m+")", action == "hide", a.owner)
+		require(n == total, 412)
+	case "add":
+		album := a.collection(tx, dest, "album", true)
+		require(num(album["revision"]) == revision, 412)
+		base := nextIn(tx, "select coalesce(max(position),-1)+1 n from member where album=?", dest)
+		require(base+total-1 <= maxPosition, 409)
+		// 已在相册内的成员保持原位置，其余按当前列表顺序追加到末尾。
+		exec(tx, `insert into member(album,asset,position)
+ select ?,p.id,?-1+row_number() over (order by p.k,p.id)
+ from photo_scope p where not exists(select 1 from member x where x.album=? and x.asset=p.id)`, dest, base, dest)
+		exec(tx, "update collection set revision=revision+1 where id=?", dest)
+	case "remove":
+		a.collection(tx, dest, "album", true)
+		n := exec(tx, "delete from member where album=? and asset in ("+m+")", dest)
+		require(n == total, 412)
+		exec(tx, "update collection set revision=revision+1 where id=?", dest)
+	default:
+		fail(422)
+	}
+	exec(tx, "drop table photo_scope")
+	return total, garbage
+}
+
+func (a *request) photoSelection() any {
+	q, err := url.ParseQuery(a.URL.RawQuery)
+	require(err == nil, 422)
+	// 未识别条件不能静默退化为整库操作。
+	for name, values := range q {
+		require(len(values) == 1, 422)
+		switch name {
+		case "album", "q", "kind", "subtype", "source", "near", "min_bytes", "min_pixels", "extension", "from", "until", "sel":
+			require(values[0] != "", 422)
+		case "trash", "favorite", "hidden", "archived", "duplicates", "unfiled":
+			require(values[0] == "1", 422)
+		case "sort":
+			require(values[0] == "asc" || values[0] == "desc", 422)
+		default:
+			fail(422)
+		}
+	}
+	if a.URL.Path == "/api/v1/photo-selection/export" {
+		return a.selectionExport(decodeSelection(q.Get("sel")))
+	}
+	if a.Method == http.MethodGet {
+		count, token := a.selectionState(a.db, decodeSelection(q.Get("sel")))
+		return M{"count": count, "snapshot": token}
+	}
+	d := a.body
+	var garbage []string
+	result := write(a.db, func(tx database) any {
+		return a.once(tx, "photo-selection", []any{q.Encode(), d}, func() any {
+			sel := decodeSelection(d["selection"])
+			if sel == nil {
+				// v1 客户端只提交作用域与排除项，等价于全选后剔除这些资产。
+				sel = &selection{All: true}
+				if raw := d["exclude"]; raw != nil {
+					excluded, ok := raw.([]any)
+					require(ok, 422)
+					for _, id := range excluded {
+						require(str(id) != "" && len(str(id)) <= 64, 422)
+						sel.Minus = append(sel.Minus, term{ID: str(id)})
+					}
+				}
+			}
+			action, trash, scope := str(d["action"]), q.Get("trash") == "1", q.Get("album")
+			switch action {
+			case "trash", "favorite", "unfavorite", "archive", "unarchive", "hide", "unhide":
+				require(!trash, 422)
+			case "restore", "purge":
+				require(trash, 422)
+			case "remove":
+				require(scope != "", 422)
+				d["target"] = scope
+			case "add":
+				require(str(d["target"]) != "", 422)
+			default:
+				fail(422)
+			}
+			// 先核对作用域成员再核对数量：数量不符说明选择已过期，不能缩小范围执行。
+			_, token := a.selectionState(tx, sel)
+			require(token == str(d["snapshot"]), 412)
+			var revision int64
+			if d["target_revision"] != nil {
+				revision = num(d["target_revision"])
+			}
+			total, removed := a.runSelection(tx, sel, action, str(d["target"]), revision)
+			require(num(d["count"]) == total, 412)
+			garbage = removed
+			return M{"count": total}
+		})
+	})
+	// 提交后才能清理文件，崩溃时由启动恢复继续。
+	for _, id := range garbage {
+		a.finishDelete(id)
+	}
+	return result
+}
+
+// 下载不经过浏览器逐条请求：作用域与选择在这里解析成一张清单，按 zip 流式输出。
+func (a *request) selectionExport(sel *selection) any {
+	sql, args, _ := a.assetFilter(a.db)
+	cond, selArgs := sel.where(a.assetKey(a.URL.Query()))
+	if cond == "" {
+		cond = "1"
+	}
+	// 相册作用域带成员连接，必须先把它放进 from 再补资源连接。
+	from, tail, _ := strings.Cut(sql, "where")
+	rows := query(a.db, `select r.name,r.blob,a.id asset`+from+`join resource r on r.asset=a.id and r.version=a.version
+ join blob b on b.id=r.blob and b.state='ready' where `+tail+` and (`+cond+`)`, append(args, selArgs...)...)
+	// 单次响应最多打包二十万条资源，超过时要求先缩小范围，避免一次请求占用过长时间。
+	require(len(rows) <= 200000, 422)
+	h := a.w.Header()
+	name := "photos-" + time.Now().Format("20060102-1504") + ".zip"
+	h.Set("Content-Type", "application/zip")
+	h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+strings.ReplaceAll(url.QueryEscape(name), "+", "%20"))
+	h.Set("Cache-Control", "no-store")
+	a.w.WriteHeader(200)
+	z := zip.NewWriter(a.w)
+	used := map[string]bool{}
+	for _, r := range rows {
+		f := a.original(a.owner, str(r["blob"]))
+		entry := path.Base(str(r["name"]))
+		if entry == "." || entry == "/" || entry == "" {
+			entry = str(r["asset"]) + path.Ext(str(r["name"]))
+		}
+		ext := path.Ext(entry)
+		for i, base := 1, strings.TrimSuffix(entry, ext); used[entry]; i++ {
+			entry = fmt.Sprintf("%s-%d%s", base, i, ext)
+		}
+		used[entry] = true
+		// 照片与视频本身已压缩，直接存储可以省下无意义的 CPU 和等待。
+		w, e := z.CreateHeader(&zip.FileHeader{Name: entry, Method: zip.Store, Modified: time.Now()})
+		if e == nil {
+			_, e = io.Copy(w, f)
+		}
+		f.Close()
+		if e != nil {
+			panic(http.ErrAbortHandler)
+		}
+	}
+	if e := z.Close(); e != nil {
+		panic(http.ErrAbortHandler)
+	}
+	return streamed{}
+}

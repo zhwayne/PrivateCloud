@@ -409,6 +409,307 @@
         }
       }
     },
+    "/api/v1/photo-selection": {
+      "get": {
+        "summary": "统计当前作用域或给定选择的成员数，不分页",
+        "parameters": [
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/0"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/1"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/2"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/3"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/4"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/5"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/6"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/7"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/8"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/9"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/10"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/11"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/12"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/13"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/14"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/15"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/18"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/19"
+        },
+        {
+          "name": "sel",
+          "in": "query",
+          "description": "选择描述：all、plus、minus 三类条件",
+          "schema": {
+            "type": "string"
+          }
+        }
+        ],
+        "responses": {
+          "200": {
+            "description": "数量与作用域快照",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "count",
+                    "snapshot"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "snapshot": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "按已确认的选择执行批量动作",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "trash",
+                      "restore",
+                      "purge",
+                      "favorite",
+                      "unfavorite",
+                      "archive",
+                      "unarchive",
+                      "hide",
+                      "unhide",
+                      "add",
+                      "remove"
+                    ]
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "snapshot": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "selection": {
+                    "type": "object",
+                    "description": "声明式选择：作用域全选、若干范围或单个资产，再减去若干例外",
+                    "properties": {
+                      "all": {
+                        "type": "boolean"
+                      },
+                      "plus": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SelectionTerm"
+                        }
+                      },
+                      "minus": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SelectionTerm"
+                        }
+                      }
+                    }
+                  },
+                  "target": {
+                    "type": "string",
+                    "description": "add 时的目标云端相册"
+                  },
+                  "target_revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "exclude": {
+                    "type": "array",
+                    "description": "旧版兼容：等价于全选后剔除这些资产",
+                    "items": {
+                      "type": "string"
+                    },
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "action",
+                  "count",
+                  "snapshot"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "处理成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "count"
+                  ],
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "资产状态或原件引用不允许该动作"
+          },
+          "412": {
+            "description": "作用域或数量已变化，需重新确认"
+          },
+          "422": {
+            "description": "条件、动作或数量无效"
+          }
+        }
+      }
+    },
+    "/api/v1/photo-selection/export": {
+      "get": {
+        "summary": "按同一选择打包下载当前版本原件",
+        "parameters": [
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/0"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/1"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/2"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/3"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/4"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/5"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/6"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/7"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/8"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/9"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/10"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/11"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/12"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/13"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/14"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/15"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/18"
+        },
+        {
+          "$ref": "#/paths/~1api~1v1~1assets/get/parameters/19"
+        },
+        {
+          "name": "sel",
+          "in": "query",
+          "description": "选择描述：all、plus、minus 三类条件",
+          "schema": {
+            "type": "string"
+          }
+        }
+        ],
+        "responses": {
+          "200": {
+            "description": "zip 流",
+            "content": {
+              "application/zip": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "条件或范围无效"
+          }
+        }
+      }
+    },
     "/api/v1/photo-usage": {
       "get": {
         "summary": "按来源与媒体类型汇总逻辑容量",
@@ -3134,6 +3435,29 @@
   },
   "components": {
     "schemas": {
+      "SelectionTerm": {
+        "type": "object",
+        "description": "单个资产、当前排序内的键区间或按拍摄时间的区间，三者互斥",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lo": {
+            "type": "string"
+          },
+          "hi": {
+            "type": "string"
+          },
+          "from": {
+            "type": "integer",
+            "description": "UTC 秒，含"
+          },
+          "to": {
+            "type": "integer",
+            "description": "UTC 秒，不含"
+          }
+        }
+      },
       "Action": {
         "properties": {
           "node": {
