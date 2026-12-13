@@ -294,6 +294,16 @@ test("登录页标题", async ({ page }) => {
   await expect(page.getByRole("button", { name: "登录" })).toBeVisible();
 });
 
+test("断网提示与恢复", async ({ page, context }) => {
+  await enter(page);
+  await context.setOffline(true);
+  await expect(page.getByText(/网络已断开/)).toBeVisible({ timeout: 10_000 });
+  await context.setOffline(false);
+  await expect(page.getByText(/网络已断开/)).toHaveCount(0, {
+    timeout: 10_000,
+  });
+});
+
 test("全局搜索与深浅色切换", async ({ page }) => {
   await enter(page);
   await page.keyboard.press("Meta+k");

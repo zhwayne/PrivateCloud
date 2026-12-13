@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { ShellContext } from "./ShellContext";
 import { TransferDock } from "@/components/transfers/TransferDock";
+import { OfflineBanner } from "./OfflineBanner";
 import { useTransfers } from "@/stores/transfers";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import styles from "./AppShell.module.css";
@@ -48,6 +49,7 @@ export function AppShell() {
       value={{ openNav: () => setNavOpen(true), closeNav: () => setNavOpen(false) }}
     >
       <div className={styles.shell}>
+        <OfflineBanner />
         <a className={styles.skip} href="#main-content">
           跳到主要内容
         </a>
