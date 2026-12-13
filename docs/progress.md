@@ -48,3 +48,5 @@ Phase 0–5 已完成隔离验收，O6A–C 已完成。服务端 schema 0008，
 Web 端按 Finder/Google Photos 习惯重做手势：单击预览、双击预览、Command/Control 单击追加、Shift 跨组连选、Cmd+A 全选、Esc 退出、按日期分组三态、按住划过、空白处框选并自动滚动续载（内容坐标，框过不回退）。选择条与工具栏同高吸顶，进入选择模式网格位移为 0；低频整理动作收进浮层菜单。回收站「恢复全部」「清空回收站」独立于勾选。
 
 验证：Go 全量测试与 vet 通过（新增空键区间、跨页范围、快照与导出用例）。Web 构建、7 项单元、17 项浏览器场景通过，其中 5 项为十万项夹具选择场景。服务端十万项：统计 18.7 ms、提交 573 ms。详见[工作流与验收](reviews/photo-workflows.md)。未验证：真实十万张原件的滚动帧率与内存、Safari/Firefox、触屏框选、iPhone 调用（仍走 v1 兼容字段）。
+
+- 2026-12-13 · iPhone 接入同一份声明式选择：相册内「全选」按作用域取 `count` 与 `snapshot`，界面只保留排除集合，提交走 v1 兼容的 `exclude`，服务端按「全选减排除项」解析。每次改动换选择标识，异步结果按标识丢弃。补 `TestSelectionLegacyExclude` 覆盖旧客户端排除项与非法 ID。隔离环境默认目标 `TEST EXECUTE SUCCEEDED`，iPhone 17 浅色与 SE 深色截图复核，见[复查](reviews/ios.md)。范围模式暂不提供需要逐项 `revision` 的写入动作。
