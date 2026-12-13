@@ -1,0 +1,87 @@
+{
+  "generatedAt": "2026-12-13T11:38:50.796Z",
+  "seedSeconds": 2.406,
+  "photoCount": 48,
+  "metrics": {
+    "01-files-root": {
+      "dom": 188,
+      "images": 0,
+      "scrollHeight": 900,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n330.6 GB 可用\n退出登录\n我的文件\n上传文件\n新建文件夹\n按名称\n按大小\n按时间\n全部文件\n名称\n大小\n创建日期\nREADME.md\n53 B\n2026/12/13\n归档\n—\n2026/12/13\n数据备份.zip\n2.0 MB\n2026/12/13\n旅行照片\n—\n2026/12/13\n演示视频.mp4\n542.8 KB\n2026/12/13\n设计稿\n—\n2026/12/13\n项目资料\n—\n2026/12/13",
+      "loadMs": 90862
+    },
+    "02-files-folder": {
+      "dom": 160,
+      "images": 0,
+      "scrollHeight": 900,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n330.6 GB 可用\n退出登录\n我的文件\n上传文件\n新建文件夹\n按名称\n按大小\n按时间\n全部文件\n设计稿\n名称\n大小\n创建日期\n图标规范.jpg\n17.7 KB\n2026/12/13\n详情页.jpg\n18.9 KB\n2026/12/13\n首页.png\n206.7 KB\n2026/12/13",
+      "loadMs": 90313
+    },
+    "03-files-nested": {
+      "dom": 150,
+      "images": 0,
+      "scrollHeight": 900,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n330.6 GB 可用\n退出登录\n我的文件\n上传文件\n新建文件夹\n按名称\n按大小\n按时间\n全部文件\n项目资料\n2026\n名称\n大小\n创建日期\n季度报告.pdf\n557 B\n2026/12/13\n预算表.csv\n58 B\n2026/12/13",
+      "loadMs": 90312
+    },
+    "04-photos": {
+      "dom": 434,
+      "images": 11,
+      "scrollHeight": 3052,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n330.6 GB 可用\n退出登录\n云端相册\n时间轴\n相册管理\n我的收藏\n已归档\n已隐藏\n相册回收站\n上传照片和视频\n新建相册文件夹\n新建相册\n家庭\n云端\n⋯\n旅行\n15 项\n来源只读\n⋯\n相机胶卷\n30 项\n来源只读\n⋯\n存储分析\n全部类型\n照片\n视频\nLive Photo\nRAW\n更多筛选\n筛选\n按日\n按月\n按年\n紧凑\n标准\n大图\n批量选择\n2026年11月21日\n视频\n2026年11月20日\n处理中…\n处理中…\n2026年11月19日\n处理中…\n处理中…\n处理中…\nLive Photo\n处理中…\n处理中…\n处理中…\n处理中…\n视频\n处理中…\n2026年11月18日\n处理中…\n处理中…\n处理中…\n处理中…\n处理中…\n处理中…\n处理中…\n处理中…\n2026年11月17日\n处理中…\n处理中…\n处",
+      "loadMs": 1360
+    },
+    "05-trash": {
+      "dom": 106,
+      "images": 0,
+      "scrollHeight": 900,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n330.6 GB 可用\n退出登录\n回收站\n名称\n大小\n创建日期\n废弃草稿.md\n53 B\n2026/12/13\n旧版方案.txt\n83 B\n2026/12/13",
+      "loadMs": 90310
+    },
+    "06-transfers": {
+      "dom": 89,
+      "images": 0,
+      "scrollHeight": 900,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n330.6 GB 可用\n退出登录\n传输\n暂无传输任务",
+      "loadMs": 90313
+    },
+    "07-status": {
+      "dom": 97,
+      "images": 0,
+      "scrollHeight": 900,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n330.6 GB 可用\n退出登录\n服务器\n本机服务\n已连接\n可用空间\n330.6 GB / 926.4 GB\n启动对账异常\n0 项\n空间预警\n正常\n最近校验的副本\n暂无校验记录\n设备批次\n\n设备 491d598b · 2026/12/13 19:23:44 · 第 1 批 · 完整授权 · 未读 0 · 失败 0",
+      "loadMs": 90312
+    },
+    "08-users": {
+      "dom": 111,
+      "images": 0,
+      "scrollHeight": 900,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n331.6 GB 可用\n退出登录\n用户管理\n\n每个账号有独立的文件和相册。停用账号会保留数据。\n\n添加用户\nadmin\n\n管理员 · 当前账号\n\n正常",
+      "loadMs": 90312
+    },
+    "09-account": {
+      "dom": 106,
+      "images": 0,
+      "scrollHeight": 900,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n331.5 GB 可用\n退出登录\n我的账号\nadmin\n\n管理员\n\n修改密码",
+      "loadMs": 90313
+    },
+    "10-files-1024": {
+      "dom": 188,
+      "images": 0,
+      "scrollHeight": 720,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n本机存储\n331.5 GB 可用\n退出登录\n我的文件\n上传文件\n新建文件夹\n按名称\n按大小\n按时间\n全部文件\n名称\n大小\n创建日期\nREADME.md\n53 B\n2026/12/13\n归档\n—\n2026/12/13\n数据备份.zip\n2.0 MB\n2026/12/13\n旅行照片\n—\n2026/12/13\n演示视频.mp4\n542.8 KB\n2026/12/13\n设计稿\n—\n2026/12/13\n项目资料\n—\n2026/12/13",
+      "loadMs": 90312
+    },
+    "11-files-390": {
+      "dom": 188,
+      "images": 0,
+      "scrollHeight": 844,
+      "bodyText": "PrivateCloud\n我的文件\n云端相册\n传输\n回收站\n服务器\n用户管理\n我的账号\n退出登录\n我的文件\n上传文件\n新建文件夹\n按名称\n按大小\n按时间\n全部文件\n名称\n大小\nREADME.md\n53 B\n归档\n—\n数据备份.zip\n2.0 MB\n旅行照片\n—\n演示视频.mp4\n542.8 KB\n设计稿\n—\n项目资料\n—",
+      "loadMs": 90329
+    }
+  },
+  "consoleErrors": [
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+}
