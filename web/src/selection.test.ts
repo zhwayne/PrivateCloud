@@ -22,7 +22,9 @@ import {
 const row = (id: string, key: string, taken: string | null = null): Row => ({
   id,
   order_key: key,
-  taken: taken ?? new Date(Date.parse("2020-01-01T00:00:00Z") + Number(key)).toISOString(),
+  taken:
+    taken ??
+    new Date(Date.parse("2020-01-01T00:00:00Z") + Number(key)).toISOString(),
 });
 
 it("单个资产可以追加、取消并反向", () => {
@@ -57,7 +59,11 @@ it("日期区间按拍摄时间选择且排除半开边界", () => {
   const base = Date.UTC(2020, 0, 2);
   const rows = [
     { id: "x", order_key: "k1", taken: new Date(base).toISOString() },
-    { id: "y", order_key: "k2", taken: new Date(base + 86400000).toISOString() },
+    {
+      id: "y",
+      order_key: "k2",
+      taken: new Date(base + 86400000).toISOString(),
+    },
   ];
   const m = days(none(), base / 1000, base / 1000 + 86400, true);
   expect(count(m, rows)).toBe(1);
@@ -72,6 +78,17 @@ it("空选择与数量估算", () => {
   expect(count(whole(), [row("a", "1")])).toBe(1);
   expect(count(exclude(whole(), [row("a", "1")]), [row("a", "1")])).toBe(0);
   expect(local(whole())).toBe(false);
-  expect(envelope([row("b", "5"), row("a", "2")])).toEqual({ lo: "2", hi: "5" });
+  expect(envelope([row("b", "5"), row("a", "2")])).toEqual({
+    lo: "2",
+    hi: "5",
+  });
   expect(query(none())).toBe("sel=%7B%7D");
+});
+
+it("反选保留区间内被排除的例外", () => {
+  const rows = ["1", "2", "3", "4"].map((k) => row(k, k));
+  const selected = exclude(range(none(), "1", "3", true), [rows[1]]);
+  const inverse = invert(selected);
+  expect(rows.filter((r) => has(inverse, r))).toEqual([rows[1], rows[3]]);
+  expect(count(invert(inverse), rows)).toBe(2);
 });

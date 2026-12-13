@@ -1,6 +1,13 @@
 import { it, expect } from "vitest";
-import { hash } from "./uploads";
-import { selection, size, description, ApiError, type Entry } from "./api";
+import {
+  hashBlob as hash,
+  useTransfers as useUploads,
+} from "@/stores/transfers";
+import {
+  formatSize as size,
+  describe as description,
+  ApiError,
+} from "@/api/client";
 import { createHash } from "node:crypto";
 it("切片和整件摘要一致", async () => {
   for (const data of [
@@ -12,8 +19,7 @@ it("切片和整件摘要一致", async () => {
     );
   }
 });
-it("目录切换排除不可见的选择项", () => {
-  expect(selection([{ id: "1" } as Entry], ["2"])).toEqual([]);
+it("未知大小和空间不足的错误反馈", () => {
   expect(size(null)).toBe("—");
   expect(description(new ApiError(507, ""))).toContain("不足");
 });
@@ -21,7 +27,7 @@ it("目录切换排除不可见的选择项", () => {
 import { createApp } from "vue";
 import { createPinia } from "pinia";
 import { QueryClient, VueQueryPlugin } from "@tanstack/vue-query";
-import { useUploads } from "./uploads";
+
 import { vi } from "vitest";
 it("传输完成使目录缓存失效，退出清理任务引用", async () => {
   const app = createApp({});
@@ -39,7 +45,7 @@ it("传输完成使目录缓存失效，退出清理任务引用", async () => {
   vi.stubGlobal("fetch", fetcher);
   try {
     queue.add([new File(["hello"], "test.txt")], "root");
-    await vi.waitFor(() => expect(queue.tasks[0].phase).toBe("已完成"));
+    await vi.waitFor(() => expect(queue.tasks[0].phase).toBe("done"));
     expect(cache.getQueryState(["drive", "files"])?.isInvalidated).toBe(true);
     expect(queue.tasks[0].file).toBeUndefined();
     queue.reset();
