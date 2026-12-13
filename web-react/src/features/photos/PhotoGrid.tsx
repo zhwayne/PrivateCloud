@@ -14,7 +14,6 @@ import styles from "./PhotoGrid.module.css";
 const GAP = 4;
 const PADDING = 16;
 const HEADER = 46;
-const GROUP_GAP = 18;
 
 type GroupKey = string;
 
@@ -220,9 +219,10 @@ function formatDurationShort(seconds: number) {
 }
 
 /**
- * 按日期分组的虚拟照片网格。
- * 以「组」为虚拟单位，组内渲染固定列数；组标题在组范围内吸附，
- * 滚动时当前日期由页面浮层继续展示。
+ * 按日期分组、按行虚拟化的照片网格。
+ * 虚拟单位是「日期标题 / 一行照片」，而不是整组：
+ * 单日照片很多时也只挂载可视附近的 DOM，日期标题随滚动经过而非吸附，
+ * 当前浏览日期由页面头部展示。
  */
 export function PhotoGrid({
   assets,
@@ -248,12 +248,10 @@ export function PhotoGrid({
     [assets, grouping],
   );
   const [width, setWidth] = useState(0);
-  const measured = useRef<Element | null>(null);
 
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
-    measured.current = element;
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (entry) setWidth(entry.contentRect.width);
@@ -275,17 +273,59 @@ export function PhotoGrid({
         )
       : density;
   const rowHeight = tile + GAP;
-  const groupHeight = (group: Group) =>
-    HEADER + Math.ceil(group.assets.length / columns) * rowHeight + GROUP_GAP;
+
+  type Row =
+    | {
+        type: "header";
+        key: string;
+        label: string;
+        count: number;
+        from: number;
+        to: number;
+        unknown: Asset[];
+      }
+    | { type: "tiles"; key: string; assets: Asset[] };
+
+  const rows = useMemo(() => {
+    const output: Row[] = [];
+    for (const group of groups) {
+      const from = group.time
+        ? Math.floor(
+            new Date(
+              group.time.getFullYear(),
+              group.time.getMonth(),
+              group.time.getDate(),
+            ).getTime() / 1000,
+          )
+        : 0;
+      if (grouping !== "none") {
+        output.push({
+          type: "header",
+          key: "h:" + group.key,
+          label: formatDayHeading(group.key),
+          count: group.assets.length,
+          from,
+          to: from + 86_400,
+          unknown: group.key === "unknown" ? group.assets : [],
+        });
+      }
+      for (let start = 0; start < group.assets.length; start += columns) {
+        output.push({
+          type: "tiles",
+          key: group.key + ":" + start,
+          assets: group.assets.slice(start, start + columns),
+        });
+      }
+    }
+    return output;
+  }, [groups, columns, grouping]);
 
   const virtualizer = useVirtualizer({
-    count: groups.length,
+    count: rows.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => {
-      const group = groups[index];
-      return group ? groupHeight(group) : HEADER;
-    },
-    overscan: 2,
+    estimateSize: (index) =>
+      rows[index]?.type === "header" ? HEADER : rowHeight,
+    overscan: 4,
   });
 
   useEffect(() => {
@@ -296,22 +336,23 @@ export function PhotoGrid({
   const first = items[0];
   const last = items[items.length - 1];
 
-  useEffect(() => {
-    if (!onActiveGroup) return;
-    if (!first) {
-      onActiveGroup(null);
-      return;
+  const activeKey = useMemo(() => {
+    if (!first) return null;
+    for (let index = first.index; index >= 0; index--) {
+      const row = rows[index];
+      if (row?.type === "header") return row.key.slice(2);
     }
-    const group = groups[first.index];
-    if (!group) return;
-    // 组标题吸附在顶部后，浮层显示当前正在浏览的日期。
-    onActiveGroup(group.key);
-  }, [first?.index, groups, onActiveGroup]);
+    return null;
+  }, [first?.index, rows]);
+
+  useEffect(() => {
+    onActiveGroup?.(activeKey);
+  }, [activeKey, onActiveGroup]);
 
   useEffect(() => {
     if (!hasMore) return;
-    if (last && last.index >= groups.length - 2) onLoadMore();
-  }, [hasMore, last?.index, groups.length, onLoadMore]);
+    if (last && last.index >= rows.length - 3) onLoadMore();
+  }, [hasMore, last?.index, rows.length, onLoadMore]);
 
   if (width === 0) return <div className={styles.measure} />;
 
@@ -323,112 +364,87 @@ export function PhotoGrid({
       aria-label="照片列表"
       aria-multiselectable="true"
     >
-      {items.map((virtualGroup) => {
-        const group = groups[virtualGroup.index];
-        if (!group) return null;
-        const allSelected =
-          group.assets.length > 0 && group.assets.every((asset) => isSelected(asset));
-        const from = group.time
-          ? Math.floor(
-              new Date(
-                group.time.getFullYear(),
-                group.time.getMonth(),
-                group.time.getDate(),
-              ).getTime() / 1000,
-            )
-          : 0;
-        const to = from + 86_400;
-        return (
-          <section
-            key={group.key}
-            className={styles.group}
-            style={{
-              transform: `translateY(${virtualGroup.start}px)`,
-            }}
-            aria-label={formatDayHeading(group.key)}
-          >
-            {grouping !== "none" ? (
-              <header className={styles.groupHeader} data-date-key={group.key}>
-                <span className={styles.groupTitle}>
-                  {formatDayHeading(group.key)}
-                </span>
-                <span className={styles.groupCount}>
-                  {group.assets.length} 项
-                </span>
-                {group.key !== "unknown" ? (
-                  <button
-                    type="button"
-                    className={styles.groupSelect}
-                    onClick={() =>
-                      onSelectDay(from, to, !allSelected)
-                    }
-                  >
-                    {allSelected ? "取消这一天" : "选择这一天"}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className={styles.groupSelect}
-                    onClick={() =>
-                      onSelectDayAssets(group.assets, !allSelected)
-                    }
-                  >
-                    {allSelected ? "取消这一天" : "选择这一天"}
-                  </button>
-                )}
-              </header>
-            ) : null}
+      {items.map((virtualRow) => {
+        const row = rows[virtualRow.index];
+        if (!row) return null;
+        if (row.type === "header") {
+          const allSelected =
+            row.unknown.length === 0 ||
+            row.unknown.every((asset) => isSelected(asset));
+          return (
             <div
-              className={styles.grid}
-              style={{
-                gridTemplateColumns: `repeat(${columns}, ${tile}px)`,
-                gap: GAP,
-                padding: `0 ${PADDING}px`,
-              }}
+              key={row.key}
+              className={styles.groupHeader}
+              style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
-              {group.assets.map((asset) => (
-                <PhotoTile
-                  key={asset.id}
-                  asset={asset}
-                  size={tile}
-                  selected={isSelected(asset)}
-                  selecting={selecting}
-                  onOpen={() => onOpen(asset)}
-                  onToggle={(event) => onToggle(asset, event)}
-                  reorderable={Boolean(onReorder)}
-                  dropping={overId === asset.id && draggingId !== asset.id}
-                  onDragStart={(event) => {
-                    if (!onReorder) return;
-                    draggingRef.current = asset.id;
-                    setDraggingId(asset.id);
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData("text/plain", asset.id);
-                  }}
-                  onDragOver={(event) => {
-                    const from = draggingRef.current;
-                    if (!onReorder || !from || from === asset.id) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                    if (overId !== asset.id) setOverId(asset.id);
-                  }}
-                  onDrop={(event) => {
-                    const from = draggingRef.current;
-                    if (!onReorder || !from || from === asset.id) return;
-                    event.preventDefault();
-                    onReorder(from, asset.id);
-                    draggingRef.current = null;
-                    setDraggingId(null);
-                    setOverId(null);
-                  }}
-                  onDragEnd={() => {
-                    draggingRef.current = null;
-                    setDraggingId(null);
-                    setOverId(null);
-                  }}
-                />
-              ))}
+              <span className={styles.groupTitle}>{row.label}</span>
+              <span className={styles.groupCount}>{row.count} 项</span>
+              <button
+                type="button"
+                className={styles.groupSelect}
+                onClick={() =>
+                  row.unknown.length > 0
+                    ? onSelectDayAssets(row.unknown, !allSelected)
+                    : onSelectDay(row.from, row.to, !allSelected)
+                }
+              >
+                {allSelected ? "取消这一天" : "选择这一天"}
+              </button>
             </div>
-          </section>
+          );
+        }
+        return (
+          <div
+            key={row.key}
+            className={styles.gridRow}
+            style={{
+              transform: `translateY(${virtualRow.start}px)`,
+              gridTemplateColumns: `repeat(${columns}, ${tile}px)`,
+              gap: GAP,
+            }}
+          >
+            {row.assets.map((asset) => (
+              <PhotoTile
+                key={asset.id}
+                asset={asset}
+                size={tile}
+                selected={isSelected(asset)}
+                selecting={selecting}
+                onOpen={() => onOpen(asset)}
+                onToggle={(event) => onToggle(asset, event)}
+                reorderable={Boolean(onReorder)}
+                dropping={overId === asset.id && draggingId !== asset.id}
+                onDragStart={(event) => {
+                  if (!onReorder) return;
+                  draggingRef.current = asset.id;
+                  setDraggingId(asset.id);
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/plain", asset.id);
+                }}
+                onDragOver={(event) => {
+                  const from = draggingRef.current;
+                  if (!onReorder || !from || from === asset.id) return;
+                  event.preventDefault();
+                  event.dataTransfer.dropEffect = "move";
+                  if (overId !== asset.id) setOverId(asset.id);
+                }}
+                onDrop={(event) => {
+                  const from = draggingRef.current;
+                  if (!onReorder || !from || from === asset.id) return;
+                  event.preventDefault();
+                  onReorder(from, asset.id);
+                  draggingRef.current = null;
+                  setDraggingId(null);
+                  setOverId(null);
+                }}
+                onDragEnd={() => {
+                  draggingRef.current = null;
+                  setDraggingId(null);
+                  setOverId(null);
+                }}
+              />
+            ))}
+          </div>
         );
       })}
     </div>

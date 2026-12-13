@@ -7,23 +7,27 @@
   width: 100%;
 }
 
-.group {
+.groupHeader {
   position: absolute;
+  z-index: 2;
   top: 0;
   left: 0;
-  width: 100%;
-}
-
-.groupHeader {
-  position: sticky;
-  z-index: 4;
-  top: 0;
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 10px;
   height: 46px;
   padding: 0 16px;
   background: var(--pc-page);
+}
+
+.gridRow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  justify-content: start;
+  padding: 0 16px;
 }
 
 .groupHeader::after {
@@ -76,11 +80,6 @@
 .groupSelect:hover {
   background: var(--pc-hover);
   color: var(--pc-text);
-}
-
-.grid {
-  display: grid;
-  justify-content: start;
 }
 
 .tile {

@@ -215,6 +215,17 @@ export function isLocal(model: SelectionModel) {
   );
 }
 
+/** 把省略空数组的线上结构恢复成内部模型，避免下游读取 undefined。 */
+export function deserializeSelection(raw: unknown): SelectionModel {
+  const value = (raw ?? {}) as Partial<SelectionModel>;
+  return {
+    ...(value.inverted ? { inverted: true } : {}),
+    all: Boolean(value.all),
+    plus: Array.isArray(value.plus) ? value.plus : [],
+    minus: Array.isArray(value.minus) ? value.minus : [],
+  };
+}
+
 export function serializeSelection(model: SelectionModel) {
   const output: Record<string, unknown> = {};
   if (model.inverted) output.inverted = true;

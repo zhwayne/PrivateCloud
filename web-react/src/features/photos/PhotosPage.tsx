@@ -618,7 +618,12 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
         }
       />
 
-      <div className={styles.body} ref={scrollRef} onScroll={onScroll}>
+      <div
+        className={styles.body}
+        ref={scrollRef}
+        onScroll={onScroll}
+        data-testid="photo-scroll"
+      >
         {main.isError ? (
           <div className={styles.state}>
             <Banner

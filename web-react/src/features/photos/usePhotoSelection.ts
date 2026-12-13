@@ -10,6 +10,7 @@ import {
 } from "@/api/photos";
 import type { Asset } from "@/api/types";
 import {
+  deserializeSelection,
   emptySelection,
   has as hasRow,
   invertSelection,
@@ -61,7 +62,7 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
   const stats = useQuery({
     queryKey: queryKeys.selection(scope, debounced),
     queryFn: () =>
-      selectionStats(scope, JSON.parse(debounced) as SelectionModel),
+      selectionStats(scope, deserializeSelection(JSON.parse(debounced))),
     enabled: debounced !== "{}",
     staleTime: 8_000,
   });

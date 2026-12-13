@@ -1,0 +1,44 @@
+.wrapper {
+  display: flex;
+  width: 100%;
+  max-width: 1000px;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.counter {
+  color: var(--pc-text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet {
+  display: flex;
+  justify-content: center;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-radius);
+  background: var(--pc-surface-2);
+}
+
+.sheet canvas {
+  max-width: 100%;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: var(--pc-shadow-sm);
+}
+
+.error {
+  padding: 32px;
+  color: var(--pc-text-3);
+  font-size: 13px;
+  text-align: center;
+}

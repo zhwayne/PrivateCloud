@@ -95,6 +95,10 @@ export function isPreviewableText(name: string) {
   ].includes(extensionOf(name));
 }
 
+export function isPreviewablePdf(name: string) {
+  return extensionOf(name) === "pdf";
+}
+
 export function isTimelineImportable(name: string) {
   return isPreviewableImage(name) || ["mov", "mp4", "m4v"].includes(extensionOf(name));
 }

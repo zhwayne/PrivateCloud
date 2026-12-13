@@ -8,6 +8,7 @@ import { AlbumPage } from "@/features/albums/AlbumPage";
 import { TrashPage } from "@/features/trash/TrashPage";
 import { SettingsPage } from "@/features/settings/SettingsPage";
 import { SearchPage } from "@/features/search/SearchPage";
+import { RecentPage } from "@/features/recent/RecentPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { SetupPage } from "@/features/auth/SetupPage";
 import { NotFoundPage } from "@/features/NotFoundPage";
@@ -55,6 +56,7 @@ export const router = createBrowserRouter([
       { path: "trash", element: <TrashPage /> },
       { path: "transfers", element: <TransfersPage /> },
       { path: "search", element: <SearchPage /> },
+      { path: "recent", element: <RecentPage /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "settings/:tab", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },

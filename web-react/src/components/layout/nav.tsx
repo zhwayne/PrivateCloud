@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import {
   IconArchive,
   IconCloudUploadStroked,
+  IconClock,
   IconDelete,
   IconFolder,
   IconGallery,
@@ -37,6 +38,12 @@ export const navGroups: NavGroup[] = [
         to: "/photos/archive",
         label: "归档",
         icon: <IconArchive />,
+        end: true,
+      },
+      {
+        to: "/recent",
+        label: "最近",
+        icon: <IconClock />,
         end: true,
       },
     ],

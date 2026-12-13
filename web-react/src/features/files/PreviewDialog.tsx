@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Banner, Button, Modal, Skeleton } from "@douyinfe/semi-ui";
 import {
   IconChevronLeft,
@@ -8,7 +8,16 @@ import {
 import * as drive from "@/api/drive";
 import type { Node } from "@/api/types";
 import { formatBytes, formatDateTime } from "@/lib/format";
-import { extensionOf, isPreviewableImage, isPreviewableText, isPreviewableVideo } from "./FileIcon";
+import {
+  extensionOf,
+  isPreviewableImage,
+  isPreviewablePdf,
+  isPreviewableText,
+  isPreviewableVideo,
+} from "./FileIcon";
+const PdfPreview = lazy(() =>
+  import("./PdfPreview").then((module) => ({ default: module.PdfPreview })),
+);
 import styles from "./PreviewDialog.module.css";
 
 type Props = {
@@ -129,6 +138,14 @@ export function PreviewDialog({ node, siblings, onClose, onNavigate }: Props) {
             autoPlay
             playsInline
           />
+        ) : isPreviewablePdf(node.name) ? (
+          <Suspense
+            fallback={
+              <Skeleton placeholder={<Skeleton.Paragraph rows={8} />} loading />
+            }
+          >
+            <PdfPreview node={node} />
+          </Suspense>
         ) : isPreviewableText(node.name) ? (
           <TextPreview node={node} />
         ) : (

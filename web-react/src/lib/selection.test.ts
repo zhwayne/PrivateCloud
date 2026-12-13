@@ -9,6 +9,7 @@ import {
   isLocal,
   rangeSelection,
   selectionKey,
+  deserializeSelection,
   serializeSelection,
   toggleRow,
   wholeSelection,
@@ -95,6 +96,20 @@ describe("选择模型", () => {
     const model = { ...emptySelection(), inverted: true, all: true };
     expect(serializeSelection(model)).toEqual({ inverted: true, all: true });
     expect(serializeSelection(emptySelection())).toEqual({});
+  });
+
+  it("反序列化补齐省略的空数组", () => {
+    expect(deserializeSelection({ all: true })).toEqual({
+      all: true,
+      plus: [],
+      minus: [],
+    });
+    expect(deserializeSelection({ inverted: true, plus: [{ id: "a" }] })).toEqual({
+      inverted: true,
+      all: false,
+      plus: [{ id: "a" }],
+      minus: [],
+    });
   });
 
   it("精确键补上 ID 后同秒资产可区分", () => {
