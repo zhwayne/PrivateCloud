@@ -117,3 +117,13 @@ ALTER TABLE asset ADD COLUMN archived INTEGER NOT NULL DEFAULT 0 CHECK(archived 
 ALTER TABLE asset ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK(hidden IN (0,1));
 ALTER TABLE asset ADD COLUMN adjusted_taken TEXT;
 CREATE INDEX library_visible ON asset(owner,trashed,hidden,archived,coalesce(adjusted_taken,taken,''),id);
+
+-- migration 0011
+-- 预览派生尺寸：网格缩略图不再复用 1600 像素大图，按档位单独生成并可长期缓存。
+CREATE TABLE preview_variant(
+    blob TEXT NOT NULL REFERENCES blob(id) ON DELETE CASCADE,
+    size INTEGER NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('pending','running','ready','failed')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(blob,size)
+);

@@ -342,5 +342,25 @@ func TestAPIErrorEnvelope(t *testing.T) {
 }
 
 func rollbackAlbums(db database) {
-	exec(db, "drop index library_visible; alter table asset drop column adjusted_taken; alter table asset drop column hidden; alter table asset drop column archived; drop table album_cover; drop index member_order; drop index asset_trash; alter table asset drop column caption; alter table asset drop column trashed")
+	exec(db, "drop table preview_variant; drop index library_visible; alter table asset drop column adjusted_taken; alter table asset drop column hidden; alter table asset drop column archived; drop table album_cover; drop index member_order; drop index asset_trash; alter table asset drop column caption; alter table asset drop column trashed")
+}
+
+func TestUpgrade0010(t *testing.T) {
+	r, path, sig := newRoot(t)
+	c := login(t, r)
+	up := c.start("保留内容", "abc")
+	c.append(up, 0, "abc", 204)
+	n := c.call("POST", up+"/complete", M{}, 200)
+	exec(r.db, "drop table preview_variant")
+	exec(r.db, "update alembic_version set version_num='0010'")
+	check(r.Close())
+	check(Migrate(path, sig))
+	check(Migrate(path, sig))
+	db, err := OpenRoot(path, sig)
+	check(err)
+	defer db.Close()
+	c.h = db.Handler(origin, "")
+	if c.call("GET", "nodes/"+str(n["node_id"])+"/content", nil, 200)["data"] != "abc" {
+		t.Fatal("升级后内容变化")
+	}
 }

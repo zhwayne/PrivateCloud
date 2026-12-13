@@ -284,7 +284,9 @@ func (r *Root) DualHandler(origin, dist, lanHost string) http.Handler {
 			w.WriteHeader(http.StatusMisdirectedRequest)
 			return
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+		// 样式允许内联：缩略图预览、PDF 与视频播放组件按内容尺寸写 style 属性；
+		// 脚本与对象仍然严格限制在同源，不放开 script-src。
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
 		if _, pattern := m.Handler(r); pattern == "" {
 			// ServeMux 默认返回纯文本，v1 的未知路由和错误方法也要携带请求号。
 			status := 404

@@ -27,7 +27,8 @@ fi
 verify "$binary" "$out/ffmpeg"
 (cd server-go && GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -trimpath -o "$out/cloud" ./cmd/cloud)
 mkdir -p .colima/web
-cp -R web/{src,package.json,package-lock.json,index.html,tsconfig.json,vite.config.ts} .colima/web/
+rsync -a --delete web/src/ .colima/web/src/
+cp web/{package.json,package-lock.json,index.html,tsconfig.json,vite.config.ts} .colima/web/
 (cd .colima/web && npm ci --prefer-offline --no-audit --no-fund && npm run build)
 rsync -a --delete .colima/web/dist/ "$out/dist/"
 colima ssh -- docker build --build-arg ARTIFACTS=local -t privatecloud:local .

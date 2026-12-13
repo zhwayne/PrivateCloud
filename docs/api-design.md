@@ -132,3 +132,11 @@ GET /assets 保留原参数，新增 q（当前版本文件名或说明，ASCII 
 - 旧客户端提交 `exclude` 数组且不带 `selection` 时按「全选减去排除项」解释，保持 v1 兼容；新客户端应提交 `selection`。
 - `GET /photo-selection/export` 用同一 `sel` 流式返回 zip，单次上限 200000 项，重名文件加序号后缀，单文件流式写入不占内存。
 - `GET /assets` 增加 `order_key`（时间轴为有效时间文本，相册为 10 位位置）与 `seek`（按 `order_key` 定位一页，不返回该键之前的数据，配合 `sort` 决定方向）。`seek` 与 `cursor` 互斥，相册内不支持。
+
+## v1.3.0 增量契约 · 2026-12-13
+
+沿用 /api/v1 和既有会话，字段与方法见 [OpenAPI](../server-go/openapi.json)。先升级服务再更新客户端。
+
+- GET assets 的 precise=1 使用时间与 ID 组成的精确键（时间!ID），避免同秒资产误选。相册位置、回收时间按各自列表顺序解释。photo-selection 支持 inverted 取补集，旧版全选加 exclude 仍可用。GET 返回 count 和 snapshot，回收站额外返回 bytes。POST 在事务内核对范围和版本，冲突 412 时重新统计并要求再次确认。新增 create_album 配 title、set_taken 配 taken、reset_taken。移出相册仅解除关联，trash 才进入照片回收站。
+- 文件 GET trash/summary 返回 items、nodes、bytes。POST trash/restore-all 返回 restored 和 failed，同名冲突保留。GET trash/purge-scope 配 DELETE trash；选中部分时 POST trash/scope 配 POST trash/purge（最多 500 个根）。预检返回 count、bytes、confirmation，执行时用 Confirm-Deletion 回传，范围变化拒绝执行。容量是逻辑字节，共享内容可能仍被引用。
+- GET node-export 用重复 id 打包可见文件（最多 10000 个，同时受 URL 长度限制）。预览采用私有缓存和 ETag 重验，客户端退出清除会话数据。

@@ -234,6 +234,9 @@ func (s *service) finishDelete(id string) {
 	require(find(s.db, "select 1 from blob where id=? and state='deleting' and not exists(select 1 from node where blob=?) and not exists(select 1 from resource where blob=?)", id, id, id) != nil, 409)
 	path := s.file("objects", id, false)
 	removeFile(s.file("cache", id, false))
+	for size := range previewSizes {
+		removeFile(s.variantFile(id, size))
+	}
 	removeFile(path)
 	syncDir(filepath.Dir(path))
 	s.reached("unlinked")

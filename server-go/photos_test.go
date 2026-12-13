@@ -663,7 +663,7 @@ func TestUpgradeVisibility(t *testing.T) {
 	c.call("POST", up+"/complete", M{}, 200)
 	owner := one(r.db, "select id from account")["id"]
 	blob := strings.TrimPrefix(up, "uploads/")
-	exec(r.db, "drop index library_visible; alter table asset drop column adjusted_taken; alter table asset drop column hidden; alter table asset drop column archived; update alembic_version set version_num='0009'")
+	exec(r.db, "drop table preview_variant; drop index library_visible; alter table asset drop column adjusted_taken; alter table asset drop column hidden; alter table asset drop column archived; update alembic_version set version_num='0009'")
 	exec(r.db, "insert into asset(id,owner,source,local_id,kind,version,metadata,caption,trashed) values('a',?,'fixture','a','photo',1,'{}','保留',123)", owner)
 	exec(r.db, "insert into resource(id,asset,local_id,version,resource_key,role,name,media_type,position,size,digest,blob) values('p','a','a',1,'p','photo','p','image/jpeg',0,6,?,?)", digest("shared"), blob)
 	check(r.Close())

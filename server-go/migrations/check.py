@@ -22,7 +22,11 @@ with create_engine("sqlite://").begin() as db:
     assert db.exec_driver_sql("SELECT caption,trashed,hidden,archived FROM asset").one() == ("", 0, 0, 0)
     command.downgrade(config, "0008")
     command.upgrade(config, "head")
-    assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0010"
+    assert db.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0011"
+    command.downgrade(config, "0010")
+    assert not db.exec_driver_sql("SELECT name FROM sqlite_master WHERE name='preview_variant'").all()
+    command.upgrade(config, "head")
+    db.exec_driver_sql("SELECT blob,size FROM preview_variant")
     assert not db.exec_driver_sql("PRAGMA foreign_key_check").all()
     db.exec_driver_sql("UPDATE asset SET hidden=1")
     try:

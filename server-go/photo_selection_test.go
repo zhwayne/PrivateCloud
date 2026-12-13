@@ -178,7 +178,11 @@ func TestSelectionGuards(t *testing.T) {
 	c := login(t, r)
 	seedTimeline(t, r, 120)
 	all := c.call("GET", "photo-selection", nil, 200)
-	// 作用域成员变化后旧快照作废，不能继续执行。
+	// 数量和版本合计完全相同的替换也必须拦截。
+	exec(r.db, "update asset set id='replacement' where id='00006'")
+	c.headers.Set("Idempotency-Key", key())
+	c.call("POST", "photo-selection", M{"action": "trash", "count": all["count"], "snapshot": all["snapshot"]}, 412)
+	all = c.call("GET", "photo-selection", nil, 200)
 	exec(r.db, "update asset set revision=revision+1 where id='00007'")
 	c.headers.Set("Idempotency-Key", key())
 	c.call("POST", "photo-selection", M{"action": "trash", "count": all["count"], "snapshot": all["snapshot"]}, 412)
@@ -277,30 +281,101 @@ func TestSelectionScale(t *testing.T) {
 	if os.Getenv("PC_SELECTION_SCALE") != "1" {
 		t.Skip("PC_SELECTION_SCALE=1 运行十万项全选测试")
 	}
+	for _, size := range []int{10000, 50000, 100000} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			r, _, _ := newRoot(t)
+			c := login(t, r)
+			seedTimeline(t, r, size)
+			for _, step := range []struct {
+				path, action string
+			}{
+				{"photo-selection", "trash"},
+				{"photo-selection?trash=1", "restore"},
+			} {
+				start := time.Now()
+				preview := c.call("GET", step.path, nil, 200)
+				if num(preview["count"]) != int64(size) {
+					t.Fatal(preview)
+				}
+				stat := time.Since(start)
+				c.headers.Set("Idempotency-Key", key())
+				result := c.call("POST", step.path, M{"action": step.action, "count": size, "exclude": []string{}, "snapshot": preview["snapshot"]}, 200)
+				if num(result["count"]) != int64(size) {
+					t.Fatal(result)
+				}
+				t.Logf("%s，统计 %v，提交 %v", step.action, stat, time.Since(start)-stat)
+			}
+			// 回收站清空同样按声明式范围执行，不逐条回源。
+			c.headers.Set("Idempotency-Key", key())
+			trash := c.call("GET", "photo-selection?trash=1", nil, 200)
+			c.call("POST", "photo-selection?trash=1", M{"action": "trash", "count": 1, "snapshot": trash["snapshot"]}, 422)
+		})
+	}
+}
+
+func TestSelectionTiedTime(t *testing.T) {
 	r, _, _ := newRoot(t)
 	c := login(t, r)
-	seedTimeline(t, r, 100000)
-	for _, step := range []struct {
-		path, action string
-	}{
-		{"photo-selection", "trash"},
-		{"photo-selection?trash=1", "restore"},
-	} {
-		start := time.Now()
-		preview := c.call("GET", step.path, nil, 200)
-		if num(preview["count"]) != 100000 {
-			t.Fatal(preview)
-		}
-		stat := time.Since(start)
-		c.headers.Set("Idempotency-Key", key())
-		result := c.call("POST", step.path, M{"action": step.action, "count": 100000, "exclude": []string{}, "snapshot": preview["snapshot"]}, 200)
-		if num(result["count"]) != 100000 {
-			t.Fatal(result)
-		}
-		t.Logf("%s 十万项，统计 %v，提交 %v", step.action, stat, time.Since(start)-stat)
+	owner := seedTimeline(t, r, 1500)
+	exec(r.db, "update asset set taken=null where owner=?", owner)
+	s := M{"plus": []M{{"lo": "!00002", "hi": "!00005"}}}
+	if num(c.call("GET", "photo-selection?precise=1&sel="+atom(s), nil, 200)["count"]) != 4 {
+		t.Fatal("同秒范围越界")
 	}
-	// 回收站清空同样按声明式范围执行，不逐条回源。
+	var ids []M
+	for i := 1; i <= 1500; i++ {
+		ids = append(ids, M{"id": fmt.Sprintf("%05d", i)})
+	}
+	s = M{"plus": ids}
+	if num(c.call("GET", "photo-selection?sel="+atom(s), nil, 200)["count"]) != 1500 {
+		t.Fatal("框选数量错误")
+	}
+}
+
+func TestDriveExport(t *testing.T) {
+	r, _, _ := newRoot(t)
+	c := login(t, r)
+	root := str(c.call("GET", "nodes", nil, 200)["root_id"])
+	x := uploadInto(t, c, root, "x.txt", "aaa")
+	y := uploadInto(t, c, root, "y.txt", "bbb")
+	url := "node-export?id=" + x + "&id=" + y
+	raw := str(c.call("GET", url, nil, 200)["data"])
+	reader, err := zip.NewReader(strings.NewReader(raw), int64(len(raw)))
+	check(err)
+	if len(reader.File) != 2 || reader.File[0].Name != "x.txt" || reader.File[1].Name != "y.txt" {
+		t.Fatal("打包不完整")
+	}
+	exec(r.db, "update node set trashed=unixepoch() where id=?", y)
+	c.call("GET", url, nil, 404)
+}
+
+func TestSelectionCreateAndInvert(t *testing.T) {
+	r, _, _ := newRoot(t)
+	c := login(t, r)
+	seedTimeline(t, r, 1001)
+	s := M{"plus": []M{{"lo": "", "hi": "z"}}, "minus": []M{{"id": "00002"}}, "inverted": true}
+	if num(c.call("GET", "photo-selection?sel="+atom(s), nil, 200)["count"]) != 1 {
+		t.Fatal("反选不正确")
+	}
+	stats := c.call("GET", "photo-selection", nil, 200)
 	c.headers.Set("Idempotency-Key", key())
-	trash := c.call("GET", "photo-selection?trash=1", nil, 200)
-	c.call("POST", "photo-selection?trash=1", M{"action": "trash", "count": 1, "snapshot": trash["snapshot"]}, 422)
+	result := c.call("POST", "photo-selection", M{"action": "create_album", "title": "全部", "count": 1001, "snapshot": stats["snapshot"]}, 200)
+	if num(c.call("GET", "albums/"+str(result["album"]), nil, 200)["asset_count"]) != 1001 {
+		t.Fatal("建册不完整")
+	}
+}
+
+func TestSelectionTaken(t *testing.T) {
+	r, _, _ := newRoot(t)
+	c := login(t, r)
+	owner := seedTimeline(t, r, 550)
+	for _, action := range []string{"set_taken", "reset_taken"} {
+		stats := c.call("GET", "photo-selection", nil, 200)
+		c.headers.Set("Idempotency-Key", key())
+		c.call("POST", "photo-selection", M{"action": action, "count": 550, "snapshot": stats["snapshot"], "taken": "2024-04-02T12:00:00Z"}, 200)
+		count := num(one(r.db, "select count(*) n from asset where owner=? and adjusted_taken is not null", owner)["n"])
+		if (action == "set_taken" && count != 550) || (action == "reset_taken" && count != 0) {
+			t.Fatal(count)
+		}
+	}
 }

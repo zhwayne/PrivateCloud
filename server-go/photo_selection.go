@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/url"
 	"path"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -18,9 +17,10 @@ import (
 // 客户端始终只持有这份描述，不持有资产列表，因此跨日期分组、跨分页、
 // 未加载区域和缓存回收都不会改变实际选中的集合；最终成员由服务端解析。
 type selection struct {
-	All   bool   `json:"all"`
-	Plus  []term `json:"plus"`
-	Minus []term `json:"minus"`
+	Inverted bool   `json:"inverted,omitempty"`
+	All      bool   `json:"all"`
+	Plus     []term `json:"plus"`
+	Minus    []term `json:"minus"`
 }
 
 // 三种基本条件互斥：单个资产、当前排序内的键区间、按拍摄时间的区间。
@@ -40,6 +40,12 @@ const maxTerms = 2000
 // 顺序键与列表排序使用同一表达式：按时间轴为拍摄时间文本，按相册为位置。
 // 客户端拿到的 order_key 可以直接用于选择，不需要知道底层排序方式。
 func (a *request) assetKey(q url.Values) string {
+	if q.Get("trash") == "1" && q.Get("precise") == "1" {
+		return "printf('%012d',a.trashed)"
+	}
+	if q.Get("album") != "" && q.Get("precise") == "1" {
+		return "printf('%020d',9223372036854775807-m.position)"
+	}
 	if q.Get("album") != "" {
 		return "printf('%010d',m.position)"
 	}
@@ -76,7 +82,7 @@ func decodeSelection(raw any) *selection {
 				422)
 			require(len(t.ID) <= 64, 422)
 			if keyed {
-				require(len([]rune(*t.Lo)) <= 40 && len([]rune(*t.Hi)) <= 40, 422)
+				require(len(*t.Lo) <= 112 && len(*t.Hi) <= 112 && strings.Contains(*t.Lo, "!") == strings.Contains(*t.Hi, "!"), 422)
 			}
 		}
 	}
@@ -93,25 +99,40 @@ func (s *selection) where(key string) (string, []any) {
 	if s.All {
 		parts = append(parts, "1")
 	}
-	for _, t := range s.Plus {
-		q, v := t.where(key)
-		parts = append(parts, q)
-		args = append(args, v...)
+	appendTerms := func(terms []term) []string {
+		var clauses []string
+		var ids []string
+		for _, t := range terms {
+			if t.ID != "" {
+				ids = append(ids, t.ID)
+				continue
+			}
+			q, v := t.where(key)
+			clauses = append(clauses, q)
+			args = append(args, v...)
+		}
+		if len(ids) > 0 {
+			clauses = append(clauses, "a.id in (select value from json_each(?))")
+			args = append(args, encode(ids))
+		}
+		return clauses
 	}
+	parts = append(parts, appendTerms(s.Plus)...)
 	if len(parts) == 0 {
 		// 没有正选条件时结果必为空，例外项无从生效。
+		if s.Inverted {
+			return "1", nil
+		}
 		return "0", nil
 	}
 	cond := "(" + strings.Join(parts, " or ") + ")"
 	if len(s.Minus) > 0 {
-		var m []string
-		for _, t := range s.Minus {
-			q, v := t.where(key)
-			m = append(m, q)
-			args = append(args, v...)
-		}
+		m := appendTerms(s.Minus)
 		// 例外优先：范围与单个资产的组合只要命中排除项就不选中。
 		cond += " and not (" + strings.Join(m, " or ") + ")"
+	}
+	if s.Inverted {
+		cond = "not (" + cond + ")"
 	}
 	return cond, args
 }
@@ -125,11 +146,15 @@ func (t term) where(key string) (string, []any) {
 		return captured + ">=? and " + captured + "<?",
 			[]any{iso(time.Unix(t.From, 0).UTC(), "-07:00"), iso(time.Unix(t.To, 0).UTC(), "-07:00")}
 	default:
+		// 新客户端以 ID 消除相同时间的排序歧义，旧客户端仍可提交纯时间区间。
+		if strings.Contains(*t.Lo, "!") {
+			key = "(" + key + "||'!'||a.id)"
+		}
 		return key + ">=? and " + key + "<=?", []any{*t.Lo, *t.Hi}
 	}
 }
 
-// 一次扫描同时得到作用域成员数、版本合计和选中数量。
+// 按稳定顺序流式摘要成员 ID 和版本，防止等量替换绕过确认。
 // 快照固定的是作用域成员，不随选择变化，提交时用它拦截期间新增或删除的资产。
 func (a *request) selectionState(db database, sel *selection) (int, string) {
 	sql, args, _ := a.assetFilter(db)
@@ -137,13 +162,24 @@ func (a *request) selectionState(db database, sel *selection) (int, string) {
 	if cond == "" {
 		cond = "1"
 	}
-	row := one(db, "select count(*) n,coalesce(sum(a.revision),0) r,coalesce(sum(case when "+cond+" then 1 else 0 end),0) c"+sql,
-		append(selArgs, args...)...)
+	rows, err := db.Query("select a.id,a.revision,case when "+cond+" then 1 else 0 end"+sql+" order by a.id", append(selArgs, args...)...)
+	check(err)
+	defer rows.Close()
 	clean := a.URL.Query()
 	clean.Del("sel")
-	h := sha256.Sum256([]byte(clean.Encode() + "\n" +
-		strconv.FormatInt(num(row["n"]), 10) + "\n" + strconv.FormatInt(num(row["r"]), 10)))
-	return int(num(row["c"])), fmt.Sprintf("%x", h)
+	h := sha256.New()
+	fmt.Fprintln(h, clean.Encode())
+	var count int
+	for rows.Next() {
+		var id string
+		var rev int64
+		var selected int
+		check(rows.Scan(&id, &rev, &selected))
+		fmt.Fprintf(h, "%q %d\n", id, rev)
+		count += selected
+	}
+	check(rows.Err())
+	return count, fmt.Sprintf("%x", h.Sum(nil))
 }
 
 // 作用域成员在事务内物化一次，统计、执行和影响行数校验因此针对同一集合。
@@ -194,6 +230,15 @@ func (a *request) runSelection(tx database, sel *selection, action, dest string,
 			garbage = append(garbage, str(r["id"]))
 		}
 		exec(tx, "drop table photo_blob")
+	case "set_taken", "reset_taken":
+		var adjusted any
+		if action == "set_taken" {
+			t, err := time.Parse(time.RFC3339Nano, str(a.body["taken"]))
+			require(err == nil && t.UTC().Year() > 0 && t.UTC().Year() <= 9999, 422)
+			adjusted = iso(t.UTC(), "-07:00")
+		}
+		n := exec(tx, "update asset set adjusted_taken=?,revision=revision+1 where owner=? and id in ("+m+")", adjusted, a.owner)
+		require(n == total, 412)
 	case "favorite", "unfavorite":
 		n := exec(tx, "update asset set favorite=?,revision=revision+1 where owner=? and id in ("+m+")", action == "favorite", a.owner)
 		require(n == total, 412)
@@ -215,7 +260,10 @@ func (a *request) runSelection(tx database, sel *selection, action, dest string,
  from photo_scope p where not exists(select 1 from member x where x.album=? and x.asset=p.id)`, dest, base, dest)
 		exec(tx, "update collection set revision=revision+1 where id=?", dest)
 	case "remove":
-		a.collection(tx, dest, "album", true)
+		album := a.collection(tx, dest, "album", true)
+		if revision > 0 {
+			require(num(album["revision"]) == revision, 412)
+		}
 		n := exec(tx, "delete from member where album=? and asset in ("+m+")", dest)
 		require(n == total, 412)
 		exec(tx, "update collection set revision=revision+1 where id=?", dest)
@@ -224,6 +272,20 @@ func (a *request) runSelection(tx database, sel *selection, action, dest string,
 	}
 	exec(tx, "drop table photo_scope")
 	return total, garbage
+}
+
+// 选中资产的当前版本原件总字节。回收站需要展示可释放的占用，
+// 只在回收站作用域内计算，避免时间轴上的高频统计多一次全表聚合。
+func (a *request) selectionBytes(db database, sel *selection) int64 {
+	sql, args, _ := a.assetFilter(db)
+	cond, selArgs := sel.where(a.assetKey(a.URL.Query()))
+	if cond == "" {
+		cond = "1"
+	}
+	from, tail, _ := strings.Cut(sql, "where")
+	row := one(db, "select coalesce(sum(r.size),0) b"+from+"join resource r on r.asset=a.id and r.version=a.version where "+tail+" and ("+cond+")",
+		append(args, selArgs...)...)
+	return num(row["b"])
 }
 
 func (a *request) photoSelection() any {
@@ -235,7 +297,7 @@ func (a *request) photoSelection() any {
 		switch name {
 		case "album", "q", "kind", "subtype", "source", "near", "min_bytes", "min_pixels", "extension", "from", "until", "sel":
 			require(values[0] != "", 422)
-		case "trash", "favorite", "hidden", "archived", "duplicates", "unfiled":
+		case "trash", "favorite", "hidden", "archived", "duplicates", "unfiled", "precise":
 			require(values[0] == "1", 422)
 		case "sort":
 			require(values[0] == "asc" || values[0] == "desc", 422)
@@ -247,8 +309,13 @@ func (a *request) photoSelection() any {
 		return a.selectionExport(decodeSelection(q.Get("sel")))
 	}
 	if a.Method == http.MethodGet {
-		count, token := a.selectionState(a.db, decodeSelection(q.Get("sel")))
-		return M{"count": count, "snapshot": token}
+		sel := decodeSelection(q.Get("sel"))
+		count, token := a.selectionState(a.db, sel)
+		result := M{"count": count, "snapshot": token}
+		if q.Get("trash") == "1" {
+			result["bytes"] = a.selectionBytes(a.db, sel)
+		}
+		return result
 	}
 	d := a.body
 	var garbage []string
@@ -269,15 +336,17 @@ func (a *request) photoSelection() any {
 			}
 			action, trash, scope := str(d["action"]), q.Get("trash") == "1", q.Get("album")
 			switch action {
-			case "trash", "favorite", "unfavorite", "archive", "unarchive", "hide", "unhide":
+			case "set_taken", "reset_taken", "trash", "favorite", "unfavorite", "archive", "unarchive", "hide", "unhide":
 				require(!trash, 422)
 			case "restore", "purge":
 				require(trash, 422)
 			case "remove":
 				require(scope != "", 422)
 				d["target"] = scope
+			case "create_album":
+				require(!trash, 422)
 			case "add":
-				require(str(d["target"]) != "", 422)
+				require(!trash && str(d["target"]) != "", 422)
 			default:
 				fail(422)
 			}
@@ -288,10 +357,19 @@ func (a *request) photoSelection() any {
 			if d["target_revision"] != nil {
 				revision = num(d["target_revision"])
 			}
-			total, removed := a.runSelection(tx, sel, action, str(d["target"]), revision)
+			target := str(d["target"])
+			response := M{}
+			if action == "create_album" {
+				target = a.newRootAlbum(tx, str(d["title"]))
+				response["album"] = target
+				revision = 1
+				action = "add"
+			}
+			total, removed := a.runSelection(tx, sel, action, target, revision)
 			require(num(d["count"]) == total, 412)
 			garbage = removed
-			return M{"count": total}
+			response["count"] = total
+			return response
 		})
 	})
 	// 提交后才能清理文件，崩溃时由启动恢复继续。
@@ -314,8 +392,24 @@ func (a *request) selectionExport(sel *selection) any {
  join blob b on b.id=r.blob and b.state='ready' where `+tail+` and (`+cond+`)`, append(args, selArgs...)...)
 	// 单次响应最多打包二十万条资源，超过时要求先缩小范围，避免一次请求占用过长时间。
 	require(len(rows) <= 200000, 422)
+	return a.streamArchive("photos", rows)
+}
+
+// 下载前校验整份清单，不能跳过无权访问或已被回收的文件。
+func (a *request) driveExport() any {
+	ids := a.URL.Query()["id"]
+	require(len(ids) > 0 && len(ids) <= 10000, 422)
+	rows := make([]M, 0, len(ids))
+	for _, id := range ids {
+		n := visible(a.db, a.owner, id, "", false)
+		require(n["blob"] != nil && n["state"] == "ready", 409)
+		rows = append(rows, M{"name": n["name"], "asset": id, "blob": n["blob"]})
+	}
+	return a.streamArchive("files", rows)
+}
+func (a *request) streamArchive(prefix string, rows []M) any {
 	h := a.w.Header()
-	name := "photos-" + time.Now().Format("20060102-1504") + ".zip"
+	name := prefix + "-" + time.Now().Format("20060102-1504") + ".zip"
 	h.Set("Content-Type", "application/zip")
 	h.Set("Content-Disposition", "attachment; filename*=UTF-8''"+strings.ReplaceAll(url.QueryEscape(name), "+", "%20"))
 	h.Set("Cache-Control", "no-store")
@@ -324,9 +418,9 @@ func (a *request) selectionExport(sel *selection) any {
 	used := map[string]bool{}
 	for _, r := range rows {
 		f := a.original(a.owner, str(r["blob"]))
-		entry := path.Base(str(r["name"]))
-		if entry == "." || entry == "/" || entry == "" {
-			entry = str(r["asset"]) + path.Ext(str(r["name"]))
+		entry := path.Base(strings.ReplaceAll(str(r["name"]), "\\", "/"))
+		if entry == ".." || entry == "." || entry == "/" || entry == "" {
+			entry = str(r["asset"])
 		}
 		ext := path.Ext(entry)
 		for i, base := 1, strings.TrimSuffix(entry, ext); used[entry]; i++ {

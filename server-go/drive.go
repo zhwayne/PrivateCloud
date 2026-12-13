@@ -93,6 +93,40 @@ func insertNode(tx database, owner, parent, name string, blob any) string {
 	return id
 }
 
+// 文件夹始终排在文件之前，与主流网盘一致。
+// 排序键统一成可按字节比较的文本：游标分页只比较一个标量，
+// 不需要为「目录优先」再引入第二排序键。
+const folderFirst = "(case when n.blob is null then '0' else '1' end)"
+
+// 按扩展名划分的文件分类。扩展名是常量，拼接进 SQL 不存在注入风险。
+var categoryExt = map[string][]string{
+	"image":    {"jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "avif", "svg"},
+	"video":    {"mp4", "mov", "m4v", "mkv", "avi", "webm", "flv", "wmv", "mpg", "mpeg"},
+	"audio":    {"mp3", "wav", "flac", "aac", "m4a", "ogg", "opus", "wma"},
+	"document": {"pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "md", "csv", "rtf", "odt", "ods", "odp", "epub"},
+	"archive":  {"zip", "tar", "gz", "tgz", "bz2", "7z", "rar"},
+}
+
+func categorySQL(category string) string {
+	likes := func(list []string) string {
+		parts := make([]string, 0, len(list))
+		for _, ext := range list {
+			parts = append(parts, "lower(n.name) like '%."+ext+"'")
+		}
+		return strings.Join(parts, " or ")
+	}
+	if category == "other" {
+		all := []string{}
+		for _, list := range categoryExt {
+			all = append(all, list...)
+		}
+		return " and n.blob is not null and not (" + likes(all) + ")"
+	}
+	list, ok := categoryExt[category]
+	require(ok, 422)
+	return " and n.blob is not null and (" + likes(list) + ")"
+}
+
 func (a *request) list() any {
 	v := a.URL.Query()
 	parent := v.Get("parent_id")
@@ -100,28 +134,42 @@ func (a *request) list() any {
 		parent = a.owner
 	}
 	q := v.Get("q")
+	category := v.Get("category")
 	trash := strings.HasSuffix(a.URL.Path, "/trash")
 	limit := pageLimit(a)
 	sort := v.Get("sort")
 	if sort == "" {
 		sort = "name"
 	}
-	order := map[string]string{"name": "n.name_key", "created": "n.created", "size": "coalesce(b.size,-1)"}[sort]
+	order := map[string]string{
+		"name":    folderFirst + "||n.name_key",
+		"created": folderFirst + "||printf('%012d',n.created)||n.name_key",
+		"newest":  folderFirst + "||printf('%012d',999999999999-n.created)||n.name_key",
+		"size":    folderFirst + "||printf('%016d',coalesce(b.size,-1)+1)||n.name_key",
+	}[sort]
 	require(order != "", 422)
 	args := []any{a.owner}
 	sql := nodeSQL
 	switch {
 	case trash:
 		sql += "n.trashed is not null"
-	case q != "":
-		sql += "n.id in (with recursive live(id) as (select ? union select node.id from node join live on node.parent=live.id where owner=? and trashed is null) select id from live) and n.parent is not null and instr(n.name_key,?)>0"
-		args = append(args, a.owner, a.owner, fold(q))
+	case q != "" || category != "":
+		// 搜索与分类都跨整个云盘查找，范围用递归 CTE 固定为「未删除的可见子树」。
+		sql += "n.id in (with recursive live(id) as (select ? union select node.id from node join live on node.parent=live.id where owner=? and trashed is null) select id from live) and n.parent is not null"
+		args = append(args, a.owner, a.owner)
+		if q != "" {
+			sql += " and instr(n.name_key,?)>0"
+			args = append(args, fold(q))
+		}
+		if category != "" {
+			sql += categorySQL(category)
+		}
 	default:
 		visible(a.db, a.owner, parent, "", true)
 		sql += "n.parent=? and n.trashed is null"
 		args = append(args, parent)
 	}
-	ctx, e := fingerprint([]any{a.owner, trash, parent, nullable(q), sort})
+	ctx, e := fingerprint([]any{a.owner, trash, parent, nullable(q), nullable(category), sort})
 	check(e)
 	if c := v.Get("cursor"); c != "" {
 		require(strings.HasPrefix(c, ctx+"."), 409)
@@ -312,9 +360,13 @@ func (a *request) status() any {
 
 func (s *service) registerDrive(m *http.ServeMux) {
 	s.routes(m, (*request).status, "GET status")
+	s.routes(m, (*request).driveExport, "GET node-export")
 	s.routes(m, (*request).list, "GET nodes", "GET trash")
 	s.routes(m, func(a *request) any { return info(visible(a.db, a.owner, a.PathValue("id"), "", false)) }, "GET nodes/{id}")
 	s.routes(m, (*request).modify, "POST nodes", "PATCH nodes/{id}", "DELETE nodes/{id}", "POST nodes/{id}/copies", "POST trash/{id}/restore")
 	s.routes(m, (*request).actions, "POST node-actions")
 	s.routes(m, (*request).purge, "GET trash/{id}/scope", "DELETE trash/{id}")
+	s.routes(m, (*request).trashSummary, "GET trash/summary")
+	s.routes(m, (*request).trashRestoreAll, "POST trash/restore-all")
+	s.routes(m, (*request).trashPurge, "GET trash/purge-scope", "DELETE trash", "POST trash/scope", "POST trash/purge")
 }

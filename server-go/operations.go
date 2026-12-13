@@ -48,7 +48,7 @@ func audit(db database) {
 		require(find(db, "select 1 from account") == nil || find(db, "select 1 from account_profile where role='admin' and enabled=1") != nil, 409)
 	}
 	active := ""
-	if versions[0]["version_num"] == "0009" || versions[0]["version_num"] == "0010" {
+	if versions[0]["version_num"] == "0009" || versions[0]["version_num"] == "0010" || versions[0]["version_num"] == "0011" {
 		active = "a.trashed>=0 AND "
 	}
 	for _, q := range []string{
@@ -249,14 +249,16 @@ func restore(folder, path, env string) string {
 			// 在独立副本升级，原始快照保持可由旧服务读取。
 			_, ddl, ok := strings.Cut(schema, "-- migration "+next+"\n")
 			require(ok, 409)
+			// 快照升级一次补齐 next 之后的全部迁移，版本直接标为当前。
 			exec(tx, ddl)
-			exec(tx, "update alembic_version set version_num='0010'")
+			exec(tx, "update alembic_version set version_num=?", currentSchema)
 		}
 		exec(tx, "update volume set signature=?", sig)
 		exec(tx, "update login set revoked=unixepoch() where device is null and revoked is null")
 		exec(tx, "update login set expires=0,refresh=null,refresh_until=0 where device is not null")
 		exec(tx, "delete from backup_record")
 		exec(tx, "update preview set state='pending',attempts=0")
+		exec(tx, "update preview_variant set state='pending',attempts=0")
 		return nil
 	})
 	audit(db)
