@@ -1,0 +1,526 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		152CABC263CEDB0087F044A7 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC3CA9D8A7CC133B0F3E6821 /* App.swift */; };
+		159BA6342183266D69007097 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = ACC515279110C0720203C1C0 /* Assets.xcassets */; };
+		27CE4D6397F367F0DBF3BF10 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D0D01C5C8B6B1CF28D2C31A /* Transfer.swift */; };
+		31EEF6D50D8378D264FDE4CC /* Reicon-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2AF315A3EA2DB9398DDEB91A /* Reicon-LICENSE.txt */; };
+		5B0FD02A716A3442BB41547B /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51590CED300BD829BE772A81 /* Settings.swift */; };
+		71CD2C03E23CC4F0473A2E5E /* Navigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 495623D1FEED203EBE733CE1 /* Navigation.swift */; };
+		7B15B9F0E25B81F611922D6C /* Backup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 118938EC7C2416E11E7D7F5A /* Backup.swift */; };
+		8216E4382CA1824E9A617AF5 /* Cloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6010F4D89BD534F013C6E68 /* Cloud.swift */; };
+		90B7C224409A41F60763B617 /* CloudTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18D727467E491BD7BCA5FC8 /* CloudTests.swift */; };
+		C0EA499450C1C1270D9C6C10 /* Gallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = E8B77E7EA0AC77AD23E45ED5 /* Gallery.swift */; };
+		F7AA37902A56C3FD304B756F /* Drive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24942BBEC5A36AA1E44B331E /* Drive.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		52E0C162FED8EB285CE07455 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D844B195101FBAE1CB553DFC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CC6C70A7415421E76647A00A;
+			remoteInfo = PrivateCloud;
+		};
+		906C6592ED9E2AD1DD5EFEE8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = D844B195101FBAE1CB553DFC /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CC6C70A7415421E76647A00A;
+			remoteInfo = PrivateCloud;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		118938EC7C2416E11E7D7F5A /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
+		24942BBEC5A36AA1E44B331E /* Drive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drive.swift; sourceTree = "<group>"; };
+		2AF315A3EA2DB9398DDEB91A /* Reicon-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Reicon-LICENSE.txt"; sourceTree = "<group>"; };
+		3B57E62C8626BD5917B1585B /* PrivateCloud.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PrivateCloud.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		3C9486D9C8C1BC7CBC5383AF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		3D0D01C5C8B6B1CF28D2C31A /* Transfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Transfer.swift; sourceTree = "<group>"; };
+		495623D1FEED203EBE733CE1 /* Navigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Navigation.swift; sourceTree = "<group>"; };
+		51590CED300BD829BE772A81 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
+		747C95EEACCD245BE89436EB /* CloudTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CloudTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9628CF42650CDF2CC6E07DE9 /* CloudUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CloudUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A6010F4D89BD534F013C6E68 /* Cloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Cloud.swift; sourceTree = "<group>"; };
+		ACC515279110C0720203C1C0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DC3CA9D8A7CC133B0F3E6821 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		E8B77E7EA0AC77AD23E45ED5 /* Gallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Gallery.swift; sourceTree = "<group>"; };
+		F18D727467E491BD7BCA5FC8 /* CloudTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudTests.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		07AEC2EEA360A3D6327F2E87 = {
+			isa = PBXGroup;
+			children = (
+				D9FB8A3C39B3C91D4F36825A /* App */,
+				D81821891997C1774E5FBBE4 /* Tests */,
+				D774D7136435321992ADEC3C /* UITests */,
+				3E8055A4C66908572DC92EF6 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		3E8055A4C66908572DC92EF6 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				747C95EEACCD245BE89436EB /* CloudTests.xctest */,
+				9628CF42650CDF2CC6E07DE9 /* CloudUITests.xctest */,
+				3B57E62C8626BD5917B1585B /* PrivateCloud.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D774D7136435321992ADEC3C /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				495623D1FEED203EBE733CE1 /* Navigation.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		D81821891997C1774E5FBBE4 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				F18D727467E491BD7BCA5FC8 /* CloudTests.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		D9FB8A3C39B3C91D4F36825A /* App */ = {
+			isa = PBXGroup;
+			children = (
+				DC3CA9D8A7CC133B0F3E6821 /* App.swift */,
+				ACC515279110C0720203C1C0 /* Assets.xcassets */,
+				118938EC7C2416E11E7D7F5A /* Backup.swift */,
+				A6010F4D89BD534F013C6E68 /* Cloud.swift */,
+				24942BBEC5A36AA1E44B331E /* Drive.swift */,
+				E8B77E7EA0AC77AD23E45ED5 /* Gallery.swift */,
+				3C9486D9C8C1BC7CBC5383AF /* Info.plist */,
+				2AF315A3EA2DB9398DDEB91A /* Reicon-LICENSE.txt */,
+				51590CED300BD829BE772A81 /* Settings.swift */,
+				3D0D01C5C8B6B1CF28D2C31A /* Transfer.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		084A374185E59EF512703FCD /* CloudTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CBDD858890094514E719E694 /* Build configuration list for PBXNativeTarget "CloudTests" */;
+			buildPhases = (
+				3C9F6B57DAB81FAEFF6446CA /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1D6396CD45041A7D6804E7D0 /* PBXTargetDependency */,
+			);
+			name = CloudTests;
+			packageProductDependencies = (
+			);
+			productName = CloudTests;
+			productReference = 747C95EEACCD245BE89436EB /* CloudTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		33D6D9935B8D80AAD349E48C /* CloudUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 252EDDE8968026E81D23F959 /* Build configuration list for PBXNativeTarget "CloudUITests" */;
+			buildPhases = (
+				CDC5FE67882A8757A9B2187C /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F802549C389FFA2696A3121C /* PBXTargetDependency */,
+			);
+			name = CloudUITests;
+			packageProductDependencies = (
+			);
+			productName = CloudUITests;
+			productReference = 9628CF42650CDF2CC6E07DE9 /* CloudUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		CC6C70A7415421E76647A00A /* PrivateCloud */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 755446F4E18FB8AF267CE04F /* Build configuration list for PBXNativeTarget "PrivateCloud" */;
+			buildPhases = (
+				DA8CB8F6B7DCB6DCE03CFB0F /* Sources */,
+				C1DBBC12740289321102BA1B /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PrivateCloud;
+			packageProductDependencies = (
+			);
+			productName = PrivateCloud;
+			productReference = 3B57E62C8626BD5917B1585B /* PrivateCloud.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		D844B195101FBAE1CB553DFC /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					33D6D9935B8D80AAD349E48C = {
+						TestTargetID = CC6C70A7415421E76647A00A;
+					};
+				};
+			};
+			buildConfigurationList = F14EDA2C318A967C604F2BBF /* Build configuration list for PBXProject "PrivateCloud" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 07AEC2EEA360A3D6327F2E87;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 3E8055A4C66908572DC92EF6 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				CC6C70A7415421E76647A00A /* PrivateCloud */,
+				084A374185E59EF512703FCD /* CloudTests */,
+				33D6D9935B8D80AAD349E48C /* CloudUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		C1DBBC12740289321102BA1B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				159BA6342183266D69007097 /* Assets.xcassets in Resources */,
+				31EEF6D50D8378D264FDE4CC /* Reicon-LICENSE.txt in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3C9F6B57DAB81FAEFF6446CA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				90B7C224409A41F60763B617 /* CloudTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CDC5FE67882A8757A9B2187C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				71CD2C03E23CC4F0473A2E5E /* Navigation.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DA8CB8F6B7DCB6DCE03CFB0F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				152CABC263CEDB0087F044A7 /* App.swift in Sources */,
+				7B15B9F0E25B81F611922D6C /* Backup.swift in Sources */,
+				8216E4382CA1824E9A617AF5 /* Cloud.swift in Sources */,
+				F7AA37902A56C3FD304B756F /* Drive.swift in Sources */,
+				C0EA499450C1C1270D9C6C10 /* Gallery.swift in Sources */,
+				5B0FD02A716A3442BB41547B /* Settings.swift in Sources */,
+				27CE4D6397F367F0DBF3BF10 /* Transfer.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1D6396CD45041A7D6804E7D0 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CC6C70A7415421E76647A00A /* PrivateCloud */;
+			targetProxy = 52E0C162FED8EB285CE07455 /* PBXContainerItemProxy */;
+		};
+		F802549C389FFA2696A3121C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = CC6C70A7415421E76647A00A /* PrivateCloud */;
+			targetProxy = 906C6592ED9E2AD1DD5EFEE8 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		2B65D9B1C7B2AB15D9109586 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		355962C07B1EE4450A2192DF /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhwayne.privatecloud.iphone.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PrivateCloud;
+			};
+			name = Debug;
+		};
+		560D306E1E5A1F24E20F35A8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhwayne.privatecloud.iphone.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PrivateCloud.app/PrivateCloud";
+			};
+			name = Debug;
+		};
+		B8AAE3134096C7F8C56ECFA8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhwayne.privatecloud.iphone.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/PrivateCloud.app/PrivateCloud";
+			};
+			name = Release;
+		};
+		DFA4E7EF43C912B2851D9546 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		F0234179A2D9A96535C69285 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhwayne.privatecloud.iphone;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		F3F71AEE2A3CC7FD5CACD3A8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhwayne.privatecloud.iphone;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		FFD04DE33E4EFAE260E15C17 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.zhwayne.privatecloud.iphone.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = PrivateCloud;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		252EDDE8968026E81D23F959 /* Build configuration list for PBXNativeTarget "CloudUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				355962C07B1EE4450A2192DF /* Debug */,
+				FFD04DE33E4EFAE260E15C17 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		755446F4E18FB8AF267CE04F /* Build configuration list for PBXNativeTarget "PrivateCloud" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F3F71AEE2A3CC7FD5CACD3A8 /* Debug */,
+				F0234179A2D9A96535C69285 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		CBDD858890094514E719E694 /* Build configuration list for PBXNativeTarget "CloudTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				560D306E1E5A1F24E20F35A8 /* Debug */,
+				B8AAE3134096C7F8C56ECFA8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F14EDA2C318A967C604F2BBF /* Build configuration list for PBXProject "PrivateCloud" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2B65D9B1C7B2AB15D9109586 /* Debug */,
+				DFA4E7EF43C912B2851D9546 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = D844B195101FBAE1CB553DFC /* Project object */;
+}

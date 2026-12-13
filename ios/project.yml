@@ -1,0 +1,59 @@
+name: PrivateCloud
+options:
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  SWIFT_VERSION: "5.0"
+  TARGETED_DEVICE_FAMILY: "1"
+  GENERATE_INFOPLIST_FILE: YES
+  SUPPORTS_MACCATALYST: NO
+targets:
+  PrivateCloud:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      TARGETED_DEVICE_FAMILY: "1"
+      PRODUCT_BUNDLE_IDENTIFIER: com.zhwayne.privatecloud.iphone
+      ASSETCATALOG_COMPILER_APPICON_NAME: ""
+    info:
+      path: App/Info.plist
+      properties:
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Main
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).Scene
+        NSLocalNetworkUsageDescription: 连接你指定的局域网私人云服务器。
+        NSPhotoLibraryUsageDescription: 备份你授权的照片、视频和相册结构，或恢复选中的原件。
+        NSPhotoLibraryAddUsageDescription: 将你选择恢复的原件保存到系统图库。
+        UIBackgroundModes: [processing]
+        BGTaskSchedulerPermittedIdentifiers: [com.zhwayne.privatecloud.iphone.backup]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+  CloudTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      TARGETED_DEVICE_FAMILY: "1"
+      PRODUCT_BUNDLE_IDENTIFIER: com.zhwayne.privatecloud.iphone.tests
+    dependencies:
+      - target: PrivateCloud
+  CloudUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    settings:
+      TARGETED_DEVICE_FAMILY: "1"
+      PRODUCT_BUNDLE_IDENTIFIER: com.zhwayne.privatecloud.iphone.uitests
+    dependencies:
+      - target: PrivateCloud
+schemes:
+  PrivateCloud:
+    build:
+      targets:
+        PrivateCloud: all
+    test:
+      targets: [CloudTests, CloudUITests]
