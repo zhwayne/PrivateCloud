@@ -12,3 +12,24 @@
   flex-direction: column;
   overflow: hidden;
 }
+
+/* 键盘用户可跳过侧栏；视觉上只在聚焦时出现。 */
+.skip {
+  position: fixed;
+  z-index: 1000;
+  top: 8px;
+  left: 8px;
+  padding: 8px 12px;
+  border-radius: var(--pc-radius-sm);
+  background: var(--pc-accent);
+  color: var(--pc-text-invert);
+  font-size: 13px;
+  transform: translateY(-160%);
+  transition: transform var(--pc-duration-fast) var(--pc-ease);
+}
+
+.skip:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--pc-text-invert);
+  outline-offset: 2px;
+}

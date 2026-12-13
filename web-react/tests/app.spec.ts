@@ -223,6 +223,24 @@ test("会话失效回到登录页", async ({ page }) => {
   await page.unroute("**/api/v1/nodes?**");
 });
 
+test("页面标题与跳到主要内容", async ({ page }) => {
+  await enter(page);
+  await expect(page).toHaveTitle("文件 · PrivateCloud");
+  await page.goto("/photos");
+  await expect(page).toHaveTitle("照片 · PrivateCloud");
+  await page.goto("/settings/storage");
+  await expect(page).toHaveTitle("设置 · PrivateCloud");
+
+  await page.goto("/files");
+  const skip = page.getByRole("link", { name: "跳到主要内容" });
+  await skip.focus();
+  await expect(skip).toBeFocused();
+  await expect(skip).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#main-content")).toBeFocused();
+  await expect(page).toHaveURL(/#main-content$/);
+});
+
 test("全局搜索与深浅色切换", async ({ page }) => {
   await enter(page);
   await page.keyboard.press("Meta+k");

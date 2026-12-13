@@ -1,7 +1,9 @@
 import { Link } from "react-router-dom";
 import { Button, Empty } from "@douyinfe/semi-ui";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 export function NotFoundPage() {
+  useDocumentTitle("页面不存在");
   return (
     <div
       style={{

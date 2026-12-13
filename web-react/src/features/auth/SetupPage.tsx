@@ -4,11 +4,13 @@ import { IconLock } from "@douyinfe/semi-icons";
 import { describe } from "@/api/client";
 import { useSetupAdmin } from "./session";
 import styles from "./AuthPage.module.css";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 const MIN_LENGTH = 12;
 const MAX_LENGTH = 256;
 
 export function SetupPage() {
+  useDocumentTitle("创建管理员");
   const setup = useSetupAdmin();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");

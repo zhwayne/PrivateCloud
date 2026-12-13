@@ -4,8 +4,10 @@ import { IconLock, IconUser } from "@douyinfe/semi-icons";
 import { describe } from "@/api/client";
 import { useLogin } from "./session";
 import styles from "./AuthPage.module.css";
+import { useDocumentTitle } from "@/lib/useDocumentTitle";
 
 export function LoginPage() {
+  useDocumentTitle("登录");
   const login = useLogin();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
