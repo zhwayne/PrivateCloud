@@ -95,6 +95,7 @@ function PhotoTile({
   onDrop,
   onDragEnd,
   dropping,
+  tabIndex = 0,
 }: {
   asset: Asset;
   size: number;
@@ -108,6 +109,7 @@ function PhotoTile({
   onDrop?: (event: React.DragEvent) => void;
   onDragEnd?: () => void;
   dropping?: boolean;
+  tabIndex?: number;
 }) {
   const [broken, setBroken] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -138,7 +140,7 @@ function PhotoTile({
       role="option"
       aria-selected={selected}
       aria-label={asset.caption || asset.id}
-      tabIndex={0}
+      tabIndex={tabIndex}
       data-selected={selected}
       data-selecting={selecting}
       data-selectable-id={asset.id}
@@ -153,10 +155,13 @@ function PhotoTile({
         else onOpen();
       }}
       onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
+        // Enter 打开，空格切换选择；选择模式下 Enter 不打断当前批量操作。
+        if (event.key === "Enter" && !selecting) {
           event.preventDefault();
-          if (selecting) onToggle(event);
-          else onOpen();
+          onOpen();
+        } else if (event.key === " ") {
+          event.preventDefault();
+          onToggle(event);
         }
       }}
     >
@@ -243,6 +248,7 @@ export function PhotoGrid({
   const draggingRef = useRef<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
   const groups = useMemo(
     () => groupAssets(assets, grouping),
     [assets, grouping],
@@ -354,6 +360,45 @@ export function PhotoGrid({
     if (last && last.index >= rows.length - 3) onLoadMore();
   }, [hasMore, last?.index, rows.length, onLoadMore]);
 
+  // 方向键在照片之间移动焦点；Tab 只保留一个入口，避免大量照片成为 Tab 停靠点。
+  useEffect(() => {
+    if (!focusId) return;
+    const rowIndex = rows.findIndex(
+      (row) => row.type === "tiles" && row.assets.some((asset) => asset.id === focusId),
+    );
+    if (rowIndex >= 0) virtualizer.scrollToIndex(rowIndex, { align: "auto" });
+    const timer = setTimeout(() => {
+      document
+        .querySelector<HTMLElement>(`[data-selectable-id="${focusId}"]`)
+        ?.focus();
+    }, 40);
+    return () => clearTimeout(timer);
+  }, [focusId, rows, virtualizer]);
+
+  const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = (event.target as HTMLElement).closest<HTMLElement>(
+      "[data-selectable-id]",
+    );
+    const id = target?.dataset.selectableId;
+    if (!id) return;
+    const index = assets.findIndex((asset) => asset.id === id);
+    if (index < 0) return;
+    const moves: Record<string, number> = {
+      ArrowRight: index + 1,
+      ArrowLeft: index - 1,
+      ArrowDown: index + columns,
+      ArrowUp: index - columns,
+      Home: 0,
+      End: assets.length - 1,
+    };
+    const next = moves[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    const bounded = Math.max(0, Math.min(assets.length - 1, next));
+    const asset = assets[bounded];
+    if (asset) setFocusId(asset.id);
+  };
+
   if (width === 0) return <div className={styles.measure} />;
 
   return (
@@ -363,6 +408,13 @@ export function PhotoGrid({
       role="listbox"
       aria-label="照片列表"
       aria-multiselectable="true"
+      onKeyDown={moveFocus}
+      onFocusCapture={(event) => {
+        const id = (event.target as HTMLElement).closest<HTMLElement>(
+          "[data-selectable-id]",
+        )?.dataset.selectableId;
+        if (id) setFocusId(id);
+      }}
     >
       {items.map((virtualRow) => {
         const row = rows[virtualRow.index];
@@ -414,6 +466,12 @@ export function PhotoGrid({
                 onToggle={(event) => onToggle(asset, event)}
                 reorderable={Boolean(onReorder)}
                 dropping={overId === asset.id && draggingId !== asset.id}
+                tabIndex={
+                  focusId === asset.id ||
+                  (focusId === null && assets[0]?.id === asset.id)
+                    ? 0
+                    : -1
+                }
                 onDragStart={(event) => {
                   if (!onReorder) return;
                   draggingRef.current = asset.id;

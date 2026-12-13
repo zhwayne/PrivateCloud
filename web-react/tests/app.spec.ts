@@ -4,6 +4,16 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const PASSWORD = "isolated-test-password";
+async function photoCount(page: Page): Promise<number> {
+  return page.evaluate(async () => {
+    const selection = encodeURIComponent(JSON.stringify({ all: true }));
+    const response = await fetch(
+      "/api/v1/photo-selection?precise=1&sel=" + selection,
+    );
+    return (await response.json()).count as number;
+  });
+}
+
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
   "base64",
@@ -83,22 +93,50 @@ test("照片：上传后进入选择模式并显示数量", async ({ page }) => 
   await enter(page);
   await page.goto("/photos");
   await page.waitForTimeout(800);
-  const before = await page.locator('[role="option"]').count();
+  const before = await photoCount(page);
 
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.locator('input[accept="image/*,video/*"]').setInputFiles({
     name: `回归照片-${Date.now().toString(36)}.png`,
     mimeType: "image/png",
     buffer: PNG,
   });
-  await expect(page.locator('[role="option"]')).toHaveCount(before + 1, {
-    timeout: 30_000,
-  });
+  await expect
+    .poll(() => photoCount(page), { timeout: 30_000 })
+    .toBe(before + 1);
+  await page.reload();
+  await page.waitForTimeout(800);
 
   await page.getByRole("button", { name: "选择", exact: true }).click();
   await page.locator('[role="option"]').first().click();
   await expect(page.getByText("已选 1 项")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByText(/已选 1 项/)).toHaveCount(0);
+});
+
+test("照片网格方向键移动焦点并可用空格选择", async ({ page }) => {
+  await enter(page);
+  await page.goto("/photos");
+  await page.waitForTimeout(800);
+  for (let index = 0; index < 2; index++) {
+    await page.locator('input[accept="image/*,video/*"]').setInputFiles({
+      name: `键盘照片-${Date.now().toString(36)}-${index}.png`,
+      mimeType: "image/png",
+      buffer: PNG,
+    });
+  }
+  // 虚拟化只挂载可视区域，数量以服务端为准；随后刷新，让新照片参与焦点测试。
+  await expect
+    .poll(() => photoCount(page), { timeout: 30_000 })
+    .toBeGreaterThanOrEqual(2);
+  await page.reload();
+  await page.waitForTimeout(800);
+  const tiles = page.locator('[role="option"]');
+  await tiles.first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(tiles.nth(1)).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(page.getByText("已选 1 项")).toBeVisible();
+  await page.keyboard.press("Escape");
 });
 
 test("下载任务写入流并在面板显示完成", async ({ page }) => {
