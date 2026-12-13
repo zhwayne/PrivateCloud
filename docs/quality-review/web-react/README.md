@@ -23,6 +23,7 @@
 |`07-files-dark.png`|文件页深色|
 |`08-files-mobile.png`|390 宽度文件页|
 |`28-tablet-files.png`|1024 宽度文件页|
+|`30-tablet-albums.png`|1024 宽度相册总览|
 |`31-pdf-preview.png`|PDF 预览与翻页|
 |`36-files-scale.png`|6,213 节点多层目录的根目录（合成）|
 
