@@ -22,6 +22,25 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 const errors = [];
+// 用内存写入器代替原生保存对话框，截图流程可以展示真实下载任务进度。
+await page.addInitScript(() => {
+  const state = { bytes: 0, closed: false };
+  window.__pcDownload = state;
+  Object.defineProperty(window, "showSaveFilePicker", {
+    configurable: true,
+    value: async () => ({
+      createWritable: async () => ({
+        write: async (chunk) => {
+          state.bytes += chunk.byteLength;
+        },
+        close: async () => {
+          state.closed = true;
+        },
+        abort: async () => {},
+      }),
+    }),
+  });
+});
 page.on("console", (message) => {
   if (message.type() === "error") errors.push(message.text());
 });
@@ -458,6 +477,24 @@ try {
   await page.goto(BASE + "/photos/trash");
   await page.waitForTimeout(900);
   await shot("24-photos-trash.png");
+
+  // 下载任务：上传一个小文件后通过内存写入器下载，展示任务面板。
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(BASE + "/files");
+  await page.waitForTimeout(800);
+  const downloadName = `下载示例-${Date.now().toString(36)}.txt`;
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: downloadName,
+    mimeType: "text/plain",
+    buffer: Buffer.from("下载任务截图内容\n".repeat(120)),
+  });
+  await page.getByText(downloadName, { exact: true }).waitFor({ timeout: 20000 });
+  const downloadRow = page.getByRole("row", { name: new RegExp(downloadName) });
+  await downloadRow.getByRole("checkbox").click();
+  await page.getByRole("button", { name: /下载$/ }).first().click();
+  await page.waitForTimeout(1400);
+  await shot("32-download-task.png");
+  await page.keyboard.press("Escape");
 
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto(BASE + "/files");

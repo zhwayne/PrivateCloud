@@ -101,6 +101,61 @@ test("照片：上传后进入选择模式并显示数量", async ({ page }) => 
   await expect(page.getByText(/已选 1 项/)).toHaveCount(0);
 });
 
+test("下载任务写入流并在面板显示完成", async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = { bytes: 0, closed: false, aborted: false };
+    (window as unknown as { __pcDownload: typeof state }).__pcDownload = state;
+    Object.defineProperty(window, "showSaveFilePicker", {
+      configurable: true,
+      value: async () => ({
+        createWritable: async () => ({
+          write: async (chunk: { byteLength: number }) => {
+            state.bytes += chunk.byteLength;
+          },
+          close: async () => {
+            state.closed = true;
+          },
+          abort: async () => {
+            state.aborted = true;
+          },
+        }),
+      }),
+    });
+  });
+  await enter(page);
+  const name = `下载测试-${Date.now().toString(36)}.txt`;
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name,
+    mimeType: "text/plain",
+    buffer: Buffer.from("下载任务验收内容\n".repeat(80)),
+  });
+  await expect(page.getByText(name, { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  const row = page.getByRole("row", { name: new RegExp(name) });
+  await row.getByRole("checkbox").click();
+  await expect(page.getByText("已选 1 项")).toBeVisible();
+  await page.getByRole("button", { name: /下载$/ }).first().click();
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { __pcDownload: { closed: boolean } })
+              .__pcDownload.closed,
+        ),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+  const bytes = await page.evaluate(
+    () =>
+      (window as unknown as { __pcDownload: { bytes: number } }).__pcDownload
+        .bytes,
+  );
+  expect(bytes).toBeGreaterThan(0);
+  await expect(page.getByText("已完成").first()).toBeVisible();
+});
+
 test("文件夹上传保留目录层级", async ({ page }) => {
   await enter(page);
   const root = mkdtempSync(path.join(tmpdir(), "pc-upload-"));

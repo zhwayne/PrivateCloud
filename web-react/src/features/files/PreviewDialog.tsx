@@ -6,6 +6,7 @@ import {
   IconDownload,
 } from "@douyinfe/semi-icons";
 import * as drive from "@/api/drive";
+import { browserDownload, startDownload } from "@/stores/transfers";
 import type { Node } from "@/api/types";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import {
@@ -77,11 +78,12 @@ export function PreviewDialog({ node, siblings, onClose, onNavigate }: Props) {
   }, [node, previous, next, onNavigate]);
 
   if (!node) return null;
-  const download = () => {
-    const anchor = document.createElement("a");
-    anchor.href = drive.contentUrl(node.id);
-    anchor.download = node.name;
-    anchor.click();
+  const download = async () => {
+    const url = drive.contentUrl(node.id);
+    const result = await startDownload(url, node.name, node.size ?? 0);
+    if (result === "unsupported") {
+      browserDownload(url, node.name);
+    }
   };
 
   return (
@@ -105,7 +107,7 @@ export function PreviewDialog({ node, siblings, onClose, onNavigate }: Props) {
           </p>
         </div>
         <div className={styles.actions}>
-          <Button icon={<IconDownload aria-hidden />} onClick={download}>
+          <Button icon={<IconDownload aria-hidden />} onClick={() => void download()}>
             下载
           </Button>
         </div>
@@ -159,7 +161,7 @@ export function PreviewDialog({ node, siblings, onClose, onNavigate }: Props) {
             <p className={styles.unsupportedText}>
               可以下载原件后用本机应用打开。
             </p>
-            <Button theme="solid" type="primary" icon={<IconDownload aria-hidden />} onClick={download}>
+            <Button theme="solid" type="primary" icon={<IconDownload aria-hidden />} onClick={() => void download()}>
               下载原件
             </Button>
           </div>

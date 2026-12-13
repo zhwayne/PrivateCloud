@@ -38,7 +38,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { InputDialog } from "@/components/ui/InputDialog";
 import { usePrefs } from "@/stores/prefs";
 import { MarqueeOverlay, useMarquee } from "@/components/ui/useMarquee";
-import { useTransfers } from "@/stores/transfers";
+import { browserDownload, startDownload, useTransfers } from "@/stores/transfers";
 import { formatBytes, formatSmartTime } from "@/lib/format";
 import { FileIcon, isPreviewableImage, isPreviewableVideo, isTimelineImportable } from "./FileIcon";
 import { FolderPickerDialog } from "./FolderPickerDialog";
@@ -72,23 +72,25 @@ type DialogState =
 /** 目录切换后恢复滚动位置，返回上一层时不会回到顶部。 */
 const scrollPositions = new Map<string, number>();
 
-function downloadNodes(nodes: Node[]) {
+async function downloadNodes(nodes: Node[]) {
   if (nodes.length === 0) return;
   if (nodes.length > EXPORT_LIMIT) {
     Toast.warning(`一次最多下载 ${EXPORT_LIMIT} 项，请分批操作`);
     return;
   }
-  const anchor = document.createElement("a");
-  if (nodes.length === 1 && nodes[0]!.kind === "file") {
-    anchor.href = drive.contentUrl(nodes[0]!.id);
-    anchor.download = nodes[0]!.name;
-  } else {
-    anchor.href = drive.exportUrl(nodes.map((node) => node.id));
-    anchor.download = "PrivateCloud.zip";
+  const single = nodes.length === 1 && nodes[0]!.kind === "file";
+  const url = single
+    ? drive.contentUrl(nodes[0]!.id)
+    : drive.exportUrl(nodes.map((node) => node.id));
+  const name = single
+    ? nodes[0]!.name
+    : `PrivateCloud-${new Date().toISOString().slice(0, 10)}.zip`;
+  const size = single ? (nodes[0]!.size ?? 0) : 0;
+  const result = await startDownload(url, name, size);
+  if (result === "unsupported") {
+    browserDownload(url, name);
+    Toast.info("浏览器将直接下载，无法在传输面板显示进度");
   }
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
 }
 
 function duplicateName(name: string) {
@@ -394,7 +396,7 @@ export function FilesPage() {
         <Dropdown.Item onClick={() => openNode(node)}>
           {node.kind === "folder" ? "打开文件夹" : "预览"}
         </Dropdown.Item>
-        <Dropdown.Item onClick={() => downloadNodes(targets)}>
+        <Dropdown.Item onClick={() => void downloadNodes(targets)}>
           下载{multi ? ` ${targets.length} 项` : ""}
         </Dropdown.Item>
         <Dropdown.Item
@@ -662,7 +664,7 @@ export function FilesPage() {
               <Button
                 theme="borderless"
                 icon={<IconDownload aria-hidden />}
-                onClick={() => downloadNodes(selectedNodes)}
+                onClick={() => void downloadNodes(selectedNodes)}
               >
                 下载
               </Button>

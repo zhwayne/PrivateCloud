@@ -11,11 +11,29 @@ export type TransferPhase =
   | "queued"
   | "hashing"
   | "uploading"
+  | "downloading"
   | "paused"
   | "done"
   | "failed"
   | "conflict"
   | "missing";
+
+/** File System Access API 的最小声明，避免依赖实验性的 DOM 类型。 */
+export type SaveFileWritable = {
+  write(data: BufferSource | Blob | string): Promise<void>;
+  close(): Promise<void>;
+  abort(): Promise<void>;
+};
+
+export type SaveFileHandle = {
+  createWritable(options?: { keepExistingData?: boolean }): Promise<SaveFileWritable>;
+};
+
+type SaveFilePicker = (options?: {
+  suggestedName?: string;
+}) => Promise<SaveFileHandle>;
+
+export type TransferDirection = "up" | "down";
 
 export type TransferTask = {
   key: string;
@@ -27,6 +45,12 @@ export type TransferTask = {
   media: "photo" | "video" | null;
   /** 文件夹上传时相对 last parent 的目录层级，逐级确保存在。 */
   dirs: string[];
+  direction: TransferDirection;
+  /** 下载任务的流地址；上传任务为空。 */
+  url?: string;
+  /** 下载任务由用户选择的保存位置，刷新后不会保留。 */
+  handle?: SaveFileHandle;
+  writable?: SaveFileWritable;
   size: number;
   hash?: string;
   offset: number;
@@ -94,6 +118,11 @@ type TransfersState = {
   tasks: TransferTask[];
   restored: boolean;
   addFiles: (files: File[], parent: string, media?: boolean) => void;
+  addDownload: (
+    url: string,
+    name: string,
+    size?: number,
+  ) => Promise<"task" | "cancelled" | "unsupported">;
   attachFile: (key: string, file: File) => void;
   restore: () => Promise<void>;
   pause: (key: string) => void;
@@ -126,7 +155,7 @@ function invalidateLibrary(media: "photo" | "video" | null) {
   void queryClient.invalidateQueries({ queryKey: ["status"] });
 }
 
-async function run(key: string) {
+async function runUpload(key: string) {
   const task = getTask(key);
   if (!task || task.phase !== "queued") return;
   const controller = new AbortController();
@@ -228,13 +257,102 @@ async function run(key: string) {
   }
 }
 
+async function runDownload(key: string) {
+  const task = getTask(key);
+  if (!task || !task.url || !task.handle) return;
+  const controller = new AbortController();
+  const signal = controller.signal;
+  patchTask(key, { controller, phase: "downloading", error: "", speed: 0 });
+  let writable: SaveFileWritable | null = null;
+
+  try {
+    const response = await fetch(task.url, {
+      signal,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      if (response.status === 401) {
+        window.dispatchEvent(new CustomEvent("pc:session-expired"));
+      }
+      throw new Error(
+        response.status === 409 ? "此内容需要先恢复才能下载" : "下载失败",
+      );
+    }
+    const declared = Number(response.headers.get("content-length")) || 0;
+    const total = declared > 0 ? declared : task.size;
+    patchTask(key, { size: total });
+    writable = await task.handle.createWritable();
+    patchTask(key, { writable });
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("浏览器不支持流式下载");
+
+    let received = 0;
+    let windowStart = Date.now();
+    let windowBytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      signal.throwIfAborted();
+      await writable.write(value);
+      received += value.byteLength;
+      windowBytes += value.byteLength;
+      const elapsed = Date.now() - windowStart;
+      if (elapsed >= SPEED_WINDOW) {
+        patchTask(key, {
+          offset: received,
+          speed: Math.round((windowBytes * 1000) / elapsed),
+        });
+        windowStart = Date.now();
+        windowBytes = 0;
+      } else {
+        patchTask(key, { offset: received });
+      }
+    }
+    await writable.close();
+    writable = null;
+    patchTask(key, {
+      phase: "done",
+      speed: 0,
+      offset: received,
+      size: received,
+      handle: undefined,
+      writable: undefined,
+      completedAt: Date.now(),
+    });
+  } catch (error) {
+    await writable?.abort().catch(() => {});
+    patchTask(key, { writable: undefined, speed: 0 });
+    if (signal.aborted) return;
+    patchTask(key, {
+      phase: "failed",
+      error: describe(error),
+    });
+  } finally {
+    if (getTask(key)?.controller === controller) {
+      patchTask(key, { controller: undefined });
+    }
+  }
+}
+
+/** 按方向分派；下载任务不进入分块上传逻辑。 */
+async function runTask(key: string) {
+  const task = getTask(key);
+  if (!task || task.phase !== "queued") return;
+  if (task.direction === "down") {
+    await runDownload(key);
+    return;
+  }
+  await runUpload(key);
+}
+
 function pump() {
   const { tasks } = useTransfers.getState();
   for (const task of tasks) {
     if (running >= CONCURRENCY) return;
     if (task.phase !== "queued") continue;
     running++;
-    void run(task.key).finally(() => {
+    void runTask(task.key).finally(() => {
       running--;
       pump();
     });
@@ -261,6 +379,7 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
           name: file.name,
           parent,
           dirs: parts,
+          direction: "up" as const,
           media: media
             ? file.type.startsWith("video/")
               ? ("video" as const)
@@ -276,6 +395,39 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
       ],
     }));
     pump();
+  },
+
+  addDownload: async (url, name, size = 0) => {
+    const picker = (
+      window as unknown as { showSaveFilePicker?: SaveFilePicker }
+    ).showSaveFilePicker;
+    if (typeof picker !== "function") return "unsupported";
+    let handle: SaveFileHandle;
+    try {
+      handle = await picker({ suggestedName: name });
+    } catch (error) {
+      return (error as DOMException | undefined)?.name === "AbortError"
+        ? "cancelled"
+        : "unsupported";
+    }
+    const task: TransferTask = {
+      key: crypto.randomUUID(),
+      name,
+      parent: "",
+      dirs: [],
+      media: null,
+      direction: "down",
+      url,
+      handle,
+      size,
+      offset: 0,
+      phase: "queued",
+      speed: 0,
+      createdAt: Date.now(),
+    };
+    set((state) => ({ tasks: [task, ...state.tasks] }));
+    pump();
+    return "task";
   },
 
   attachFile: (key, file) => {
@@ -306,6 +458,7 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
           name: session.name,
           parent: session.parent_id,
           dirs: [],
+          direction: "up",
           media:
             session.kind === "photo" || session.kind === "video"
               ? session.kind
@@ -339,21 +492,22 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
 
   pause: (key) => {
     const task = getTask(key);
-    if (!task) return;
+    if (!task || task.direction === "down") return;
     task.controller?.abort();
     patchTask(key, { phase: "paused", speed: 0, controller: undefined });
   },
 
   resume: (key) => {
     const task = getTask(key);
-    if (!task || !["paused", "failed"].includes(task.phase)) return;
+    if (!task || task.direction === "down") return;
+    if (!["paused", "failed"].includes(task.phase)) return;
     patchTask(key, { phase: "queued", error: "" });
     pump();
   },
 
   retry: (key) => {
     const task = getTask(key);
-    if (!task) return;
+    if (!task || (task.direction === "down" && !task.handle)) return;
     patchTask(key, { phase: "queued", error: "" });
     pump();
   },
@@ -406,15 +560,43 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
     })),
 
   reset: () => {
-    get().tasks.forEach((task) => task.controller?.abort());
+    get().tasks.forEach((task) => {
+      task.controller?.abort();
+      void task.writable?.abort().catch(() => {});
+    });
     set({ tasks: [], restored: false });
   },
 }));
 
+/** 未完成或需要处理的传输；失败任务也必须留在面板中供重试。 */
 export const activeTransfers = (tasks: TransferTask[]) =>
-  tasks.filter(
-    (task) => task.phase !== "done" && task.phase !== "failed",
-  );
+  tasks.filter((task) => task.phase !== "done");
 
 export const transferProgress = (task: TransferTask) =>
   task.size > 0 ? Math.min(1, task.offset / task.size) : 0;
+
+export function supportsDownloadTasks() {
+  return (
+    typeof window !== "undefined" &&
+    typeof (window as unknown as { showSaveFilePicker?: unknown })
+      .showSaveFilePicker === "function"
+  );
+}
+
+/** 浏览器不支持文件流写入时退回原生下载，并明确告知没有进度面板。 */
+export function browserDownload(url: string, name: string) {
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+}
+
+export async function startDownload(
+  url: string,
+  name: string,
+  size = 0,
+): Promise<"task" | "cancelled" | "unsupported"> {
+  return useTransfers.getState().addDownload(url, name, size);
+}

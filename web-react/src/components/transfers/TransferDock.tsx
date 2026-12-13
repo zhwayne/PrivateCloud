@@ -28,7 +28,7 @@ export function TransferDock() {
 
   const active = activeTransfers(tasks);
   const running = tasks.filter((task) =>
-    ["queued", "hashing", "uploading"].includes(task.phase),
+    ["queued", "hashing", "uploading", "downloading"].includes(task.phase),
   );
   const speed = tasks.reduce((total, task) => total + task.speed, 0);
   const overall = tasks.length
@@ -59,7 +59,9 @@ export function TransferDock() {
             <div className={styles.title}>
               <IconCloudUploadStroked />
               <span>传输</span>
-              <span className={styles.count}>{active.length}</span>
+              {active.length > 0 ? (
+                <span className={styles.count}>{active.length}</span>
+              ) : null}
             </div>
             <div className={styles.headerActions}>
               {speed > 0 ? (
@@ -106,7 +108,9 @@ export function TransferDock() {
           <span>
             {running.length > 0
               ? `正在传输 ${running.length} 项 · ${Math.round(overall * 100)}%`
-              : `传输任务 ${active.length} 项`}
+              : active.length > 0
+                ? `传输任务 ${active.length} 项`
+                : `${tasks.length} 项已完成`}
           </span>
           {speed > 0 ? <span className={styles.pillSpeed}>{formatSpeed(speed)}</span> : null}
         </button>

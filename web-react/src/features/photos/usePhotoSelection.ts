@@ -27,6 +27,7 @@ import {
 } from "@/lib/selection";
 import { useDebounced } from "@/lib/useDebounced";
 import { queryKeys } from "@/app/queryKeys";
+import { browserDownload, startDownload } from "@/stores/transfers";
 
 type ExecuteExtra = {
   title?: string;
@@ -237,8 +238,11 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
     [executeModel],
   );
 
-  const exportSelection = useCallback(() => {
-    window.location.href = selectionExportUrl(scope, model);
+  const exportSelection = useCallback(async () => {
+    const url = selectionExportUrl(scope, model);
+    const name = `PrivateCloud-照片-${new Date().toISOString().slice(0, 10)}.zip`;
+    const result = await startDownload(url, name);
+    if (result === "unsupported") browserDownload(url, name);
   }, [model, scope]);
 
   return {

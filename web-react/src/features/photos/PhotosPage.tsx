@@ -442,7 +442,7 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
           theme="borderless"
           icon={<IconDownload aria-hidden />}
           disabled={(selection.count ?? 0) === 0}
-          onClick={() => selection.exportSelection()}
+          onClick={() => void selection.exportSelection()}
         >
           <span className={styles.actionText}>下载</span>
         </Button>

@@ -22,6 +22,7 @@ const PHASE_TEXT: Record<TransferTask["phase"], string> = {
   queued: "等待中",
   hashing: "校验中",
   uploading: "上传中",
+  downloading: "下载中",
   paused: "已暂停",
   done: "已完成",
   failed: "失败",
@@ -41,7 +42,8 @@ export function TransferRow({ task, compact = false, onPickFile }: Props) {
 
   const progress = transferProgress(task);
   const finished = task.phase === "done";
-  const active = ["queued", "hashing", "uploading"].includes(task.phase);
+  const uploading = ["queued", "hashing", "uploading"].includes(task.phase);
+  const downloading = task.phase === "downloading";
   const remaining = Math.max(0, task.size - task.offset);
 
   const submitRename = async (name: string) => {
@@ -61,7 +63,7 @@ export function TransferRow({ task, compact = false, onPickFile }: Props) {
           {task.name}
         </span>
         <div className={styles.actions}>
-          {active ? (
+          {uploading ? (
             <button
               type="button"
               className={styles.iconButton}
@@ -94,7 +96,7 @@ export function TransferRow({ task, compact = false, onPickFile }: Props) {
               <IconRefresh />
             </button>
           ) : null}
-          {task.phase === "conflict" ? (
+          {task.phase === "conflict" && task.direction === "up" ? (
             <Button size="small" theme="light" type="primary" onClick={() => setRenaming(true)}>
               重命名
             </Button>
@@ -129,26 +131,29 @@ export function TransferRow({ task, compact = false, onPickFile }: Props) {
       </div>
 
       <Progress
-        percent={Math.round(progress * 100)}
+        percent={task.size > 0 ? Math.round(progress * 100) : 0}
         showInfo={false}
         size="small"
         stroke={
-          task.phase === "failed"
+          task.phase === "failed" || task.phase === "conflict"
             ? "var(--pc-danger)"
             : task.phase === "done"
               ? "var(--pc-success)"
               : "var(--pc-accent)"
         }
-        aria-label={`${task.name} 上传进度`}
+        aria-label={`${task.name} 传输进度`}
       />
 
       <div className={styles.meta}>
+        <span>{task.direction === "down" ? "下载" : "上传"}</span>
+        <span className={styles.dot}>·</span>
         <span>{PHASE_TEXT[task.phase]}</span>
         <span className={styles.dot}>·</span>
         <span className="pc-num">
-          {formatBytes(task.offset)} / {formatBytes(task.size)}
+          {formatBytes(task.offset)}
+          {task.size > 0 ? ` / ${formatBytes(task.size)}` : ""}
         </span>
-        {task.phase === "uploading" ? (
+        {uploading || downloading ? (
           <>
             <span className={styles.dot}>·</span>
             <span className="pc-num">{formatSpeed(task.speed)}</span>

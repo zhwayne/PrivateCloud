@@ -128,9 +128,7 @@ export function Sidebar({ open, onClose }: Props) {
   const navigate = useNavigate();
   const activeTransfers = useTransfers(
     (state) =>
-      state.tasks.filter(
-        (task) => task.phase !== "done" && task.phase !== "failed",
-      ).length,
+      state.tasks.filter((task) => task.phase !== "done").length,
   );
 
   return (

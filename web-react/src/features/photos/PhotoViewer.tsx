@@ -30,6 +30,7 @@ import {
 } from "@/api/photos";
 import type { Asset, AssetDetail, Resource } from "@/api/types";
 import { queryKeys } from "@/app/queryKeys";
+import { browserDownload, startDownload } from "@/stores/transfers";
 import { formatBytes, formatDateTime, formatDuration } from "@/lib/format";
 import styles from "./PhotoViewer.module.css";
 
@@ -50,6 +51,16 @@ const ROLE_LABEL: Record<string, string> = {
 
 function isVideoResource(resource: Resource | undefined) {
   return Boolean(resource?.media_type?.startsWith("video/"));
+}
+
+/** 原件下载沿用统一任务面板；不支持流式写入的浏览器回退到原生下载。 */
+async function saveResource(resource: Resource) {
+  const url = resourceContentUrl(resource.id);
+  const result = await startDownload(url, resource.name, resource.size);
+  if (result === "unsupported") {
+    browserDownload(url, resource.name);
+    Toast.info("浏览器将直接下载，无法在传输面板显示进度");
+  }
 }
 
 function useAlbums(enabled: boolean) {
@@ -213,12 +224,7 @@ function InfoPanel({
                 icon={<IconDownload aria-hidden />}
                 size="small"
                 aria-label="下载原件"
-                onClick={() => {
-                  const anchor = document.createElement("a");
-                  anchor.href = resourceContentUrl(resource.id);
-                  anchor.download = resource.name;
-                  anchor.click();
-                }}
+                onClick={() => void saveResource(resource)}
               />
             </li>
           ))}
@@ -421,12 +427,9 @@ export function PhotoViewer({
     }
   };
 
-  const download = () => {
+  const download = async () => {
     if (!primary) return;
-    const anchor = document.createElement("a");
-    anchor.href = resourceContentUrl(primary.id);
-    anchor.download = primary.name;
-    anchor.click();
+    await saveResource(primary);
   };
 
   const go = useCallback(
@@ -556,7 +559,7 @@ export function PhotoViewer({
             <button
               type="button"
               className={styles.iconButton}
-              onClick={download}
+              onClick={() => void download()}
               aria-label="下载原件"
               title="下载原件"
             >
@@ -638,7 +641,7 @@ export function PhotoViewer({
                   theme="solid"
                   type="primary"
                   icon={<IconDownload aria-hidden />}
-                  onClick={download}
+                  onClick={() => void download()}
                 >
                   下载原件
                 </Button>
