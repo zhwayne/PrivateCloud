@@ -469,10 +469,19 @@ try {
   await page.getByRole("textbox", { name: "搜索文件和照片" }).fill("设计");
   await page.waitForTimeout(900);
   await shot("25-search-files.png");
+  await page.getByRole("checkbox", { name: /选择 设计说明/ }).click();
+  await page.waitForTimeout(400);
+  await shot("38-search-files-selected.png");
+  await page.getByRole("checkbox", { name: /选择 设计说明/ }).click();
   await page.getByRole("tab", { name: /照片/ }).click();
   await page.getByRole("textbox", { name: "搜索文件和照片" }).fill("封面");
   await page.waitForTimeout(3200);
   await shot("26-search-photos.png");
+  await page.getByRole("button", { name: "选择", exact: true }).click();
+  await page.locator("[data-photo-tile]").first().click();
+  await page.waitForTimeout(500);
+  await shot("37-search-photos-selected.png");
+  await page.getByRole("button", { name: "取消选择" }).click();
 
   const trashAsset = photos[2];
   if (trashAsset) {
