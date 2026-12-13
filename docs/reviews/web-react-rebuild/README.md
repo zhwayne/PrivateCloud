@@ -63,6 +63,7 @@
 - 构建关闭 source map，前端产物约 3.1 MB。
 - 旧 Vue 工程已删除，隔离夹具移到 `web-react/scripts/lib/harness.mjs`；规模脚本与截图脚本均可在新工程独立运行。回退使用 `privatecloud:rollback-vue-2e8b6cc5` 或 Git 历史。
 - iPhone 兼容：服务端改动后用 `python3 ios/verify.py` 新建隔离模拟器，17 项 XCTest 与 2 项 XCUITest 通过；本次服务端未改设备端点或数据模型，真机与旧系统仍未验证。
+- 仓库级复核：`bash scripts/verify-macos.sh` 在隔离临时目录完成 gofmt、go vet、Go 全量与竞态、TLS/启动/备份恢复、Web `npm ci`、Vitest 14 项、构建与 Playwright 10 项，退出码 0。
 
 ### 下一步
 
