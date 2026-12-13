@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Banner, Button, Modal, Skeleton } from "@douyinfe/semi-ui";
+import { Banner, Button, Modal, Skeleton, Toast } from "@douyinfe/semi-ui";
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -83,6 +83,7 @@ export function PreviewDialog({ node, siblings, onClose, onNavigate }: Props) {
     const result = await startDownload(url, node.name, node.size ?? 0);
     if (result === "unsupported") {
       browserDownload(url, node.name);
+      Toast.info("浏览器将直接下载，无法在传输面板显示进度");
     }
   };
 

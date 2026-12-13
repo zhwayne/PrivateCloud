@@ -17,6 +17,12 @@ test("核心浏览、预览、主题与搜索在非 Chromium 引擎可用", asyn
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.dblclick();
   await expect(page.getByRole("dialog")).toBeVisible({ timeout: 15_000 });
+  // WebKit 没有文件流写入能力，应回退原生下载并明确提示没有进度面板。
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "下载", exact: true })
+    .click();
+  await expect(page.getByText(/无法在传输面板显示进度/)).toBeVisible();
   await page.keyboard.press("Escape");
 
   await page.goto("/photos");
