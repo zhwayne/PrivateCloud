@@ -73,6 +73,33 @@ test("主要页面无 serious/critical 无障碍违规", async ({ page }) => {
     }
   }
 
+  // 搜索照片结果与选择工具条单独审查。
+  await page.goto("/search?q=无障碍照片");
+  await page.getByRole("tab", { name: /照片/ }).click();
+  await page.locator("[data-photo-tile]").first().waitFor({ timeout: 15_000 });
+  await page.getByRole("button", { name: "选择", exact: true }).click();
+  await page.locator("[data-photo-tile]").first().click();
+  await page.waitForTimeout(400);
+  const photoSearch = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  for (const violation of photoSearch.violations) {
+    if (violation.impact !== "serious" && violation.impact !== "critical") {
+      continue;
+    }
+    issues.push({
+      route: "/search (photos selected)",
+      id: violation.id,
+      impact: violation.impact,
+      help: violation.help,
+      targets: violation.nodes.slice(0, 4).map((node) => ({
+        target: node.target,
+        summary: node.failureSummary,
+        html: node.html.slice(0, 240),
+      })),
+    });
+  }
+
   // 注销后的登录页单独审查。
   await page.context().clearCookies();
   await page.goto("/login");

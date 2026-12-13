@@ -16,6 +16,11 @@ body {
   --semi-blue-8: 20, 49, 140;
   --semi-blue-9: 16, 38, 110;
 
+  /* 危险色使用应用令牌，确保白底文字达到 4.5:1。 */
+  --semi-color-danger: var(--pc-danger);
+  --semi-color-danger-hover: var(--pc-danger-hover);
+  --semi-color-danger-active: var(--pc-danger-active);
+
   --semi-border-radius-extra-small: 4px;
   --semi-border-radius-small: 6px;
   --semi-border-radius-medium: 8px;
@@ -41,6 +46,8 @@ body {
   --pc-accent-soft: rgba(43, 92, 230, 0.1);
   --pc-accent-soft-strong: rgba(43, 92, 230, 0.16);
   --pc-danger: #d92d20;
+  --pc-danger-hover: #b42318;
+  --pc-danger-active: #912018;
   --pc-danger-soft: rgba(217, 45, 32, 0.09);
   --pc-warning: #b54708;
   --pc-success: #087443;
@@ -113,6 +120,8 @@ body[theme-mode="dark"] {
   --pc-accent-soft: rgba(79, 128, 255, 0.16);
   --pc-accent-soft-strong: rgba(79, 128, 255, 0.24);
   --pc-danger: #ff6b63;
+  --pc-danger-hover: #ff8a84;
+  --pc-danger-active: #ffb0ab;
   --pc-danger-soft: rgba(255, 107, 99, 0.14);
   --pc-warning: #f2b35c;
   --pc-success: #56d68b;

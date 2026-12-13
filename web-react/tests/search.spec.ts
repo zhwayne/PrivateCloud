@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { enter } from "./support";
+import { enter, photoCount, PNG } from "./support";
 
 test("搜索结果批量选择与移到回收站", async ({ page }) => {
   await enter(page);
@@ -31,4 +31,30 @@ test("搜索结果批量选择与移到回收站", async ({ page }) => {
   await expect(page.getByText("没有找到匹配的文件")).toBeVisible({
     timeout: 20_000,
   });
+});
+
+test("照片搜索结果接入服务端选择", async ({ page }) => {
+  await enter(page);
+  const suffix = Date.now().toString(36);
+  const name = `搜索照片-${suffix}.png`;
+  await page.goto("/photos");
+  const before = await photoCount(page);
+  await page.locator('input[accept="image/*,video/*"]').setInputFiles({
+    name,
+    mimeType: "image/png",
+    buffer: PNG,
+  });
+  await expect
+    .poll(() => photoCount(page), { timeout: 30_000 })
+    .toBe(before + 1);
+  await page.goto("/search");
+  await page.getByLabel("搜索文件和照片").fill(`搜索照片-${suffix}`);
+  await page.getByRole("tab", { name: /照片/ }).click();
+  const tile = page.locator("[data-photo-tile]").first();
+  await expect(tile).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "选择", exact: true }).click();
+  await tile.click();
+  await expect(page.getByText("已选 1 项")).toBeVisible();
+  await page.getByRole("button", { name: "取消选择" }).click();
+  await expect(page.getByText("已选 1 项")).toHaveCount(0);
 });

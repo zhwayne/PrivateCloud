@@ -9,11 +9,16 @@ import {
   Skeleton,
   Toast,
 } from "@douyinfe/semi-ui";
-import { IconSearch } from "@douyinfe/semi-icons";
+import {
+  IconArchive,
+  IconDelete,
+  IconHeartStroked,
+  IconSearch,
+} from "@douyinfe/semi-icons";
 import { describe } from "@/api/client";
 import * as drive from "@/api/drive";
 import { listAssets } from "@/api/photos";
-import type { Asset, Node } from "@/api/types";
+import type { Asset, Collection, Node } from "@/api/types";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { usePrefs } from "@/stores/prefs";
 import { useDebounced } from "@/lib/useDebounced";
@@ -21,7 +26,9 @@ import { formatBytes, formatSmartTime } from "@/lib/format";
 import { FileIcon, isTimelineImportable } from "@/features/files/FileIcon";
 import { PreviewDialog } from "@/features/files/PreviewDialog";
 import { PhotoViewer } from "@/features/photos/PhotoViewer";
-import { AssetThumb } from "@/features/photos/AssetThumb";
+import { AlbumPickerDialog } from "@/features/photos/AlbumPickerDialog";
+import { PhotoGrid } from "@/features/photos/PhotoGrid";
+import { usePhotoSelection } from "@/features/photos/usePhotoSelection";
 import { browserDownload, startDownload } from "@/stores/transfers";
 import styles from "./SearchPage.module.css";
 
@@ -38,6 +45,12 @@ export function SearchPage() {
   const [fileSelected, setFileSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const query = useDebounced(input.trim(), 260);
+  const densityIndex = usePrefs((state) => state.photoDensity);
+  const density = [120, 160, 200, 248][densityIndex] ?? 160;
+  const photoScope = useMemo(() => ({ q: query }), [query]);
+  const selection = usePhotoSelection(photoScope, "q:" + query);
+  const [albumOpen, setAlbumOpen] = useState(false);
+  const [albumBusy, setAlbumBusy] = useState(false);
 
   useEffect(() => {
     const next = new URLSearchParams(params);
@@ -170,6 +183,63 @@ export function SearchPage() {
     setPreview(node);
   };
 
+  const actPhoto = async (
+    action: Parameters<typeof selection.execute>[0],
+    verb: string,
+  ) => {
+    try {
+      const result = await selection.execute(action);
+      Toast.success(`${verb} ${result.count} 项`);
+      void photos.refetch();
+    } catch (error) {
+      Toast.error(describe(error));
+    }
+  };
+
+  const confirmTrashPhotos = () => {
+    const count = selection.count ?? 0;
+    if (count === 0) return;
+    Modal.confirm({
+      title: `将 ${count} 项照片移到回收站？`,
+      content: "照片会从时间轴与相册视图中隐藏，可以随时恢复。",
+      okText: "移到回收站",
+      cancelText: "取消",
+      okButtonProps: { type: "danger" },
+      onOk: () => actPhoto("trash", "已移到回收站"),
+    });
+  };
+
+  const addToAlbum = async (album: Collection) => {
+    setAlbumBusy(true);
+    try {
+      const result = await selection.execute("add", {
+        target: album.id,
+        target_revision: album.revision,
+      });
+      Toast.success(`已加入「${album.title}」${result.count} 项`);
+      setAlbumOpen(false);
+      void photos.refetch();
+    } catch (error) {
+      Toast.error(describe(error));
+    } finally {
+      setAlbumBusy(false);
+    }
+  };
+
+  const createAlbum = async (title: string) => {
+    setAlbumBusy(true);
+    try {
+      const result = await selection.execute("create_album", { title });
+      Toast.success(`已创建相册并加入 ${result.count} 项`);
+      setAlbumOpen(false);
+      void photos.refetch();
+    } catch (error) {
+      Toast.error(describe(error));
+    } finally {
+      setAlbumBusy(false);
+    }
+  };
+
   const importToTimeline = async (node: Node) => {
     try {
       await drive.importToTimeline(node.id, node.revision, crypto.randomUUID());
@@ -183,7 +253,68 @@ export function SearchPage() {
     <div className={styles.page}>
       <PageHeader
         actions={
-          tab === "files" && fileItems.length > 0 ? (
+          tab === "photos" && photoItems.length > 0 ? (
+            selection.selecting ? (
+              <div className={styles.selectionActions}>
+                <span className={styles.selectedCount}>
+                  {selection.count === null
+                    ? "已选 …"
+                    : `已选 ${selection.count} 项`}
+                </span>
+                <Button
+                  theme="borderless"
+                  size="small"
+                  disabled={(selection.count ?? 0) === 0}
+                  onClick={() => void selection.exportSelection()}
+                >
+                  下载
+                </Button>
+                <Button
+                  theme="borderless"
+                  size="small"
+                  disabled={(selection.count ?? 0) === 0}
+                  onClick={() => setAlbumOpen(true)}
+                >
+                  添加到相册
+                </Button>
+                <Button
+                  theme="borderless"
+                  icon={<IconHeartStroked aria-hidden />}
+                  aria-label="收藏"
+                  title="收藏"
+                  disabled={(selection.count ?? 0) === 0}
+                  onClick={() => void actPhoto("favorite", "已收藏")}
+                />
+                <Button
+                  theme="borderless"
+                  icon={<IconArchive aria-hidden />}
+                  aria-label="归档"
+                  title="归档"
+                  disabled={(selection.count ?? 0) === 0}
+                  onClick={() => void actPhoto("archive", "已归档")}
+                />
+                <Button
+                  theme="borderless"
+                  type="danger"
+                  icon={<IconDelete aria-hidden />}
+                  disabled={(selection.count ?? 0) === 0}
+                  onClick={confirmTrashPhotos}
+                >
+                  删除
+                </Button>
+                <Button theme="borderless" size="small" onClick={selection.reset}>
+                  取消选择
+                </Button>
+              </div>
+            ) : (
+              <Button
+                theme="borderless"
+                onClick={() => selection.setSelecting(true)}
+              >
+                选择
+              </Button>
+            )
+          ) : tab === "files" && fileItems.length > 0 ? (
             <div className={styles.selectionActions}>
               <span className={styles.selectedCount}>
                 {fileSelected.size > 0
@@ -393,25 +524,41 @@ export function SearchPage() {
           </div>
         ) : (
           <>
-          <div className={styles.photoGrid}>
-            {photoItems.map((asset, index) => (
-              <button
-                key={asset.id}
-                type="button"
-                className={styles.photo}
-                onClick={() => setViewerIndex(index)}
-                aria-label={asset.caption || "照片"}
-              >
-                <AssetThumb assetId={asset.id} size={320} />
-              </button>
-            ))}
-          </div>
+          <PhotoGrid
+            assets={photoItems}
+            density={density}
+            grouping="none"
+            selecting={selection.selecting}
+            isSelected={(asset) => selection.has(asset)}
+            onOpen={(asset) => {
+              const index = photoItems.findIndex((item) => item.id === asset.id);
+              if (index >= 0) setViewerIndex(index);
+            }}
+            onToggle={(asset, event) => selection.toggle(asset, event)}
+            onSelectDay={selection.selectDay}
+            onSelectDayAssets={selection.selectDayAssets}
+            scrollRef={scrollRef}
+            hasMore={photos.hasNextPage}
+            onLoadMore={() => {
+              if (photos.hasNextPage && !photos.isFetchingNextPage) {
+                void photos.fetchNextPage();
+              }
+            }}
+          />
           {photos.isFetchingNextPage ? (
             <p className={styles.more}>正在加载更多结果…</p>
           ) : null}
           </>
         )}
       </div>
+
+      <AlbumPickerDialog
+        visible={albumOpen}
+        busy={albumBusy}
+        onClose={() => setAlbumOpen(false)}
+        onPick={(album) => void addToAlbum(album)}
+        onCreate={(title) => void createAlbum(title)}
+      />
 
       <PreviewDialog
         node={preview}
