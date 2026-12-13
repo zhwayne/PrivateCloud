@@ -40,6 +40,8 @@ type Resource = {
   size: number;
 };
 type Asset = {
+  archived: number;
+  hidden: number;
   caption: string;
   trashed: number;
   id: string;
@@ -51,6 +53,9 @@ type Asset = {
   removed: boolean;
 };
 type Detail = Asset & {
+  source: string;
+  original_taken: string | null;
+  adjusted_taken: string | null;
   albums: string[];
   resources: Resource[];
   metadata: Record<string, unknown>;
@@ -118,6 +123,9 @@ function inspect(row: Usage) {
   applyFilters();
 }
 const blank = () => ({
+  subtype: "",
+  near: "",
+  pixels: 0,
   source: "",
   extension: "",
   minimum: 0,
@@ -139,6 +147,13 @@ function applyFilters() {
     return d.toISOString().replace(".000Z", "Z");
   }
   filters.value = {
+    ...(draft.value.subtype ? { subtype: draft.value.subtype } : {}),
+    ...(draft.value.near.trim()
+      ? { near: draft.value.near.trim().replace("，", ",") }
+      : {}),
+    ...(draft.value.pixels
+      ? { min_pixels: String(Math.ceil(draft.value.pixels * 1000000)) }
+      : {}),
     ...(draft.value.source ? { source: draft.value.source } : {}),
     ...(draft.value.extension.trim()
       ? { extension: draft.value.extension.trim().replace(/^\./, "") }
@@ -154,6 +169,17 @@ function applyFilters() {
     ...(unfiled ? { unfiled: "1" } : {}),
     ...(asc ? { sort: "asc" } : {}),
   };
+}
+async function nearby() {
+  const meta = photo.value!.metadata;
+  close();
+  browse("");
+  await nextTick();
+  draft.value = {
+    ...blank(),
+    near: String(meta.latitude) + "," + String(meta.longitude),
+  };
+  applyFilters();
 }
 function resetFilters() {
   draft.value = blank();
@@ -233,7 +259,29 @@ async function choose(item: Asset, shift = false) {
   else if (picked.value.length < 500) picked.value.push(item);
   else throw Error("每次最多选择 500 项");
 }
+const adjusted = ref("");
+const undo = ref<{ action: string; items: Asset[] }>();
 async function batch(action: string, items = picked.value) {
+  if (action === "set_taken" && !adjusted.value)
+    throw Error("请选择拍摄日期和时间");
+  if (
+    ["set_taken", "reset_taken"].includes(action) &&
+    !confirm(
+      (action === "set_taken"
+        ? "统一设置为 " + adjusted.value.replace("T", " ")
+        : "恢复来源拍摄时间") +
+        "，影响 " +
+        items.length +
+        " 项。仅修改云端记录，继续？",
+    )
+  )
+    return;
+
+  const title =
+    action === "create_album"
+      ? prompt("用所选 " + items.length + " 项新建云端相册")?.trim()
+      : undefined;
+  if (action === "create_album" && !title) return;
   const dest = editable.value.find((c) => c.id === destination.value);
   const from = action === "add" ? dest : selected.value;
   if (
@@ -260,6 +308,10 @@ async function batch(action: string, items = picked.value) {
     "POST",
     {
       action,
+      title,
+      ...(action === "set_taken"
+        ? { taken: new Date(adjusted.value).toISOString() }
+        : {}),
       items: items.map(({ id, revision }) => ({ id, revision })),
       album: from?.id,
       revision: from?.revision,
@@ -269,8 +321,39 @@ async function batch(action: string, items = picked.value) {
     },
     { "Idempotency-Key": crypto.randomUUID() },
   );
+  const inverse: Record<string, [string, keyof Asset, boolean]> = {
+    archive: ["unarchive", "archived", true],
+    unarchive: ["archive", "archived", false],
+    hide: ["unhide", "hidden", true],
+    unhide: ["hide", "hidden", false],
+    trash: ["restore", "trashed", true],
+    favorite: ["unfavorite", "favorite", true],
+    unfavorite: ["favorite", "favorite", false],
+  };
+  const info = inverse[action];
+  const changed = info
+    ? items.filter((i) => Boolean(i[info[1]]) !== info[2])
+    : [];
+  undo.value = changed.length
+    ? {
+        action: info[0],
+        items: changed.map((i) => ({ ...i, revision: i.revision + 1 })),
+      }
+    : undefined;
   picked.value = [];
+  if (action === "trash" && photo.value) close();
   await refresh();
+}
+async function revert() {
+  const previous = undo.value;
+  if (!previous) return;
+  await batch(previous.action, previous.items);
+  undo.value = undefined;
+}
+async function organize(action: string) {
+  const active = photo.value!;
+  await batch(action, [active]);
+  if (action !== "trash" && photo.value?.id === active.id) close();
 }
 async function copyAlbum(item = selected.value!) {
   const title = prompt("独立云端副本的名称", item.title);
@@ -326,18 +409,24 @@ const list = useInfiniteQuery({
   getNextPageParam: (p) => p.next_cursor,
   retry: false,
 });
+const scale = ref("day");
+const chosenIDs = computed(() => new Set(picked.value.map((i) => i.id)));
 const timeline = computed(() => {
+  const formatter = new Intl.DateTimeFormat("zh-CN", {
+    year: "numeric",
+    month: scale.value === "year" ? undefined : "long",
+    day: scale.value === "day" ? "numeric" : undefined,
+  });
   const groups = new Map<string, Asset[]>();
+  const seen = new Set<string>();
   for (const page of list.data.value?.pages ?? [])
     for (const asset of page.items) {
+      if (seen.has(asset.id)) continue;
+      seen.add(asset.id);
       const label = album.value
         ? selected.value!.title
         : asset.taken
-          ? new Date(asset.taken).toLocaleDateString("zh-CN", {
-              year: "numeric",
-              month: "long",
-              day: "numeric",
-            })
+          ? formatter.format(new Date(asset.taken))
           : "拍摄时间未知";
       if (!groups.has(label)) groups.set(label, []);
       groups.get(label)!.push(asset);
@@ -555,6 +644,15 @@ async function favorite() {
       >
         我的收藏
       </button>
+      <button
+        :class="{ primary: mode === 'archived' }"
+        @click="browse('archived')"
+      >
+        已归档
+      </button>
+      <button :class="{ primary: mode === 'hidden' }" @click="browse('hidden')">
+        已隐藏
+      </button>
       <button :class="{ primary: trash }" @click="browse('trash')">
         相册回收站
       </button>
@@ -663,7 +761,13 @@ async function favorite() {
           <span v-if="!usage.data.value?.items.length">暂无在库资产</span>
         </div>
       </details>
-      <form class="toolbar" @submit.prevent="applyFilters">
+      <p v-if="mode === 'hidden'">
+        隐藏只影响图库和相册中的展示，不会加密原件。取消隐藏后保留原相册关系。
+      </p>
+      <p v-if="mode === 'archived'">
+        归档会从时间轴移除，仍可在所属相册、收藏和文件名搜索中找到。
+      </p>
+      <form class="toolbar library-search" @submit.prevent="applyFilters">
         <span v-if="draft.source">{{
           draft.source.startsWith("cloud:")
             ? "云端导入"
@@ -684,6 +788,9 @@ async function favorite() {
               filters.until ||
               filters.unfiled ||
               filters.sort ||
+              filters.subtype ||
+              filters.near ||
+              filters.min_pixels ||
               filters.min_bytes ||
               filters.extension ||
               filters.duplicates
@@ -691,43 +798,63 @@ async function favorite() {
           "
         >
           <summary>更多筛选</summary>
-          <label
-            >扩展名<input placeholder="例如 HEIC" v-model="draft.extension"
-          /></label>
-          <label
-            >最小体积（MiB）<input
-              type="number"
-              min="0"
-              step="any"
-              v-model.number="draft.minimum"
-          /></label>
-          <label v-if="!trash"
-            ><input
-              type="checkbox"
-              v-model="draft.duplicates"
-            />当前资源完全重复</label
-          >
-          <label
-            >拍摄自
-            <input
-              type="date"
-              v-model="draft.start"
-              :max="draft.end || undefined"
-          /></label>
-          <label
-            >至
-            <input
-              type="date"
-              v-model="draft.end"
-              :min="draft.start || undefined"
-          /></label>
-          <label v-if="!album"
-            ><input
-              type="checkbox"
-              v-model="draft.unfiled"
-            />未加入云端相册</label
-          >
-          <label><input type="checkbox" v-model="draft.asc" />反向排序</label>
+          <div class="conditions">
+            <label
+              >照片属性<select v-model="draft.subtype">
+                <option value="">不限</option>
+                <option value="screenshot">截图</option>
+                <option value="panorama">全景</option>
+                <option value="burst">连拍</option>
+              </select></label
+            >
+            <label
+              >百万像素下限<input
+                type="number"
+                min="0"
+                step="any"
+                v-model.number="draft.pixels"
+            /></label>
+            <label
+              >附近 ±0.1° <input placeholder="纬度,经度" v-model="draft.near"
+            /></label>
+            <label
+              >扩展名<input placeholder="例如 HEIC" v-model="draft.extension"
+            /></label>
+            <label
+              >最小体积（MiB）<input
+                type="number"
+                min="0"
+                step="any"
+                v-model.number="draft.minimum"
+            /></label>
+            <label v-if="!trash"
+              ><input
+                type="checkbox"
+                v-model="draft.duplicates"
+              />当前资源完全重复</label
+            >
+            <label
+              >拍摄自
+              <input
+                type="date"
+                v-model="draft.start"
+                :max="draft.end || undefined"
+            /></label>
+            <label
+              >至
+              <input
+                type="date"
+                v-model="draft.end"
+                :min="draft.start || undefined"
+            /></label>
+            <label v-if="!album"
+              ><input
+                type="checkbox"
+                v-model="draft.unfiled"
+              />未加入云端相册</label
+            >
+            <label><input type="checkbox" v-model="draft.asc" />反向排序</label>
+          </div>
         </details>
         <button>筛选</button
         ><button
@@ -738,13 +865,22 @@ async function favorite() {
           清除筛选
         </button>
       </form>
-      <div class="toolbar">
+      <div class="toolbar" :class="{ selecting }">
         <template v-if="album && selected"
           >{{ selected.asset_count }} 项 · {{ selected.video_count }} 个视频
           <button v-if="cloud(selected)" @click="guard(automatic)">
             自动封面
           </button></template
         >
+        <select
+          v-if="!album && !selecting && !trash"
+          v-model="scale"
+          aria-label="时间分组"
+        >
+          <option value="day">按日</option>
+          <option value="month">按月</option>
+          <option value="year">按年</option>
+        </select>
         <select v-if="!selecting" v-model="density" aria-label="网格密度">
           <option :value="96">紧凑</option>
           <option :value="155">标准</option>
@@ -776,6 +912,9 @@ async function favorite() {
               </button>
             </template>
             <template v-else>
+              <button @click="guard(() => batch('create_album'))">
+                用所选项目新建相册
+              </button>
               <select v-model="destination" aria-label="批量目标">
                 <option value="">选择云端相册</option>
                 <option
@@ -812,10 +951,45 @@ async function favorite() {
                   设为封面
                 </button>
               </template>
-              <button @click="guard(() => batch('favorite'))">批量收藏</button
-              ><button @click="guard(() => batch('unfavorite'))">
-                批量取消收藏
-              </button>
+              <button @click="guard(() => batch('favorite'))">批量收藏</button>
+              <details class="more-tools">
+                <summary>更多整理</summary>
+                <div class="toolbar">
+                  <button @click="guard(() => batch('unfavorite'))">
+                    批量取消收藏
+                  </button>
+                  <button
+                    @click="
+                      guard(() =>
+                        batch(mode === 'archived' ? 'unarchive' : 'archive'),
+                      )
+                    "
+                  >
+                    {{ mode === "archived" ? "取消归档" : "归档（保留相册）" }}
+                  </button>
+                  <button
+                    @click="
+                      guard(() => batch(mode === 'hidden' ? 'unhide' : 'hide'))
+                    "
+                  >
+                    {{ mode === "hidden" ? "取消隐藏" : "隐藏（不加密）" }}
+                  </button>
+                  <details>
+                    <summary>调整拍摄时间</summary>
+                    <input
+                      type="datetime-local"
+                      aria-label="新的拍摄时间"
+                      v-model="adjusted"
+                    />
+                    <button @click="guard(() => batch('set_taken'))">
+                      统一设置
+                    </button>
+                    <button @click="guard(() => batch('reset_taken'))">
+                      恢复来源时间
+                    </button>
+                  </details>
+                </div>
+              </details>
               <button class="danger" @click="guard(() => batch('trash'))">
                 移到回收站
               </button>
@@ -823,6 +997,10 @@ async function favorite() {
           ></template
         >
       </div>
+      <p v-if="undo" role="status">
+        已更新 {{ undo.items.length }} 项
+        <button @click="guard(revert)">撤销</button>
+      </p>
       <p v-if="filters.duplicates">
         这些资产在图库中有相同的当前资源。说明、历史版本和所属相册可能不同，请逐项核对后再删除。
       </p>
@@ -843,9 +1021,7 @@ async function favorite() {
           {{ label }}
           <button v-if="selecting" @click="guard(async () => groupPick(items))">
             {{
-              items.every((i) => picked.some((p) => p.id === i.id))
-                ? "取消本组"
-                : "选择本组"
+              items.every((i) => chosenIDs.has(i.id)) ? "取消本组" : "选择本组"
             }}（已加载 {{ items.length }} 项）
           </button>
         </h2>
@@ -857,9 +1033,7 @@ async function favorite() {
               ((event: MouseEvent) =>
                 guard(() => choose(item, event.shiftKey)))($event)
             "
-            :aria-pressed="
-              selecting ? picked.some((v) => v.id === item.id) : undefined
-            "
+            :aria-pressed="selecting ? chosenIDs.has(item.id) : undefined"
             aria-label="查看资产"
             @contextmenu.prevent="showMenu($event, undefined, item)"
           >
@@ -974,8 +1148,28 @@ async function favorite() {
             placeholder="照片说明"
           /><button @click="guard(caption)">保存说明</button>
         </div>
+        <div class="toolbar">
+          <button
+            @click="
+              guard(() => organize(photo!.archived ? 'unarchive' : 'archive'))
+            "
+          >
+            {{ photo.archived ? "取消归档" : "归档（保留相册）" }}
+          </button>
+          <button
+            @click="guard(() => organize(photo!.hidden ? 'unhide' : 'hide'))"
+          >
+            {{ photo.hidden ? "取消隐藏" : "隐藏（不加密）" }}
+          </button>
+        </div>
+        <button class="danger" @click="guard(() => organize('trash'))">
+          移到云端回收站
+        </button>
         <p v-if="photo.removed">来源已移除，云端仍保留原件</p>
         <div class="toolbar">
+          <button @click="guard(() => batch('create_album', [photo!]))">
+            新建相册并加入
+          </button>
           <select aria-label="目标相册" v-model="target">
             <option value="">选择云端相册</option>
             <option
@@ -1012,6 +1206,49 @@ async function favorite() {
             移出相册
           </button>
         </div>
+        <dl class="facts">
+          <dt>来源</dt>
+          <dd>
+            {{
+              photo.source.startsWith("cloud:")
+                ? "云端导入"
+                : "备份来源 · " + photo.source.slice(-6)
+            }}
+          </dd>
+          <template v-if="photo.adjusted_taken"
+            ><dt>来源时间</dt>
+            <dd>
+              {{
+                photo.original_taken
+                  ? new Date(photo.original_taken).toLocaleString()
+                  : "未知"
+              }}
+            </dd></template
+          >
+          <template v-if="photo.metadata.width && photo.metadata.height"
+            ><dt>尺寸</dt>
+            <dd>
+              {{ photo.metadata.width }} × {{ photo.metadata.height }}
+            </dd></template
+          >
+          <template v-if="Number(photo.metadata.duration) > 0"
+            ><dt>时长</dt>
+            <dd>
+              {{ Number(photo.metadata.duration).toFixed(1) }} 秒
+            </dd></template
+          >
+          <template
+            v-if="
+              photo.metadata.latitude != null &&
+              photo.metadata.longitude != null
+            "
+            ><dt>拍摄坐标</dt>
+            <dd>
+              {{ photo.metadata.latitude }}, {{ photo.metadata.longitude }}
+              <button @click="nearby">查看附近照片</button>
+            </dd></template
+          >
+        </dl>
         <details>
           <summary>元数据</summary>
           <pre>{{ JSON.stringify(photo.metadata, null, 2) }}</pre>
@@ -1114,8 +1351,43 @@ async function favorite() {
   width: 48px;
   flex: none;
 }
+@media (min-width: 900px) {
+  .selecting {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface, #fff);
+    padding-block: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+}
+.more-tools[open] {
+  flex-basis: 100%;
+  order: 1;
+}
+.more-tools .toolbar {
+  margin: 10px 0 0;
+}
+.grid-photos button[aria-pressed="true"]::after {
+  content: "✓";
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: grid;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  background: #087e76;
+  color: white;
+  font-weight: 700;
+}
+.grid-photos button {
+  scroll-margin-top: 165px;
+}
 .grid-photos button[aria-pressed="true"] {
-  outline: 4px solid #087e76;
+  outline: 2px solid #087e76;
   outline-offset: 1px;
 }
 .grid-photos strong {
@@ -1165,8 +1437,50 @@ async function favorite() {
   width: 24px;
   height: 24px;
 }
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+}
+.facts dt {
+  color: var(--muted);
+}
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.library-search select {
+  margin: 0;
+}
+.library-search input[type="search"] {
+  flex: 1;
+  min-width: 140px;
+}
+.library-search details[open] {
+  order: 2;
+  flex-basis: 100%;
+}
+.conditions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  padding: 16px 0;
+}
+.conditions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.conditions input:not([type="checkbox"]) {
+  min-width: 0;
+  width: 120px;
+  flex: 1;
+}
+summary {
+  cursor: pointer;
+}
 .viewer {
-  width: min(92vw, 800px);
+  width: min(94vw, 1080px);
 }
 .viewer .toolbar {
   margin: 18px 0;

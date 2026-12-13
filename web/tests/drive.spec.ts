@@ -487,13 +487,34 @@ test("相册文件夹嵌套、批量加入、封面和删除保留照片", async
   await page.getByText("清除选择").click();
   await tiles.nth(0).click();
   await tiles.nth(1).click({ modifiers: ["Shift"] });
-  await page.screenshot({ path: "test-results/library.png" });
+  page.once("dialog", (d) => d.accept("批量新建"));
+  await page.getByText("用所选项目新建相册").click();
+  await expect(
+    page.locator(".album-card").filter({ hasText: "批量新建" }),
+  ).toContainText("2 项");
+  await page.getByText(/选择本组/).click();
+  await page.screenshot({ path: "test-results/library.png", fullPage: true });
+  await page.getByText("更多整理").click();
+  await page.getByText("调整拍摄时间").click();
+  await page.getByLabel("新的拍摄时间").fill("2024-04-02T12:00");
+  page.once("dialog", (d) => d.accept());
+  await page.getByText("统一设置").click();
+  await expect(
+    page.getByRole("heading", { name: /2024年4月2日/ }),
+  ).toBeVisible();
+  await page.getByText(/选择本组/).click();
+  await page.getByText("更多整理").click();
+  await page.getByText("隐藏（不加密）", { exact: true }).click();
+  await expect(tiles).toHaveCount(0);
+  await page.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(tiles).toHaveCount(2);
+  await page.getByText(/选择本组/).click();
   await page
     .getByLabel("批量目标")
     .selectOption({ label: "归档 / 2026 / 精选" });
   await page.getByText("批量加入").click();
   await expect(page.getByText("已选 0 项")).toBeVisible();
-  await page.getByRole("button", { name: /归档/ }).click();
+  await page.getByRole("button", { name: /^归档/ }).click();
   await page.getByRole("button", { name: /2026/ }).click();
   await page.getByRole("button", { name: /精选/ }).click();
   await expect(page.getByLabel("查看资产")).toHaveCount(2);
@@ -523,7 +544,7 @@ test("相册文件夹嵌套、批量加入、封面和删除保留照片", async
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page.locator("dialog[open]")).toHaveCount(0);
   await page.getByText("时间轴", { exact: true }).click();
-  await page.getByRole("button", { name: /归档/ }).click();
+  await page.getByRole("button", { name: /^归档/ }).click();
   await page.getByRole("button", { name: /2026/ }).click();
   page.once("dialog", (d) => d.accept());
   await page.getByRole("button", { name: "删除", exact: true }).click();
@@ -560,5 +581,65 @@ test("相册管理入口、更多按钮和右键操作", async ({ page }) => {
   await tile.click({ button: "right" });
   await expect(menu.getByText("移到云端回收站")).toBeVisible();
   await menu.getByText("查看详情与下载").click();
-  await expect(page.locator("dialog[open]")).toBeVisible();
+  const dialog = page.locator("dialog[open]");
+  await expect(dialog).toBeVisible();
+  for (const [action, view] of [
+    ["归档（保留相册）", "已归档"],
+    ["隐藏（不加密）", "已隐藏"],
+    ["取消隐藏", "已归档"],
+    ["取消归档", "时间轴"],
+  ]) {
+    await dialog.getByText(action, { exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await tile.click();
+    await expect(dialog).toBeVisible();
+  }
+});
+
+test("十万项分页夹具按月浏览、跨页连选和网格密度", async ({ page }) => {
+  await login(page);
+  // 只动态生成请求页，避免浏览器测试夹具自身持有整库数据。
+  let pages = 0;
+  await page.route(/\/api\/v1\/assets(\?|$)/, (route) => {
+    const url = new URL(route.request().url());
+    const offset = Number(url.searchParams.get("cursor") || 0);
+    const end = Math.min(offset + 50, 100000);
+    const items = Array.from({ length: end - offset }, (_, i) => ({
+      id: String(offset + i + 1),
+      kind: "photo",
+      version: 1,
+      revision: 1,
+      metadata: {},
+      taken: new Date(
+        Date.UTC(2026, 10, 30, 0, -(offset + i) * 60),
+      ).toISOString(),
+    }));
+    pages++;
+    return route.fulfill({
+      json: { items, next_cursor: end < 100000 ? String(end) : null },
+    });
+  });
+  await page.route(/\/api\/v1\/assets\/\d+\/preview/, (route) => {
+    const n = Number(route.request().url().split("/").at(-2));
+    return route.fulfill({
+      contentType: "image/svg+xml",
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><defs><linearGradient id="g" x2=".8" y2="1"><stop stop-color="hsl(${(n * 37) % 360},55%,80%)"/><stop offset="1" stop-color="hsl(${(n * 37 + 50) % 360},45%,40%)"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/></svg>`,
+    });
+  });
+  await page.getByRole("link", { name: "云端相册" }).click();
+  const tiles = page.getByLabel("查看资产");
+  await expect(tiles).toHaveCount(50);
+  await page.getByLabel("网格密度").selectOption("96");
+  await page.getByLabel("时间分组").selectOption("month");
+  await expect(page.getByRole("heading", { name: "2026年11月" })).toBeVisible();
+  await page.getByText("加载更多", { exact: true }).click();
+  await expect(tiles).toHaveCount(100);
+  await page.getByText("批量选择").click();
+  await tiles.nth(55).click();
+  await tiles.nth(12).click({ modifiers: ["Shift"] });
+  await expect(page.getByText("已选 44 项")).toBeVisible();
+  await expect(tiles.first().locator("img")).toBeVisible();
+  await page.screenshot({ path: "test-results/month.png" });
+  expect(pages).toBe(2);
 });
