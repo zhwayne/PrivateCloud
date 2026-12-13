@@ -95,7 +95,7 @@ print(db.execute("select count(*) from asset where trashed=0").fetchone()[0])`,
     await page.goto("about:blank");
     const start = Date.now();
     await page.goto(web + "/photos");
-    await page.locator('[role="option"]').first().waitFor();
+    await page.locator('[data-photo-tile]').first().waitFor();
     const firstPaint = Date.now() - start;
 
     // 连续向下翻页，观察虚拟化边界与请求节奏。
@@ -116,7 +116,7 @@ print(db.execute("select count(*) from asset where trashed=0").fetchone()[0])`,
 
     const stats = await page.evaluate(() => ({
       dom: document.querySelectorAll("*").length,
-      tiles: document.querySelectorAll('[role="option"]').length,
+      tiles: document.querySelectorAll('[data-photo-tile]').length,
       heap: performance.memory?.usedJSHeapSize ?? 0,
     }));
     const serverPs = execFileSync("ps", [
