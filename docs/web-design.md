@@ -1,5 +1,7 @@
 # Web 客户端
 
+> **已被取代（技术栈与 UI 约束）**：自 2026-12-13 起，Web 端按 [Web 端商业级重构任务书](web-react-rebuild.md) 迁移到 React + Semi Design，并按新的信息架构重新设计。本文以下关于 Vue、Vue Router、Tailwind、页面划分与交互路径的内容仅作为旧版本业务能力与接口语义的参考，不作为新实现的约束；业务语义、数据安全与传输协议部分继续有效。
+
 **已确认**　Vue 3、TypeScript、Vite 构建日常网盘。Vue Router 管页面，Tailwind CSS 管样式。以下为建议划分。
 
 | 路由 | 日常任务 |

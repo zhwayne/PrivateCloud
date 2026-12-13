@@ -31,7 +31,7 @@
 
 ## 阅读顺序
 
-1. 从[需求](docs/requirements.md)、[开发计划](docs/development-plan.md)和[决策记录](docs/decisions/README.md)了解边界、依赖与待定项。
+1. 先读 [Web 端商业级重构任务书](docs/web-react-rebuild.md)，它定义当前 Web 重构的目标、授权范围与验收标准。再从[需求](docs/requirements.md)、[开发计划](docs/development-plan.md)和[决策记录](docs/decisions/README.md)了解边界、依赖与待定项。
 2. 顺着[系统架构](docs/architecture.md)查看[存储](docs/storage-design.md)、[数据库](docs/database-design.md)和[相册](docs/album-design.md)如何保存一份原件。
 3. 对照[接口契约](docs/api-design.md)、[Web](docs/web-design.md)和[iPhone](docs/ios-design.md)审阅客户端行为。
 4. 用[测试策略](docs/testing-strategy.md)检查交付条件。参与开发前阅读 [AGENTS.md](AGENTS.md)。
