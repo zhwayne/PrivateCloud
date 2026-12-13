@@ -82,8 +82,13 @@
   color: #fff;
 }
 
-.iconButton[data-active="true"] {
+.iconButton[data-favorite="true"] {
   color: #ff6b6b;
+}
+
+.iconButton[data-open="true"] {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
 }
 
 .danger:hover {

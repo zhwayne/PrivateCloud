@@ -538,7 +538,7 @@ export function PhotoViewer({
             <button
               type="button"
               className={styles.iconButton}
-              data-active={Boolean(asset.favorite)}
+              data-favorite={Boolean(asset.favorite)}
               onClick={() => void toggleFavorite()}
               aria-label={asset.favorite ? "取消收藏" : "收藏"}
               title={asset.favorite ? "取消收藏" : "收藏"}
@@ -568,7 +568,7 @@ export function PhotoViewer({
             <button
               type="button"
               className={styles.iconButton}
-              data-active={info}
+              data-open={info}
               onClick={() => setInfo((current) => !current)}
               aria-label="照片信息"
               title="照片信息"
