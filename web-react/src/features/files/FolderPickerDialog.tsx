@@ -78,7 +78,7 @@ export function FolderPickerDialog({
       <nav className={styles.crumbs} aria-label="选择目录">
         {stack.map((crumb, index) => (
           <span key={crumb.id ?? "root"} className={styles.crumb}>
-            {index > 0 ? <IconChevronRight className={styles.sep} /> : null}
+            {index > 0 ? <IconChevronRight className={styles.sep} aria-hidden /> : null}
             <button
               type="button"
               className={styles.crumbButton}
@@ -111,9 +111,9 @@ export function FolderPickerDialog({
                   setStack([...stack, { id: folder.id, name: folder.name }])
                 }
               >
-                <IconFolder className={styles.folderIcon} />
+                <IconFolder className={styles.folderIcon} aria-hidden />
                 <span className={styles.name}>{folder.name}</span>
-                <IconChevronRight className={styles.enter} />
+                <IconChevronRight className={styles.enter} aria-hidden />
               </button>
             );
           })

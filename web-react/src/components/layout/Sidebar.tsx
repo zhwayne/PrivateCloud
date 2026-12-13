@@ -164,7 +164,7 @@ export function Sidebar({ open, onClose }: Props) {
             onClick={toggle}
             aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
           >
-            {collapsed ? <IconChevronRight /> : <IconChevronLeft />}
+            {collapsed ? <IconChevronRight aria-hidden /> : <IconChevronLeft aria-hidden />}
           </button>
         </div>
 
@@ -176,7 +176,7 @@ export function Sidebar({ open, onClose }: Props) {
             onClose();
           }}
         >
-          <IconSearch />
+          <IconSearch aria-hidden />
           <span className={styles.searchLabel}>搜索</span>
           <kbd className={styles.kbd}>⌘K</kbd>
         </button>
@@ -220,7 +220,7 @@ export function Sidebar({ open, onClose }: Props) {
                 .join(" ")
             }
           >
-            <span className={styles.icon}>
+            <span className={styles.icon} aria-hidden>
               <IconSetting />
             </span>
             <span className={styles.label}>设置</span>
