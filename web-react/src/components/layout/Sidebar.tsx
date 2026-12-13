@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -68,6 +69,7 @@ const themes: { value: ThemeMode; label: string; icon: React.ReactNode }[] = [
 ];
 
 function AccountMenu() {
+  const [open, setOpen] = useState(false);
   const session = useSession().data;
   const theme = usePrefs((state) => state.theme);
   const setTheme = usePrefs((state) => state.setTheme);
@@ -83,7 +85,10 @@ function AccountMenu() {
           key={item.value}
           icon={item.icon}
           active={theme === item.value}
-          onClick={() => setTheme(item.value)}
+          onClick={() => {
+            setTheme(item.value);
+            setOpen(false);
+          }}
         >
           {item.label}
         </Dropdown.Item>
@@ -92,6 +97,7 @@ function AccountMenu() {
       <Dropdown.Item
         icon={<IconExit aria-hidden />}
         onClick={() => {
+          setOpen(false);
           logout.mutate(undefined, { onSettled: reset });
         }}
       >
@@ -101,7 +107,13 @@ function AccountMenu() {
   );
 
   return (
-    <Dropdown trigger="click" position="topLeft" render={menu}>
+    <Dropdown
+      trigger="click"
+      position="topLeft"
+      visible={open}
+      onVisibleChange={setOpen}
+      render={menu}
+    >
       <button type="button" className={styles.account} data-testid="account-menu">
         <span className={styles.avatar} aria-hidden>
           {session.username.slice(0, 1) || "?"}

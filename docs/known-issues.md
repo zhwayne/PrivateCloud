@@ -2,7 +2,7 @@
 
 ## 2026-12-13 · Web React 重构
 
-- 新工程只在 Chrome 实测。Safari、Firefox、触屏框选、系统级减少动效、读屏未验证。
+- 新工程以 Chrome 为主，WebKit（Playwright Safari 引擎）只验证了浏览、上传、预览、主题与搜索核心路径；真实 Safari、Firefox（本机 Playwright 启动失败）、触屏框选、系统级减少动效与读屏未验证。
 - 无障碍：axe-core 对主要页面与登录页的 WCAG 2.0–2.2 A/AA 自动审查无 serious/critical 违规，但仍未做真实读屏实测与完整焦点顺序审查；自动审查未覆盖 moderate/minor 全部规则、筛选侧栏/弹窗内状态与键盘操作后的动态内容。
 - Tab 焦点顺序仍依赖渲染顺序，焦点陷阱只依赖 Semi 弹窗；拖入文件夹读取失败时退回按文件上传，未给出逐项错误。
 - 本机已切换为 React 构建（回退镜像 `privatecloud:rollback-vue-2e8b6cc5`）。已认证页面的本机真实数据流程未在部署实例上验证，避免访问个人数据；以隔离根证据为准。局域网 HTTPS 依赖 `start.command` 建立的 SSH 隧道，隧道未启动时 8443 不可用。

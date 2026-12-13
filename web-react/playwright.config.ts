@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = "http://127.0.0.1:5173";
 
@@ -14,12 +14,23 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   use: {
     baseURL,
-    channel: "chrome",
     headless: true,
     viewport: { width: 1440, height: 900 },
     locale: "zh-CN",
     timezoneId: "Asia/Shanghai",
   },
+  projects: [
+    {
+      name: "chrome",
+      testIgnore: /cross-browser/,
+      use: { ...devices["Desktop Chrome"], channel: "chrome" },
+    },
+    {
+      name: "webkit",
+      testMatch: /cross-browser/,
+      use: { ...devices["Desktop Safari"] },
+    },
+  ],
   webServer: [
     {
       command: "cd ../server-go && go run ./cmd/cloud browser-test",
