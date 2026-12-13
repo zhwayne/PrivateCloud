@@ -1,0 +1,8 @@
+.rect {
+  position: fixed;
+  z-index: 50;
+  border: 1px solid var(--pc-accent);
+  border-radius: 2px;
+  background: var(--pc-accent-soft);
+  pointer-events: none;
+}

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banner, Button, Dropdown, Empty, Modal, Skeleton, Toast } from "@douyinfe/semi-ui";
@@ -19,6 +19,7 @@ import {
   listAlbumFolders,
   listAssets,
   patchCollection,
+  putAlbumMember,
   photoActions,
 } from "@/api/photos";
 import { queryKeys } from "@/app/queryKeys";
@@ -26,6 +27,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { usePrefs } from "@/stores/prefs";
 import { formatBytes, formatCount } from "@/lib/format";
 import { PhotoGrid } from "@/features/photos/PhotoGrid";
+import { MarqueeOverlay, useMarquee } from "@/components/ui/useMarquee";
 import { PhotoViewer } from "@/features/photos/PhotoViewer";
 import { InputDialog } from "@/components/ui/InputDialog";
 import { MoveCollectionDialog } from "./CollectionDialogs";
@@ -33,6 +35,19 @@ import { usePhotoSelection } from "@/features/photos/usePhotoSelection";
 import styles from "./AlbumPage.module.css";
 
 const DENSITIES = [120, 160, 200, 248];
+const POSITION_MAX = 9223372036854775807n;
+
+/**
+ * 相册列表的顺序键是 printf('%020d', maxint - position)。
+ * 拖拽改序必须提交目标成员的真实位置，不能用数组下标，否则位置有空隙时会算错。
+ */
+function albumPositionFromKey(orderKey: string | undefined): number | null {
+  if (!orderKey) return null;
+  const base = orderKey.split("!")[0] ?? "";
+  if (!/^\d{20}$/.test(base)) return null;
+  const position = POSITION_MAX - BigInt(base);
+  return position >= 0n && position <= 2147483647n ? Number(position) : null;
+}
 
 export function AlbumPage() {
   const { albumId = "" } = useParams();
@@ -72,6 +87,18 @@ export function AlbumPage() {
     () => list.data?.pages.flatMap((page) => page.items) ?? [],
     [list.data],
   );
+  const selectAssets = selection.selectAssets;
+  const handleMarquee = useCallback(
+    (ids: string[], additive: boolean) => {
+      selectAssets(ids, additive);
+    },
+    [selectAssets],
+  );
+  const marqueeRect = useMarquee({
+    containerRef: scrollRef,
+    enabled: viewerIndex === null && dialog === null,
+    onSelect: handleMarquee,
+  });
   const selectedAssets = useMemo(
     () => assets.filter((asset) => selection.has(asset)),
     [assets, selection.model],
@@ -186,6 +213,20 @@ export function AlbumPage() {
         collection.revision,
       );
       Toast.success("已复制到根目录");
+      refresh();
+    } catch (cause) {
+      Toast.error(describe(cause));
+    }
+  };
+
+  const reorder = async (fromId: string, toId: string) => {
+    if (!collection || readOnly) return;
+    const target = assets.find((asset) => asset.id === toId);
+    const position = albumPositionFromKey(target?.order_key);
+    if (position === null) return;
+    try {
+      await putAlbumMember(collection.id, fromId, collection.revision, position);
+      Toast.success("顺序已更新");
       refresh();
     } catch (cause) {
       Toast.error(describe(cause));
@@ -399,6 +440,7 @@ export function AlbumPage() {
             onSelectDay={selection.selectDay}
             onSelectDayAssets={selection.selectDayAssets}
             scrollRef={scrollRef}
+            onReorder={readOnly ? undefined : (from, to) => void reorder(from, to)}
             hasMore={list.hasNextPage}
             onLoadMore={() => {
               if (list.hasNextPage && !list.isFetchingNextPage) {
@@ -408,6 +450,8 @@ export function AlbumPage() {
           />
         )}
       </div>
+
+      <MarqueeOverlay rect={marqueeRect} />
 
       {viewerIndex !== null && assets[viewerIndex] ? (
         <PhotoViewer

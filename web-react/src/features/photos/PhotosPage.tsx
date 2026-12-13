@@ -42,6 +42,7 @@ import { wholeSelection } from "@/lib/selection";
 import { formatDayHeading, seekKeyForDay } from "@/lib/date";
 import { formatBytes } from "@/lib/format";
 import { PhotoGrid } from "./PhotoGrid";
+import { MarqueeOverlay, useMarquee } from "@/components/ui/useMarquee";
 import { PhotoViewer } from "./PhotoViewer";
 import { FilterSheet, type PhotoFilters } from "./FilterSheet";
 import { DateJumpDialog } from "./DateJumpDialog";
@@ -152,6 +153,23 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
     }
     return merged;
   }, [mainAssets, newer.data]);
+
+  const selectAssets = selection.selectAssets;
+  const handleMarquee = useCallback(
+    (ids: string[], additive: boolean) => {
+      selectAssets(ids, additive);
+    },
+    [selectAssets],
+  );
+  const marqueeRect = useMarquee({
+    containerRef: scrollRef,
+    enabled:
+      viewerIndex === null &&
+      albumTarget === null &&
+      !filtersOpen &&
+      !jumpOpen,
+    onSelect: handleMarquee,
+  });
 
   const usage = useQuery({
     queryKey: queryKeys.photoUsage,
@@ -669,6 +687,8 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
           </>
         )}
       </div>
+
+      <MarqueeOverlay rect={marqueeRect} />
 
       <input
         ref={uploadInput}

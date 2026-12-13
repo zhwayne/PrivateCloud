@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   useInfiniteQuery,
@@ -36,6 +36,7 @@ import { queryKeys } from "@/app/queryKeys";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { InputDialog } from "@/components/ui/InputDialog";
 import { usePrefs } from "@/stores/prefs";
+import { MarqueeOverlay, useMarquee } from "@/components/ui/useMarquee";
 import { useTransfers } from "@/stores/transfers";
 import { formatBytes, formatSmartTime } from "@/lib/format";
 import { FileIcon, isPreviewableImage, isPreviewableVideo, isTimelineImportable } from "./FileIcon";
@@ -107,6 +108,8 @@ export function FilesPage() {
   const [dialogError, setDialogError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const dragIds = useRef<string[]>([]);
   const dragDepth = useRef(0);
   const anchorIndex = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -150,6 +153,19 @@ export function FilesPage() {
   const previewNode = previewId
     ? (items.find((node) => node.id === previewId) ?? null)
     : null;
+  const handleMarquee = useCallback(
+    (ids: string[], additive: boolean) => {
+      setSelected((previous) =>
+        additive ? new Set([...previous, ...ids]) : new Set(ids),
+      );
+    },
+    [],
+  );
+  const marqueeRect = useMarquee({
+    containerRef: scrollRef,
+    enabled: !dialog && !previewNode,
+    onSelect: handleMarquee,
+  });
   const currentName =
     parent === null ? "全部文件" : (trail.data?.at(-1)?.name ?? "…");
 
@@ -295,6 +311,22 @@ export function FilesPage() {
       }
     }
     return { success, failed };
+  };
+
+  const moveInto = async (nodes: Node[], target: string) => {
+    if (nodes.length === 0) return;
+    setBusy(true);
+    try {
+      const { success, failed } = await runBatch(nodes, "move", target);
+      if (failed > 0) Toast.warning(`已移动 ${success} 项，${failed} 项失败`);
+      else Toast.success(`已移动 ${success} 项`);
+      setSelected(new Set());
+      refresh();
+    } catch (error) {
+      Toast.error(describe(error));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const confirmTrash = (nodes: Node[]) => {
@@ -496,6 +528,43 @@ export function FilesPage() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [items, previewId, selected, selectedNodes]);
+
+  const startDrag = (event: React.DragEvent, node: Node) => {
+    const targets = selected.has(node.id) ? selectedNodes : [node];
+    dragIds.current = targets.map((item) => item.id);
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("application/x-privatecloud-nodes", "1");
+    event.dataTransfer.setData("text/plain", targets.map((item) => item.name).join("\n"));
+  };
+
+  const canDropInto = (node: Node) =>
+    node.kind === "folder" &&
+    dragIds.current.length > 0 &&
+    !dragIds.current.includes(node.id);
+
+  const dragOverNode = (event: React.DragEvent, node: Node) => {
+    if (!canDropInto(node)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = "move";
+    if (dropTarget !== node.id) setDropTarget(node.id);
+  };
+
+  const dropOnNode = (event: React.DragEvent, node: Node) => {
+    if (!canDropInto(node)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const ids = dragIds.current;
+    dragIds.current = [];
+    setDropTarget(null);
+    const nodes = items.filter((item) => ids.includes(item.id));
+    void moveInto(nodes, node.id);
+  };
+
+  const endDrag = () => {
+    dragIds.current = [];
+    setDropTarget(null);
+  };
 
   const submitDialog = async (value: string) => {
     setDialogError("");
@@ -812,6 +881,7 @@ export function FilesPage() {
                     className={styles.row}
                     style={{ transform: `translateY(${virtualRow.start}px)` }}
                     data-selected={selected.has(node.id)}
+                    data-selectable-id={node.id}
                   >
                     <Dropdown
                       trigger="contextMenu"
@@ -823,6 +893,15 @@ export function FilesPage() {
                         role="row"
                         tabIndex={0}
                         aria-selected={selected.has(node.id)}
+                        draggable
+                        data-drop={dropTarget === node.id}
+                        onDragStart={(event) => startDrag(event, node)}
+                        onDragEnd={endDrag}
+                        onDragOver={(event) => dragOverNode(event, node)}
+                        onDragLeave={() => {
+                          if (dropTarget === node.id) setDropTarget(null);
+                        }}
+                        onDrop={(event) => dropOnNode(event, node)}
                         onContextMenu={() => ensureSelectionForMenu(node)}
                         onClick={(event) =>
                           selectRow(virtualRow.index, event)
@@ -923,6 +1002,16 @@ export function FilesPage() {
                         <div
                           className={styles.tile}
                           data-selected={selected.has(node.id)}
+                          data-selectable-id={node.id}
+                          data-drop={dropTarget === node.id}
+                          draggable
+                          onDragStart={(event) => startDrag(event, node)}
+                          onDragEnd={endDrag}
+                          onDragOver={(event) => dragOverNode(event, node)}
+                          onDragLeave={() => {
+                            if (dropTarget === node.id) setDropTarget(null);
+                          }}
+                          onDrop={(event) => dropOnNode(event, node)}
                           tabIndex={0}
                           role="button"
                           onContextMenu={() => ensureSelectionForMenu(node)}
@@ -1041,6 +1130,8 @@ export function FilesPage() {
         onSubmit={(value) => void submitDialog(value)}
         onCancel={() => setDialog(null)}
       />
+
+      <MarqueeOverlay rect={marqueeRect} />
 
       <FolderPickerDialog
         visible={dialog?.type === "move" || dialog?.type === "copy"}

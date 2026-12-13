@@ -18,6 +18,7 @@ import {
   rangeSelection,
   selectionKey,
   serializeSelection,
+  type SelectionTerm,
   toggleRow,
   wholeSelection,
   withTerm,
@@ -146,6 +147,25 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
     [],
   );
 
+  /** 框选用：按当前可见资产生成单项条件；additive 时与已有选择合并。 */
+  const selectAssets = useCallback((assetIds: string[], additive: boolean) => {
+    if (assetIds.length === 0) return;
+    setSelecting(true);
+    setModel((current) => {
+      const terms = assetIds.map((id) => ({ id }));
+      if (!additive) return { all: false, plus: terms, minus: [] };
+      const keep = (term: SelectionTerm) =>
+        !("id" in term && assetIds.includes(term.id));
+      return {
+        all: current.all,
+        plus: current.all
+          ? current.plus
+          : [...current.plus.filter(keep), ...terms],
+        minus: current.minus.filter(keep),
+      };
+    });
+  }, []);
+
   const selectDayAssets = useCallback((assets: Asset[], on: boolean) => {
     setSelecting(true);
     setModel((current) => {
@@ -238,6 +258,7 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
     invert,
     selectDay,
     selectDayAssets,
+    selectAssets,
     execute,
     executeAll,
     exportSelection,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -15,6 +15,7 @@ import type { Node } from "@/api/types";
 import { queryKeys } from "@/app/queryKeys";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { FileIcon } from "@/features/files/FileIcon";
+import { MarqueeOverlay, useMarquee } from "@/components/ui/useMarquee";
 import { formatBytes, formatCount, formatSmartTime } from "@/lib/format";
 import styles from "./TrashPage.module.css";
 
@@ -53,6 +54,17 @@ export function TrashPage() {
     () => list.data?.pages.flatMap((page) => page.items) ?? [],
     [list.data],
   );
+  const handleMarquee = useCallback((ids: string[], additive: boolean) => {
+    setSelected((previous) =>
+      additive ? new Set([...previous, ...ids]) : new Set(ids),
+    );
+    setSelecting(true);
+  }, []);
+  const marqueeRect = useMarquee({
+    containerRef: scrollRef,
+    enabled: true,
+    onSelect: handleMarquee,
+  });
   const selectedNodes = useMemo(
     () => items.filter((node) => selected.has(node.id)),
     [items, selected],
@@ -297,6 +309,8 @@ export function TrashPage() {
 
   return (
     <div className={styles.page}>
+      <MarqueeOverlay rect={marqueeRect} />
+
       <PageHeader
         left={
           selecting || selected.size > 0 ? (
@@ -439,6 +453,7 @@ export function TrashPage() {
                   key={node.id}
                   className={styles.row}
                   data-selected={selected.has(node.id)}
+                  data-selectable-id={node.id}
                   style={{ transform: `translateY(${virtualRow.start}px)` }}
                 >
                   <Dropdown

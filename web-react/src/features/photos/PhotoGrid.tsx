@@ -38,6 +38,8 @@ type Props = {
   hasMore: boolean;
   onLoadMore: () => void;
   onActiveGroup?: (key: GroupKey | null) => void;
+  /** 相册内拖拽改序；未提供时照片不可拖动。 */
+  onReorder?: (fromId: string, toId: string) => void;
 };
 
 function assetTime(asset: Asset, grouping: Props["grouping"]): Date | null {
@@ -88,6 +90,12 @@ function PhotoTile({
   selecting,
   onOpen,
   onToggle,
+  reorderable,
+  onDragStart,
+  onDragOver,
+  onDrop,
+  onDragEnd,
+  dropping,
 }: {
   asset: Asset;
   size: number;
@@ -95,6 +103,12 @@ function PhotoTile({
   selecting: boolean;
   onOpen: () => void;
   onToggle: (event: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean }) => void;
+  reorderable?: boolean;
+  onDragStart?: (event: React.DragEvent) => void;
+  onDragOver?: (event: React.DragEvent) => void;
+  onDrop?: (event: React.DragEvent) => void;
+  onDragEnd?: () => void;
+  dropping?: boolean;
 }) {
   const [broken, setBroken] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -128,6 +142,13 @@ function PhotoTile({
       tabIndex={0}
       data-selected={selected}
       data-selecting={selecting}
+      data-selectable-id={asset.id}
+      data-drop={dropping}
+      draggable={reorderable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
       onClick={(event) => {
         if (selecting) onToggle(event);
         else onOpen();
@@ -213,11 +234,15 @@ export function PhotoGrid({
   onToggle,
   onSelectDay,
   onSelectDayAssets,
+  onReorder,
   scrollRef,
   hasMore,
   onLoadMore,
   onActiveGroup,
 }: Props) {
+  const draggingRef = useRef<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
   const groups = useMemo(
     () => groupAssets(assets, grouping),
     [assets, grouping],
@@ -370,6 +395,36 @@ export function PhotoGrid({
                   selecting={selecting}
                   onOpen={() => onOpen(asset)}
                   onToggle={(event) => onToggle(asset, event)}
+                  reorderable={Boolean(onReorder)}
+                  dropping={overId === asset.id && draggingId !== asset.id}
+                  onDragStart={(event) => {
+                    if (!onReorder) return;
+                    draggingRef.current = asset.id;
+                    setDraggingId(asset.id);
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData("text/plain", asset.id);
+                  }}
+                  onDragOver={(event) => {
+                    const from = draggingRef.current;
+                    if (!onReorder || !from || from === asset.id) return;
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                    if (overId !== asset.id) setOverId(asset.id);
+                  }}
+                  onDrop={(event) => {
+                    const from = draggingRef.current;
+                    if (!onReorder || !from || from === asset.id) return;
+                    event.preventDefault();
+                    onReorder(from, asset.id);
+                    draggingRef.current = null;
+                    setDraggingId(null);
+                    setOverId(null);
+                  }}
+                  onDragEnd={() => {
+                    draggingRef.current = null;
+                    setDraggingId(null);
+                    setOverId(null);
+                  }}
                 />
               ))}
             </div>

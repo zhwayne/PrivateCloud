@@ -47,6 +47,35 @@ test("文件：新建、重命名、移入回收站", async ({ page }) => {
   await expect(page.getByText(renamed, { exact: true })).toHaveCount(0);
 });
 
+test("拖拽整理与框选", async ({ page }) => {
+  await enter(page);
+  const suffix = Date.now().toString(36);
+  const source = `拖拽源-${suffix}`;
+  const target = `拖拽目标-${suffix}`;
+  for (const name of [source, target]) {
+    await page.getByRole("button", { name: "新建文件夹" }).click();
+    await page.getByLabel("名称").fill(name);
+    await page.getByRole("button", { name: "创建" }).click();
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+  }
+
+  await page.getByText(source, { exact: true }).dragTo(
+    page.getByText(target, { exact: true }),
+  );
+  await expect(page.getByText(source, { exact: true })).toHaveCount(0);
+
+  await page.getByText(target, { exact: true }).dblclick();
+  await expect(page.getByText(source, { exact: true })).toBeVisible();
+
+  // 在空白处拖出选框，命中当前目录内容。
+  await page.mouse.move(900, 620);
+  await page.mouse.down();
+  await page.mouse.move(300, 120, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.getByText(/已选 1 项/)).toBeVisible();
+  await page.keyboard.press("Escape");
+});
+
 test("照片：上传后进入选择模式并显示数量", async ({ page }) => {
   await enter(page);
   await page.goto("/photos");
