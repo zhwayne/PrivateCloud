@@ -118,6 +118,7 @@ function AccountTab() {
           <Field label="当前密码">
             <Input
               mode="password"
+              aria-label="当前密码"
               value={current}
               autoComplete="current-password"
               onChange={setCurrent}
@@ -126,6 +127,7 @@ function AccountTab() {
           <Field label="新密码" hint="12–256 个字符，不能全部是空格。">
             <Input
               mode="password"
+              aria-label="新密码"
               value={next}
               autoComplete="new-password"
               onChange={setNext}
@@ -134,6 +136,7 @@ function AccountTab() {
           <Field label="确认新密码">
             <Input
               mode="password"
+              aria-label="确认新密码"
               value={confirm}
               autoComplete="new-password"
               onChange={setConfirm}
@@ -492,7 +495,12 @@ function UserRowView({
         }
       >
         <Field label="新密码" hint="12–256 个字符。重置会撤销该账号的全部会话。">
-          <Input mode="password" value={password} onChange={setPassword} />
+          <Input
+            mode="password"
+            aria-label="新密码"
+            value={password}
+            onChange={setPassword}
+          />
         </Field>
         {error ? <p className={styles.error}>{error}</p> : null}
       </Modal>
@@ -559,12 +567,14 @@ function UsersTab() {
         <div className={styles.inlineForm}>
           <Input
             value={username}
+            aria-label="用户名"
             placeholder="用户名"
             onChange={setUsername}
             style={{ width: 180 }}
           />
           <Input
             mode="password"
+            aria-label="初始密码"
             value={password}
             placeholder="初始密码（至少 12 位）"
             onChange={setPassword}
