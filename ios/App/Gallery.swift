@@ -305,6 +305,80 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   }
   private var selecting = false
   private var chosen = [JSON]()
+  private var selection: JSON?
+  private var excluded = Set<String>()
+  private var selectionID = UUID()
+  private var scope: String {
+    var parts = [String]()
+    if !album.isEmpty { parts.append("album=" + album) }
+    if !filter.isEmpty { parts.append(filter + "=1") }
+    if !criteria.query.isEmpty { parts.append(criteria.query) }
+    return parts.joined(separator: "&")
+  }
+  private var selectedCount: Int {
+    if let selection { return selection.int("count") - excluded.count }
+    return chosen.count
+  }
+  // 已加载项与总数一致时不提示「含未加载项」，避免小相册出现无意义的说明。
+  private var loadedCount: Int { sections.reduce(0) { $0 + $1.items.count } }
+  private func clearSelection() {
+    selectionID = UUID()
+    selection = nil
+    excluded.removeAll()
+    chosen.removeAll()
+  }
+  private func selectAll() {
+    if selection != nil {
+      clearSelection()
+      controls()
+      collectionView.reloadData()
+      return
+    }
+    let requestID = UUID()
+    selectionID = requestID
+    let query = scope
+    navigationItem.prompt = "正在统计所有匹配项…"
+    performCloud { [self] in
+      defer { if selectionID == requestID { controls() } }
+      let result = try await hub.cloud.api("photo-selection?" + query)
+      guard selectionID == requestID, selecting, query == scope else { return }
+      guard result.int("count") > 0 else {
+        refresh()
+        return
+      }
+      chosen.removeAll()
+      selection = result
+      collectionView.reloadData()
+    }
+  }
+  private func applySelection(_ name: String) {
+    guard let selection, selectedCount > 0 else { return }
+    let query = scope
+    let body: JSON = [
+      "action": name, "snapshot": selection.string("snapshot"),
+      "count": selectedCount, "exclude": Array(excluded),
+    ]
+    let area =
+      !album.isEmpty
+      ? "相册「" + info.string("title") + "」"
+      : (!criteria.query.isEmpty ? "当前筛选结果" : (filter.isEmpty ? "时间轴" : (title ?? "当前列表")))
+    let verb =
+      name == "remove" ? "从相册移出，保留云端照片" : (name == "restore" ? "从相册回收站恢复" : "从所有云端相册移到相册回收站，手机原件保留")
+    let requestID = selectionID
+    ask(
+      area + "中选中的 " + String(selectedCount) + " 项（含未加载项）将" + verb + "，继续？",
+      destructive: name != "restore"
+    ) { [weak self] _ in
+      guard let self, requestID == self.selectionID else { return }
+      self.performCloud {
+        defer {
+          self.clearSelection()
+          self.refresh()
+        }
+        try await self.hub.cloud.api("photo-selection?" + query, "POST", body)
+      }
+    }
+  }
   var info = JSON(), filter = ""
   private var criteria = LibraryCriteria()
   private func controls() {
@@ -337,8 +411,16 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         action(title, icon, destructive: destructive) { [weak self] in self?.applyBatch(name) })
     }
     if selecting {
-      navigationItem.prompt = "已选 \(chosen.count) 项"
-      if trash {
+      navigationItem.prompt =
+        "已选 \(selectedCount) 项" + (selectedCount > loadedCount ? " · 含未加载项" : "")
+      if selection != nil {
+        if trash {
+          add("恢复", "arrow.uturn.backward", "restore")
+        } else {
+          if editable { add("移出当前相册", "minus.circle", "remove") }
+          add("移到云端回收站", "trash", "trash", destructive: true)
+        }
+      } else if trash {
         add("恢复", "arrow.uturn.backward", "restore")
         add("永久删除", "trash", "purge", destructive: true)
       } else {
@@ -367,10 +449,13 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         add("移到云端回收站", "trash", "trash")
       }
       let menu = UIBarButtonItem(title: "操作", menu: UIMenu(children: actions))
-      menu.isEnabled = !chosen.isEmpty
+      menu.isEnabled = selectedCount > 0
       navigationItem.rightBarButtonItems = [
         UIBarButtonItem(
-          title: "取消", primaryAction: UIAction { [weak self] _ in self?.toggleSelection() }), menu,
+          title: "取消", primaryAction: UIAction { [weak self] _ in self?.toggleSelection() }),
+        UIBarButtonItem(
+          title: selection == nil ? "全选" : "清空选择",
+          primaryAction: UIAction { [weak self] _ in self?.selectAll() }), menu,
       ]
     } else {
       navigationItem.prompt =
@@ -413,11 +498,15 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   }
   private func toggleSelection() {
     selecting.toggle()
-    chosen = []
+    clearSelection()
     controls()
     collectionView.reloadData()
   }
   private func applyBatch(_ name: String) {
+    if selection != nil {
+      applySelection(name)
+      return
+    }
     var body: JSON = [
       "action": name,
       "items": chosen.map { ["id": $0.string("id"), "revision": $0.int("revision")] as JSON },
@@ -516,15 +605,14 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
           try Task.checkCancellation()
           info = detail
         }
-        let suffix = filter.isEmpty ? "" : "&" + filter + "=1"
         let result = try await hub.cloud.api(
-          "assets?limit=90&album=" + album + "&cursor=" + token + suffix + "&" + criteria.query)
+          "assets?limit=90&cursor=" + token + "&" + scope)
         try Task.checkCancellation()
         if token.isEmpty {
           sections = []
           needsReload = false
           displayedIDs.removeAll(keepingCapacity: true)
-          chosen = []
+          clearSelection()
           selecting = filter == "trash"
           controls()
         }
@@ -559,7 +647,10 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     let item = sections[p.section].items[p.item]
     let video = item.string("kind") == "video"
     cell.configure(item, video: video)
-    let marked = chosen.contains { $0.string("id") == item.string("id") }
+    let marked =
+      selection != nil
+      ? !excluded.contains(item.string("id"))
+      : chosen.contains { $0.string("id") == item.string("id") }
     cell.mark(marked)
     cell.accessibilityTraits = marked ? [.button, .selected] : .button
     if selecting { cell.accessibilityHint = "点按切换选择" }
@@ -597,7 +688,11 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     if selecting || filter == "trash" {
       selecting = true
       let item = sections[p.section].items[p.item]
-      if let i = chosen.firstIndex(where: { $0.string("id") == item.string("id") }) {
+      selectionID = UUID()
+      if selection != nil {
+        let id = item.string("id")
+        if !excluded.insert(id).inserted { excluded.remove(id) }
+      } else if let i = chosen.firstIndex(where: { $0.string("id") == item.string("id") }) {
         chosen.remove(at: i)
       } else if chosen.count < 500 {
         chosen.append(item)
