@@ -15,3 +15,5 @@ GitHub 默认分支检查（2026-12-12），没有移植以下源码。仓库级
 |[Nextcloud 后台 Live Photo](https://github.com/nextcloud/ios/blob/master/BackgroundUploadExtension/BackgroundUploadExtension%2BLivePhoto.swift)|GPL-3.0|配对失败单独处理。v1 已有资源槽和批次事务，无需上传后再连接两个独立文件。仓库有自动上传和 Wi-Fi 测试。|
 |[Seafile 备份工具](https://github.com/haiwen/seafile-iOS/blob/master/Pod/Classes/SeafPhotoBackupTool.m)|Apache-2.0|扫描世代、失败等待、分次选择候选。与自身目录和连接对象耦合。|
 |[PhotoPrism 相册备份](https://github.com/photoprism/photoprism/blob/develop/internal/photoprism/backup/albums.go)|NOASSERTION，未确认|独立备份及还原相册。Go 后端恢复过程不能代替手机上 PhotoKit 的写权限检查。|
+
+2026-12-13 使用同一 MIT 图标的白色矢量变体制作 AppIcon.icon，Xcode 负责生成旧系统所需的位图。背景使用系统图标容器，应用资源中保留许可全文。

@@ -1,8 +1,8 @@
 # PrivateCloud
 
-把闲置 Mac 用作家庭局域网里的私人云。日常从浏览器管理文档和照片，后续通过原生 iPhone 客户端备份原件和可读取的相册结构。长期目标是能独立运行、定位故障，并在原盘损坏后恢复数据。
+把闲置 Mac 用作家庭局域网里的私人云。浏览器可管理文档和照片。开发中的原生 iPhone 客户端可备份原件和可读取的相册结构。长期目标是能独立运行、定位故障，并在原盘损坏后恢复数据。
 
-**当前处于 Phase 6，部署准备与隔离恢复验证中。** 本机网盘和相册已通过隔离验收，目标机与独立介质验收待执行。正式存放重要资料前必须通过独立介质恢复演练。
+**iPhone 客户端已开始隔离联调，部署验收仍在进行。** 本机网盘和相册已通过隔离验收，目标机与独立介质验收待执行。正式存放重要资料前必须通过独立介质恢复演练。
 
 ## 在 Mac 上用 Colima 打开 Web
 
@@ -21,7 +21,13 @@
 | --- | --- |
 | macOS 服务端 | Go 1.27.5、net/http、database/sql、modernc.org/sqlite、普通文件系统、独立 FFmpeg |
 | Web | Vue 3、TypeScript、Vite、Vue Router、Pinia、TanStack Query、Tailwind CSS、Vitest、Playwright |
-| iPhone | Swift、UIKit、Swift Concurrency、URLSession（含后台会话）、PhotoKit、Keychain、CryptoKit |
+| iPhone | Swift、UIKit、Swift Concurrency、URLSession、BGTaskScheduler、PhotoKit、Keychain、CryptoKit |
+
+## iPhone 开发版
+
+用 Xcode 打开 [PrivateCloud.xcodeproj](ios/PrivateCloud.xcodeproj)，选择 PrivateCloud 和 iOS 17 以上 iPhone 模拟器。仅 Debug 模拟器允许 HTTP 回环；正式构建需要受系统信任的 HTTPS 根地址。先在隔离 Web 环境设置账号。请勿用个人图库或唯一副本验收开发版。设备登录会登记新来源，退出再登录无法自动接续已有来源。
+
+运行 `python3 ios/verify.py` 联调临时 Go 服务，见[测试记录](docs/ios-testing.md)、[客户端设计](docs/ios-design.md)及[备份机制](docs/ios-backup-design.md)。无需重建工程。若修改工程声明，在 ios 下使用 XcodeGen 2.49.1 执行 `xcodegen generate` 并同步提交生成工程。
 
 ## 阅读顺序
 
