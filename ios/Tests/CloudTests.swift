@@ -675,6 +675,28 @@ final class CloudTests: XCTestCase {
       "收藏变化必须触发重新处理")
   }
 
+  /// 队列与备份共用应用支持目录；队列启动清理不得删除备份记录，否则序列与指纹每次启动都丢失。
+  func testQueueKeepsBackupState() async throws {
+    let cloud = try offlineCloud()
+    let root = try directory(URL.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+    defer { try? FileManager.default.removeItem(at: root) }
+    let backup = try Backup(cloud, root, findAsset: { _ in nil })
+    let ledger = root.appendingPathComponent("library/index.json")
+    try await backup.write(["epoch": "kept", "sequence": 7], ledger)
+    let marker = root.appendingPathComponent("library/pending.json")
+    try await backup.write(["body": await backup.manifest(.limited)], marker)
+    let orphan = try directory(root.appendingPathComponent(UUID().uuidString))
+    _ = try Transfers(cloud, root)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: ledger.path), "队列清理删除了备份序列")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: marker.path), "队列清理删除了待恢复清单")
+    XCTAssertFalse(FileManager.default.fileExists(atPath: orphan.path), "队列自己的孤儿目录必须清理")
+    // 重新打开备份时仍能读到原序列，而不是被迫另起 epoch。
+    let reopened = try Backup(cloud, root, findAsset: { _ in nil })
+    let status = await reopened.status
+    XCTAssertEqual(status.blocker, .pending)
+    XCTAssertTrue(status.message.contains("待恢复"))
+  }
+
   private static func album(_ title: String) -> PHAssetCollection? {
     let result = PHAssetCollection.fetchAssetCollections(
       with: .album, subtype: .albumRegular, options: nil)

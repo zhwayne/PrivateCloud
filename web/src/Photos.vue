@@ -47,7 +47,7 @@ const error = ref(""),
   viewer = ref<HTMLDialogElement>(),
   editor = ref<HTMLDialogElement>();
 const target = ref(""),
-  position = ref(0),
+  position = ref<number | string | null>(null),
   playing = ref(false);
 const tree = useQuery({
   queryKey: ["photos", "tree"],
@@ -148,7 +148,7 @@ const form = ref({
   kind: "album",
   title: "",
   parent: "",
-  position: 0,
+  position: null as number | string | null,
   revision: 0,
   key: "",
 });
@@ -164,21 +164,33 @@ function edit(kind: string, item?: Collection) {
         ? focus.value
         : ""),
     kind,
-    position: item?.position ?? 0,
+    position: item?.position ?? null,
     revision: item?.revision ?? 0,
     key: crypto.randomUUID(),
   };
   editor.value?.showModal();
+}
+// 空值表示由服务器追加到末尾；固定发 0 会让所有新相册、新成员争用同一位置。
+function chosen(value: number | string | null) {
+  if (value === null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 function endpoint(kind: string) {
   return kind === "album" ? "/albums" : "/album-folders";
 }
 async function save() {
   const f = form.value;
+  const body: Record<string, unknown> = {
+    title: f.title,
+    parent: f.parent || null,
+  };
+  const pos = chosen(f.position);
+  if (pos !== null) body.position = pos;
   const row = await api<Collection>(
     endpoint(f.kind) + (f.id ? "/" + f.id : ""),
     f.id ? "PATCH" : "POST",
-    { title: f.title, parent: f.parent || null, position: f.position },
+    body,
     f.id ? { "If-Match": String(f.revision) } : { "Idempotency-Key": f.key },
   );
   editor.value?.close();
@@ -194,10 +206,12 @@ async function remove(c: Collection) {
   await refresh();
 }
 async function membership(c: Collection, remove = false) {
+  // 不填顺序表示追加，服务端按当前最大位置 +1 落位。
+  const pos = chosen(position.value);
   await api(
     "/albums/" + c.id + "/assets/" + photo.value!.id,
     remove ? "DELETE" : "PUT",
-    remove ? undefined : { position: position.value },
+    remove ? undefined : pos === null ? {} : { position: pos },
     { "If-Match": String(c.revision) },
   );
   await refresh();
@@ -309,8 +323,8 @@ async function favorite() {
           >顺序<input
             type="number"
             min="0"
+            placeholder="末尾"
             v-model.number="form.position"
-            required
         /></label>
         <footer><button class="primary">保存</button></footer>
       </form>
@@ -359,6 +373,7 @@ async function favorite() {
             aria-label="成员顺序"
             type="number"
             min="0"
+            placeholder="末尾"
             v-model.number="position"
           />
           <button

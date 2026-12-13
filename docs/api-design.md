@@ -65,6 +65,7 @@ POST /node-actions 使用 Idempotency-Key，items 数组 1–100 项，每项包
 - 响应 id 为服务端批次 ID。POST /backup-batches/{id}/slots/{slot} 带 Idempotency-Key 得到上传会话，沿用 PATCH 与 complete，返回 resource_id。全部补齐后 POST /backup-batches/{id}/complete。GET /backup-batches/{id} 返回清单与状态，GET /backup-state?epoch=… 获取进度。按客户端批次 ID 重发相同清单可取回服务器 ID。
 - GET /assets 支持 album、cursor、limit。GET /assets/{id} 取版本资源与成员，PATCH favorite 修改云端收藏。GET /asset-resources/{id}/content 下载，资源和资产均有 /preview。JPEG、PNG、可解码的静态 HEIF 生成 JPEG。支持的 MOV、MP4 生成至多 60 秒、约 32 MiB 的 MP4 片段。预览 202 稍后查询，415 下载原件。
 - GET /albums、/album-folders 读取集合。云端 POST 和 PATCH 传 title、parent、position，DELETE 删除。PUT /albums/{id}/assets/{asset} 传 position，DELETE 移出。修改携带 If-Match，集合创建带 Idempotency-Key。POST /nodes/{id}/import 同时携带两者，202 原键重试。导入的拍摄时间未知。
+- 集合和成员的 position 可省略：新建集合追加到同层末尾，加入成员追加到相册末尾，PATCH 集合省略时保持原位置。调用方拿不到当前最大位置，固定传 0 会让多个项目争用同一位置，顺序随随机标识变化。
 
 ## 0007 维护状态
 

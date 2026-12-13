@@ -131,3 +131,44 @@ func TestAlbumCycleAndStaleRevision(t *testing.T) {
 	c.headers.Set("If-Match", "2")
 	c.call("DELETE", "album-folders/"+child, nil, 412)
 }
+
+// 省略位置时应追加到末尾。客户端无法得知当前最大位置，固定传 0 会让成员争用同一位置，
+// 相册顺序随随机 id 变化。
+func TestAppendPosition(t *testing.T) {
+	r, _, _ := newRoot(t)
+	c := login(t, r)
+	owner := str(one(r.db, "select id from account")["id"])
+	for _, title := range []string{"甲", "乙"} {
+		c.headers.Set("Idempotency-Key", "album-"+title)
+		c.call("POST", "albums", M{"title": title}, 200)
+	}
+	rows := c.call("GET", "albums", nil, 200)["items"].([]any)
+	if len(rows) != 2 || str(rows[0].(M)["title"]) != "甲" || num(rows[1].(M)["position"]) != 1 {
+		t.Fatalf("新建相册未按创建顺序追加: %v", rows)
+	}
+	album := str(rows[0].(M)["id"])
+	for i, name := range []string{"p1", "p2"} {
+		if _, e := r.db.Exec("insert into asset(id,owner,source,local_id,kind,version,metadata,taken) values(?,?,?,?,?,1,'{}',?)", name, owner, "cloud:"+owner, name, "photo", "2026-01-0"+fmt.Sprint(i+1)+"T00:00:00Z"); e != nil {
+			t.Fatal(e)
+		}
+		c.headers.Set("If-Match", fmt.Sprint(i+1))
+		c.call("PUT", "albums/"+album+"/assets/"+name, M{}, 200)
+	}
+	list := c.call("GET", "assets?album="+album, nil, 200)["items"].([]any)
+	if len(list) != 2 || str(list[0].(M)["id"]) != "p1" || str(list[1].(M)["id"]) != "p2" {
+		t.Fatalf("相册成员顺序错误: %v", list)
+	}
+	// 显式位置仍然生效，修改顺序不需要重传其他成员。
+	c.headers.Set("If-Match", "3")
+	c.call("PUT", "albums/"+album+"/assets/p1", M{"position": 5}, 200)
+	if num(one(r.db, "select position from member where album=? and asset='p1'", album)["position"]) != 5 {
+		t.Fatal("显式位置被忽略")
+	}
+	// 只改标题时不传位置，必须保留原位置而不是归零。
+	row := one(r.db, "select revision,position from collection where id=?", album)
+	c.headers.Set("If-Match", fmt.Sprint(num(row["revision"])))
+	renamed := c.call("PATCH", "albums/"+album, M{"title": "甲改"}, 200)
+	if str(renamed["title"]) != "甲改" || num(renamed["position"]) != num(row["position"]) {
+		t.Fatalf("改名改动了位置: %v", renamed)
+	}
+}

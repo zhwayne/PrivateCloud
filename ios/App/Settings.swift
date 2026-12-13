@@ -245,7 +245,8 @@ final class BackupItems: List {
     super.viewDidAppear(animated)
     polling = Task { [self] in
       while !Task.isCancelled {
-        if !tableView.isTracking { await load(append: false) }
+        // 已翻过页时轮询只刷新第一页会截断列表并跳动滚动位置；此时交给下拉刷新。
+        if !tableView.isTracking, snapshot.count <= pageSize { await load(append: false) }
         try? await Task.sleep(for: .seconds(1))
       }
     }

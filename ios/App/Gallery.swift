@@ -413,7 +413,13 @@ final class Albums: List {
         let items = (folders + albums).filter {
           $0.string("source").hasPrefix("cloud:") == owner && $0.string("parent") == self.parentID
             && (!self.foldersOnly || $0.string("kind") == "folder") && (owner || self.pick == nil)
-        }.sorted { $0.int("position") < $1.int("position") }
+        }.sorted {
+          // 位置相同是常态（历史数据、并发新建）；再用标题兜底，避免每次刷新顺序变化。
+          if $0.int("position") != $1.int("position") {
+            return $0.int("position") < $1.int("position")
+          }
+          return $0.string("title") < $1.string("title")
+        }
         if items.isEmpty { continue }
         rows.append(
           (
@@ -469,7 +475,9 @@ final class Albums: List {
     }
   }
   func save(_ item: JSON?, _ folder: Bool, _ name: String, _ parentID: String) {
-    var body: JSON = ["title": name, "position": item?.int("position") ?? 0]
+    // 新建不传位置，由服务器追加到末尾；固定传 0 会让所有相册位置相同、列表顺序不稳定。
+    var body: JSON = ["title": name]
+    if let item { body["position"] = item.int("position") }
     if !parentID.isEmpty { body["parent"] = parentID }
     let path = (folder ? "album-folders" : "albums") + (item.map { "/" + $0.string("id") } ?? "")
     performCloud {
@@ -636,9 +644,10 @@ final class PhotoDetail: List {
       let remove = (self.item["albums"] as? [String] ?? []).contains(id)
       self.ask((remove ? "移出" : "加入") + album.string("title") + "？") { _ in
         self.performCloud {
+          // 加入时不指定位置，由服务器追加到相册末尾，保留原有成员顺序。
           try await self.hub.cloud.api(
             "albums/" + id + "/assets/" + self.item.string("id"), remove ? "DELETE" : "PUT",
-            remove ? nil : ["position": 0], revision: album.int("revision"))
+            remove ? nil : [:], revision: album.int("revision"))
           self.refresh()
         }
       }

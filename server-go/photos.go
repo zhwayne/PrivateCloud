@@ -115,6 +115,12 @@ func member(tx database, album, asset string, pos int64, remove bool) {
 }
 
 func position(m M) int64 { n := num(m["position"]); require(n >= 0 && n <= 2147483647, 422); return n }
+
+// 未显式给出位置时追加到末尾。客户端无法得知当前最大位置，固定传 0 会让成员互相覆盖顺序。
+func nextIn(tx database, q string, args ...any) int64 {
+	return num(one(tx, q, args...)["n"])
+}
+
 func defaults(m, values M) {
 	for k, v := range values {
 		if _, ok := m[k]; !ok {
@@ -141,7 +147,11 @@ func (a *request) collections() any {
 			one(tx, "select id from asset where owner=? and id=?", a.owner, asset)
 			var pos int64
 			if a.Method == "PUT" {
-				pos = position(a.body)
+				// 省略 position 表示追加，与相册当前排版无关。
+				pos = nextIn(tx, "select coalesce(max(position),-1)+1 n from member where album=?", id)
+				if a.body["position"] != nil {
+					pos = position(a.body)
+				}
 			}
 			member(tx, id, asset, pos, a.Method == "DELETE")
 			exec(tx, "update collection set revision=revision+1 where id=?", id)
@@ -153,17 +163,32 @@ func (a *request) collections() any {
 			return nil
 		}
 		d := a.body
-		defaults(d, M{"parent": nil, "position": 0})
-		require(len(d) == 3 && str(d["title"]) != "" && len([]rune(str(d["title"]))) <= 512, 422)
-		pos := position(d)
+		defaults(d, M{"parent": nil})
+		require(
+			(len(d) == 2 || len(d) == 3) && str(d["title"]) != "" &&
+				len([]rune(str(d["title"]))) <= 512, 422)
+		// 省略 position 时新建追加到末尾、编辑保持原位置，不能把两者都当成 0。
+		given := d["position"] != nil
+		pos := int64(0)
+		if given {
+			pos = position(d)
+		}
 		save := func() any {
 			if d["parent"] != nil {
 				a.collection(tx, str(d["parent"]), "folder", true)
 			}
 			if id == "" {
+				if !given {
+					pos = nextIn(tx,
+						"select coalesce(max(position),-1)+1 n from collection where owner=? and source=? and kind=? and parent is ?",
+						a.owner, src, kind, d["parent"])
+				}
 				id = key()
 				exec(tx, "insert into collection(id,owner,source,local_id,kind,parent,title,position) values(?,?,?,?,?,?,?,?)", id, a.owner, src, id, kind, d["parent"], d["title"], pos)
 			} else {
+				if !given {
+					pos = num(a.collection(tx, id, kind, true)["position"])
+				}
 				exec(tx, "update collection set title=?,parent=?,position=?,revision=revision+1 where id=?", d["title"], d["parent"], pos, id)
 				treeCheck(tx, src)
 			}

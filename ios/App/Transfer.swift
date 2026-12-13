@@ -130,12 +130,16 @@ actor Transfers {
         jobs[i].state = "等待中"
       }
     }
-    // 队列之外的文件只可能是上次崩溃遗留的下载或上传副本，清理前不触碰队列记录。
-    let keep = Set(jobs.map(\.id)).union(["queue.json"])
+    // 队列与备份共用应用支持目录：只清理本队列生成的任务目录（UUID 命名）。
+    // 不得删除其他模块的状态文件，否则备份序列、待恢复清单和指纹会在每次启动时丢失。
+    let keep = Set(jobs.map(\.id)).union(["queue.json", "library"])
     let items =
       (try? FileManager.default.contentsOfDirectory(
         at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
-    for item in items where !keep.contains(item.lastPathComponent) {
+    for item in items
+    where !keep.contains(item.lastPathComponent)
+      && UUID(uuidString: item.lastPathComponent) != nil
+    {
       try? FileManager.default.removeItem(at: item)
     }
   }
