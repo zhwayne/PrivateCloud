@@ -33,3 +33,24 @@ body[theme-mode="dark"] .semi-sidesheet-inner {
 .semi-tooltip-content {
   border-radius: var(--pc-radius-sm);
 }
+
+/* 输入框聚焦用柔和的品牌色光环，替代贴近边框的默认描边。 */
+.semi-input-wrapper-focus,
+.semi-input-wrapper-focus:hover {
+  border-color: var(--pc-accent);
+  box-shadow: 0 0 0 3px var(--pc-accent-soft);
+}
+
+.semi-select-focus .semi-select-selection,
+.semi-select:hover .semi-select-selection {
+  border-color: var(--pc-accent);
+}
+
+/* 工具栏与图标按钮使用中性文字，只有主操作和危险操作保留品牌/警示色。 */
+.semi-button-borderless:not(.semi-button-danger):not(.semi-button-warning) {
+  color: var(--pc-text-2);
+}
+
+.semi-button-borderless:not(.semi-button-danger):not(.semi-button-warning):hover {
+  color: var(--pc-text);
+}

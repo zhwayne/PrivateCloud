@@ -210,7 +210,7 @@ function InfoPanel({
                 </span>
               </div>
               <Button
-                icon={<IconDownload />}
+                icon={<IconDownload aria-hidden />}
                 size="small"
                 aria-label="下载原件"
                 onClick={() => {
@@ -267,7 +267,7 @@ function InfoPanel({
               />
               {adjusted ? (
                 <Button
-                  icon={<IconRefresh />}
+                  icon={<IconRefresh aria-hidden />}
                   onClick={() => void resetTaken()}
                   aria-label="恢复来源时间"
                 />
@@ -637,7 +637,7 @@ export function PhotoViewer({
                 <Button
                   theme="solid"
                   type="primary"
-                  icon={<IconDownload />}
+                  icon={<IconDownload aria-hidden />}
                   onClick={download}
                 >
                   下载原件

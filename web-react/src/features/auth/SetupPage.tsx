@@ -53,7 +53,7 @@ export function SetupPage() {
             <Input
               size="large"
               mode="password"
-              prefix={<IconLock />}
+              prefix={<IconLock aria-hidden />}
               value={password}
               autoComplete="new-password"
               autoFocus
@@ -66,7 +66,7 @@ export function SetupPage() {
             <Input
               size="large"
               mode="password"
-              prefix={<IconLock />}
+              prefix={<IconLock aria-hidden />}
               value={confirm}
               autoComplete="new-password"
               onChange={setConfirm}

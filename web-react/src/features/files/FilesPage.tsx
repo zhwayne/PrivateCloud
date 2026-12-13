@@ -400,7 +400,7 @@ export function FilesPage() {
         </Dropdown.Item>
         <Dropdown.Divider />
         <Dropdown.Item
-          icon={<IconFolderOpen />}
+          icon={<IconFolderOpen aria-hidden />}
           onClick={() => {
             setDialogError("");
             setDialog({ type: "move", nodes: targets });
@@ -409,7 +409,7 @@ export function FilesPage() {
           移动到…
         </Dropdown.Item>
         <Dropdown.Item
-          icon={<IconCopy />}
+          icon={<IconCopy aria-hidden />}
           onClick={() => {
             setDialogError("");
             setDialog({ type: "copy", nodes: targets });
@@ -425,7 +425,7 @@ export function FilesPage() {
         <Dropdown.Divider />
         <Dropdown.Item
           type="danger"
-          icon={<IconDelete />}
+          icon={<IconDelete aria-hidden />}
           onClick={() => confirmTrash(targets)}
         >
           移到回收站
@@ -652,13 +652,15 @@ export function FilesPage() {
           selected.size > 0 ? (
             <div className={styles.actionGroup}>
               <Button
-                icon={<IconDownload />}
+                theme="borderless"
+                icon={<IconDownload aria-hidden />}
                 onClick={() => downloadNodes(selectedNodes)}
               >
                 下载
               </Button>
               <Button
-                icon={<IconFolderOpen />}
+                theme="borderless"
+                icon={<IconFolderOpen aria-hidden />}
                 onClick={() => {
                   setDialogError("");
                   setDialog({ type: "move", nodes: selectedNodes });
@@ -667,7 +669,8 @@ export function FilesPage() {
                 移动
               </Button>
               <Button
-                icon={<IconCopy />}
+                theme="borderless"
+                icon={<IconCopy aria-hidden />}
                 onClick={() => {
                   setDialogError("");
                   setDialog({ type: "copy", nodes: selectedNodes });
@@ -676,8 +679,9 @@ export function FilesPage() {
                 复制
               </Button>
               <Button
+                theme="borderless"
                 type="danger"
-                icon={<IconDelete />}
+                icon={<IconDelete aria-hidden />}
                 onClick={() => confirmTrash(selectedNodes)}
               >
                 删除
@@ -716,7 +720,11 @@ export function FilesPage() {
                   </Dropdown.Menu>
                 }
               >
-                <Button icon={<IconMore />} aria-label="更多操作" />
+                <Button
+                  theme="borderless"
+                  icon={<IconMore aria-hidden />}
+                  aria-label="更多操作"
+                />
               </Dropdown>
             </div>
           ) : (
@@ -724,13 +732,14 @@ export function FilesPage() {
               <Button
                 theme="solid"
                 type="primary"
-                icon={<IconUpload />}
+                icon={<IconUpload aria-hidden />}
                 onClick={() => uploadInput.current?.click()}
               >
                 上传
               </Button>
               <Button
-                icon={<IconPlus />}
+                theme="borderless"
+                icon={<IconPlus aria-hidden />}
                 onClick={() => {
                   setDialogError("");
                   setDialog({ type: "new-folder" });
@@ -755,7 +764,7 @@ export function FilesPage() {
                   </Dropdown.Menu>
                 }
               >
-                <Button icon={<IconSort />}>
+                <Button theme="borderless" icon={<IconSort aria-hidden />}>
                   <span className={styles.actionLabel}>
                     {SORTS.find((option) => option.value === sort)?.label}
                   </span>
@@ -840,7 +849,7 @@ export function FilesPage() {
               <Button
                 theme="solid"
                 type="primary"
-                icon={<IconUpload />}
+                icon={<IconUpload aria-hidden />}
                 onClick={() => uploadInput.current?.click()}
               >
                 上传文件

@@ -439,7 +439,8 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
     <div className={styles.actionGroup}>
       {mode !== "trash" ? (
         <Button
-          icon={<IconDownload />}
+          theme="borderless"
+          icon={<IconDownload aria-hidden />}
           disabled={(selection.count ?? 0) === 0}
           onClick={() => selection.exportSelection()}
         >
@@ -449,15 +450,17 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
       {mode === "trash" ? (
         <>
           <Button
-            icon={<IconUndo />}
+            theme="borderless"
+            icon={<IconUndo aria-hidden />}
             disabled={(selection.count ?? 0) === 0}
             onClick={() => void act("restore", undefined, "已恢复")}
           >
             <span className={styles.actionText}>恢复</span>
           </Button>
           <Button
+            theme="borderless"
             type="danger"
-            icon={<IconDelete />}
+            icon={<IconDelete aria-hidden />}
             disabled={(selection.count ?? 0) === 0}
             onClick={confirmPurgeSelection}
           >
@@ -467,14 +470,16 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
       ) : (
         <>
           <Button
-            icon={<IconFolder />}
+            theme="borderless"
+            icon={<IconFolder aria-hidden />}
             disabled={(selection.count ?? 0) === 0}
             onClick={() => setAlbumTarget({ kind: "bulk" })}
           >
             <span className={styles.actionText}>添加到相册</span>
           </Button>
           <Button
-            icon={<IconHeartStroked />}
+            theme="borderless"
+            icon={<IconHeartStroked aria-hidden />}
             aria-label={mode === "favorites" ? "取消收藏" : "收藏"}
             title={mode === "favorites" ? "取消收藏" : "收藏"}
             disabled={(selection.count ?? 0) === 0}
@@ -487,7 +492,8 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
             }
           />
           <Button
-            icon={<IconArchive />}
+            theme="borderless"
+            icon={<IconArchive aria-hidden />}
             aria-label={mode === "archive" ? "取消归档" : "归档"}
             title={mode === "archive" ? "取消归档" : "归档"}
             disabled={(selection.count ?? 0) === 0}
@@ -500,8 +506,9 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
             }
           />
           <Button
+            theme="borderless"
             type="danger"
-            icon={<IconDelete />}
+            icon={<IconDelete aria-hidden />}
             disabled={(selection.count ?? 0) === 0}
             onClick={confirmTrashSelection}
           >
@@ -510,7 +517,7 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
         </>
       )}
       <Dropdown trigger="click" position="bottomRight" render={moreMenu}>
-        <Button icon={<IconMore />} aria-label="更多操作" />
+        <Button theme="borderless" icon={<IconMore aria-hidden />} aria-label="更多操作" />
       </Dropdown>
     </div>
   );
@@ -521,7 +528,7 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
         <Button
           theme="solid"
           type="primary"
-          icon={<IconUpload />}
+          icon={<IconUpload aria-hidden />}
           onClick={() => uploadInput.current?.click()}
         >
           <span className={styles.actionText}>上传</span>
@@ -529,21 +536,29 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
       ) : null}
       {mode === "trash" ? (
         <>
-          <Button onClick={() => void restoreAll()}>恢复全部</Button>
-          <Button type="danger" onClick={() => void emptyTrash()}>
+          <Button theme="borderless" onClick={() => void restoreAll()}>
+            恢复全部
+          </Button>
+          <Button
+            theme="borderless"
+            type="danger"
+            onClick={() => void emptyTrash()}
+          >
             清空回收站
           </Button>
         </>
       ) : null}
       <Dropdown trigger="click" position="bottomRight" render={densityMenu}>
         <Button
-          icon={<IconGridView />}
+          theme="borderless"
+          icon={<IconGridView aria-hidden />}
           aria-label="缩略图大小"
           title="缩略图大小"
         />
       </Dropdown>
       <Button
-        icon={<IconFilter />}
+        theme="borderless"
+        icon={<IconFilter aria-hidden />}
         aria-label="筛选"
         title="筛选"
         className={filtered ? styles.filterActive : undefined}
@@ -551,13 +566,16 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
       />
       {timeGrouped ? (
         <Button
-          icon={<IconCalendar />}
+          theme="borderless"
+          icon={<IconCalendar aria-hidden />}
           aria-label="跳转到日期"
           title="跳转到日期"
           onClick={() => setJumpOpen(true)}
         />
       ) : null}
-      <Button onClick={() => selection.setSelecting(true)}>选择</Button>
+      <Button theme="borderless" onClick={() => selection.setSelecting(true)}>
+        选择
+      </Button>
     </div>
   );
 
@@ -632,7 +650,7 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
               closeIcon={null}
             />
             <Button
-              icon={<IconRefresh />}
+              icon={<IconRefresh aria-hidden />}
               onClick={() => void main.refetch()}
             >
               重试
@@ -658,7 +676,7 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
                 <Button
                   theme="solid"
                   type="primary"
-                  icon={<IconUpload />}
+                  icon={<IconUpload aria-hidden />}
                   onClick={() => uploadInput.current?.click()}
                 >
                   上传照片

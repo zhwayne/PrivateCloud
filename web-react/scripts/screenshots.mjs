@@ -178,6 +178,13 @@ try {
   await ensureFile(rootId, "归档数据.csv", () =>
     new TextEncoder().encode("name,size\nphoto,1200\nvideo,8400\n".repeat(40)),
   );
+  const pdfPage = await context.newPage();
+  await pdfPage.setContent(
+    `<html><body style="font-family:-apple-system,'PingFang SC';padding:56px;color:#1c1e24"><h1 style="font-size:30px">PrivateCloud 产品说明</h1><p style="line-height:1.8">这是隔离验收使用的合成 PDF 文档。</p><p style="margin-top:220px;color:#6b7280">第 1 页 · 合成内容</p></body></html>`,
+  );
+  const pdfBuffer = await pdfPage.pdf({ format: "A4", printBackground: true });
+  await pdfPage.close();
+  await ensureFile(rootId, "产品说明.pdf", () => new Uint8Array(pdfBuffer));
 
   const initialAssets = await api("GET", "/api/v1/assets?limit=100");
   if (initialAssets.items.length === 0) {
@@ -451,6 +458,25 @@ try {
   await page.goto(BASE + "/photos/trash");
   await page.waitForTimeout(900);
   await shot("24-photos-trash.png");
+
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto(BASE + "/files");
+  await page.waitForTimeout(800);
+  await shot("28-tablet-files.png");
+  await page.goto(BASE + "/photos");
+  await page.waitForTimeout(900);
+  await shot("29-tablet-photos.png");
+  await page.goto(BASE + "/albums");
+  await page.waitForTimeout(800);
+  await shot("30-tablet-albums.png");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(BASE + "/files");
+  await page.waitForTimeout(800);
+  await page.getByText("产品说明.pdf", { exact: true }).dblclick();
+  await page.waitForTimeout(2600);
+  await shot("31-pdf-preview.png");
+  await page.keyboard.press("Escape");
 
   console.log("console errors:", errors.length);
   for (const message of errors.slice(0, 10)) console.log("-", message);

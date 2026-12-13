@@ -90,7 +90,7 @@ function AccountMenu() {
       ))}
       <Dropdown.Divider />
       <Dropdown.Item
-        icon={<IconExit />}
+        icon={<IconExit aria-hidden />}
         onClick={() => {
           logout.mutate(undefined, { onSettled: reset });
         }}
@@ -189,7 +189,7 @@ export function Sidebar({ open, onClose }: Props) {
                       .join(" ")
                   }
                 >
-                  <span className={styles.icon}>{item.icon}</span>
+                  <span className={styles.icon} aria-hidden>{item.icon}</span>
                   <span className={styles.label}>{item.label}</span>
                   {item.badgeKey === "transfers" && activeTransfers > 0 ? (
                     <span className={styles.badge}>{activeTransfers}</span>

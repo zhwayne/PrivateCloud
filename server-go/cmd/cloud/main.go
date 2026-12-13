@@ -144,7 +144,12 @@ func run() error {
 		}
 		lanHost = net.JoinHostPort(lan, "8443")
 	}
-	handler := r.DualHandler(origin, "../web/dist", lanHost)
+	// 默认托管容器内的前端构建；隔离验证可用 PC_WEB_DIST 指向其它构建目录。
+	dist := "../web/dist"
+	if value := os.Getenv("PC_WEB_DIST"); value != "" {
+		dist = value
+	}
+	handler := r.DualHandler(origin, dist, lanHost)
 	server := func(address string) *http.Server {
 		return &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 2 * time.Minute, IdleTimeout: time.Minute}
 	}

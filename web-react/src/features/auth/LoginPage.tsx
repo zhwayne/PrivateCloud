@@ -41,7 +41,7 @@ export function LoginPage() {
             <span className={styles.label}>用户名</span>
             <Input
               size="large"
-              prefix={<IconUser />}
+              prefix={<IconUser aria-hidden />}
               value={username}
               autoComplete="username"
               autoFocus
@@ -54,7 +54,7 @@ export function LoginPage() {
             <Input
               size="large"
               mode="password"
-              prefix={<IconLock />}
+              prefix={<IconLock aria-hidden />}
               value={password}
               autoComplete="current-password"
               onChange={setPassword}

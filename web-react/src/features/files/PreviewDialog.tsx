@@ -105,13 +105,16 @@ export function PreviewDialog({ node, siblings, onClose, onNavigate }: Props) {
           </p>
         </div>
         <div className={styles.actions}>
-          <Button icon={<IconDownload />} onClick={download}>
+          <Button icon={<IconDownload aria-hidden />} onClick={download}>
             下载
           </Button>
         </div>
       </div>
 
-      <div className={styles.body}>
+      <div
+        className={styles.body}
+        data-pdf={isPreviewablePdf(node.name) ? "true" : undefined}
+      >
         {previous ? (
           <button
             type="button"
@@ -156,7 +159,7 @@ export function PreviewDialog({ node, siblings, onClose, onNavigate }: Props) {
             <p className={styles.unsupportedText}>
               可以下载原件后用本机应用打开。
             </p>
-            <Button theme="solid" type="primary" icon={<IconDownload />} onClick={download}>
+            <Button theme="solid" type="primary" icon={<IconDownload aria-hidden />} onClick={download}>
               下载原件
             </Button>
           </div>

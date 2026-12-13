@@ -237,7 +237,7 @@ export function AlbumPage() {
     <Dropdown.Menu>
       {!readOnly ? (
         <Dropdown.Item
-          icon={<IconImage />}
+          icon={<IconImage aria-hidden />}
           disabled={!single}
           onClick={() => void setCover()}
         >
@@ -256,14 +256,16 @@ export function AlbumPage() {
   const selectionActions = (
     <div className={styles.actions}>
       <Button
-        icon={<IconDownload />}
+        theme="borderless"
+        icon={<IconDownload aria-hidden />}
         disabled={(selection.count ?? 0) === 0}
         onClick={() => selection.exportSelection()}
       >
         <span className={styles.actionText}>下载</span>
       </Button>
       <Button
-        icon={<IconHeartStroked />}
+        theme="borderless"
+        icon={<IconHeartStroked aria-hidden />}
         aria-label="收藏"
         title="收藏"
         disabled={(selection.count ?? 0) === 0}
@@ -271,7 +273,8 @@ export function AlbumPage() {
       />
       {!readOnly ? (
         <Button
-          icon={<IconUndo />}
+          theme="borderless"
+          icon={<IconUndo aria-hidden />}
           disabled={(selection.count ?? 0) === 0}
           onClick={() => void act("remove", "已移出相册")}
         >
@@ -279,8 +282,9 @@ export function AlbumPage() {
         </Button>
       ) : null}
       <Button
+        theme="borderless"
         type="danger"
-        icon={<IconDelete />}
+        icon={<IconDelete aria-hidden />}
         disabled={(selection.count ?? 0) === 0}
         onClick={() =>
           Modal.confirm({
@@ -296,14 +300,16 @@ export function AlbumPage() {
         <span className={styles.actionText}>删除</span>
       </Button>
       <Dropdown trigger="click" position="bottomRight" render={moreMenu}>
-        <Button icon={<IconMore />} aria-label="更多操作" />
+        <Button theme="borderless" icon={<IconMore aria-hidden />} aria-label="更多操作" />
       </Dropdown>
     </div>
   );
 
   const browseActions = (
     <div className={styles.actions}>
-      <Button onClick={() => selection.setSelecting(true)}>选择</Button>
+      <Button theme="borderless" onClick={() => selection.setSelecting(true)}>
+        选择
+      </Button>
       {!readOnly ? (
         <Dropdown
           trigger="click"
@@ -326,7 +332,7 @@ export function AlbumPage() {
             </Dropdown.Menu>
           }
         >
-          <Button icon={<IconMore />} aria-label="相册操作" />
+          <Button theme="borderless" icon={<IconMore aria-hidden />} aria-label="相册操作" />
         </Dropdown>
       ) : null}
     </div>
@@ -419,7 +425,7 @@ export function AlbumPage() {
               description="在时间轴中选择照片，然后添加到这个相册。"
             >
               <Link to="/photos">
-                <Button theme="solid" type="primary" icon={<IconImage />}>
+                <Button theme="solid" type="primary" icon={<IconImage aria-hidden />}>
                   去时间轴挑选
                 </Button>
               </Link>

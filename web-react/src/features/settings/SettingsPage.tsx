@@ -158,7 +158,7 @@ function AccountTab() {
         <h2 className={styles.sectionTitle}>会话</h2>
         <div>
           <Button
-            icon={<IconExit />}
+            icon={<IconExit aria-hidden />}
             onClick={() => logout.mutate(undefined, { onSettled: reset })}
           >
             退出登录
@@ -568,7 +568,7 @@ function UsersTab() {
           <Button
             theme="solid"
             type="primary"
-            icon={<IconUserAdd />}
+            icon={<IconUserAdd aria-hidden />}
             loading={busy}
             onClick={() => void create()}
           >
@@ -616,7 +616,8 @@ export function SettingsPage() {
         }
         actions={
           <Button
-            icon={<IconRefresh />}
+            theme="borderless"
+            icon={<IconRefresh aria-hidden />}
             aria-label="刷新"
             title="刷新"
             onClick={() => window.location.reload()}

@@ -1,6 +1,7 @@
 /* 设计令牌：品牌色阶与 Semi 语义变量对接，应用自有表面单独命名。 */
 
-:root {
+:root,
+body {
   color-scheme: light;
 
   /* 品牌蓝阶：Semi 由色阶派生主色、悬停、按下与浅色底。 */

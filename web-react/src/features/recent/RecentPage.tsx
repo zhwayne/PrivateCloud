@@ -52,7 +52,11 @@ export function RecentPage() {
           </div>
         }
         actions={
-          <Button disabled={recent.length === 0} onClick={clearRecent}>
+          <Button
+            theme="borderless"
+            disabled={recent.length === 0}
+            onClick={clearRecent}
+          >
             清空记录
           </Button>
         }

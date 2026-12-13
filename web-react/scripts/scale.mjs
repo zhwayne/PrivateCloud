@@ -16,13 +16,19 @@ import {
   API,
 } from "./lib/harness.mjs";
 
-const WEB = "http://127.0.0.1:5173";
+const WEB = process.env.PC_SCALE_WEB ?? "";
 const sizes = (process.env.PC_SCALE_SIZES ?? "10000")
   .split(",")
   .map(Number)
   .filter(Boolean);
 
+// 默认用生产构建与同源 Go 静态托管测量，避免 Vite 开发服务器的开销。
+const repo = path.resolve(import.meta.dirname, "../..");
+if (!process.env.PC_SCALE_WEB) {
+  process.env.PC_WEB_DIST = path.join(repo, "web-react/dist");
+}
 const server = await startServer();
+const web = process.env.PC_SCALE_WEB || server.url;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const dir = mkdtempSync(path.join(tmpdir(), "pc-react-scale-"));
 const report = [];
@@ -88,7 +94,7 @@ print(db.execute("select count(*) from asset where trashed=0").fetchone()[0])`,
 
     await page.goto("about:blank");
     const start = Date.now();
-    await page.goto(WEB + "/photos");
+    await page.goto(web + "/photos");
     await page.locator('[role="option"]').first().waitFor();
     const firstPaint = Date.now() - start;
 

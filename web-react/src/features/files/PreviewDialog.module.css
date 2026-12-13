@@ -49,6 +49,10 @@
   background: var(--pc-sunken);
 }
 
+.body[data-pdf="true"] {
+  align-items: flex-start;
+}
+
 .image {
   max-width: 100%;
   max-height: min(68vh, 720px);

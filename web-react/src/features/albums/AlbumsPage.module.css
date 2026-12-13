@@ -157,14 +157,16 @@
 
 .folderCard {
   display: flex;
-  height: 116px;
+  height: 104px;
   flex-direction: column;
   justify-content: flex-end;
   gap: 3px;
-  padding: 12px;
+  padding: 14px;
   border: 1px solid var(--pc-line);
   border-radius: var(--pc-radius);
-  background: var(--pc-surface);
+  background:
+    linear-gradient(135deg, var(--pc-accent-soft), transparent 72%),
+    var(--pc-surface);
   text-align: left;
   transition:
     border-color var(--pc-duration-fast) var(--pc-ease),

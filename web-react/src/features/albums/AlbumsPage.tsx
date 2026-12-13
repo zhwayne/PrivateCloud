@@ -287,7 +287,8 @@ export function AlbumsPage() {
             {!sourceMode ? (
               <>
                 <Button
-                  icon={<IconPlus />}
+                  theme="borderless"
+                  icon={<IconPlus aria-hidden />}
                   onClick={() => {
                     setError("");
                     setDialog({ type: "create", kind: "folder" });
@@ -298,7 +299,7 @@ export function AlbumsPage() {
                 <Button
                   theme="solid"
                   type="primary"
-                  icon={<IconPlus />}
+                  icon={<IconPlus aria-hidden />}
                   onClick={() => {
                     setError("");
                     setDialog({ type: "create", kind: "album" });

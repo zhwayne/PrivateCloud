@@ -44,7 +44,11 @@ export function TransfersPage() {
           </div>
         }
         actions={
-          <Button disabled={done.length === 0} onClick={clearFinished}>
+          <Button
+            theme="borderless"
+            disabled={done.length === 0}
+            onClick={clearFinished}
+          >
             清除已完成
           </Button>
         }

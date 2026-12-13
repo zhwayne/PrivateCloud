@@ -59,7 +59,7 @@ export function AlbumPickerDialog({
           value={title}
           onChange={setTitle}
           placeholder="新建相册名称"
-          prefix={<IconPlus />}
+          prefix={<IconPlus aria-hidden />}
           onEnterPress={() => {
             if (!title.trim()) return;
             onCreate(title.trim());
@@ -82,7 +82,7 @@ export function AlbumPickerDialog({
       <Input
         value={query}
         onChange={setQuery}
-        prefix={<IconSearch />}
+        prefix={<IconSearch aria-hidden />}
         placeholder="搜索相册"
         className={styles.search}
       />

@@ -289,12 +289,12 @@ export function TrashPage() {
     const targets = selected.has(node.id) ? selectedNodes : [node];
     return (
       <Dropdown.Menu>
-        <Dropdown.Item icon={<IconUndo />} onClick={() => void restore(targets)}>
+        <Dropdown.Item icon={<IconUndo aria-hidden />} onClick={() => void restore(targets)}>
           恢复{targets.length > 1 ? ` ${targets.length} 项` : ""}
         </Dropdown.Item>
         <Dropdown.Item
           type="danger"
-          icon={<IconDelete />}
+          icon={<IconDelete aria-hidden />}
           onClick={() => void purge(targets)}
         >
           永久删除
@@ -333,15 +333,17 @@ export function TrashPage() {
           selecting || selected.size > 0 ? (
             <div className={styles.actions}>
               <Button
-                icon={<IconUndo />}
+                theme="borderless"
+                icon={<IconUndo aria-hidden />}
                 disabled={selectedNodes.length === 0 || busy}
                 onClick={() => void restore(selectedNodes)}
               >
                 恢复
               </Button>
               <Button
+                theme="borderless"
                 type="danger"
-                icon={<IconDelete />}
+                icon={<IconDelete aria-hidden />}
                 disabled={selectedNodes.length === 0 || busy}
                 onClick={() => void purge(selectedNodes)}
               >
@@ -363,27 +365,34 @@ export function TrashPage() {
                   </Dropdown.Menu>
                 }
               >
-                <Button icon={<IconMore />} aria-label="更多操作" />
+                <Button
+                  theme="borderless"
+                  icon={<IconMore aria-hidden />}
+                  aria-label="更多操作"
+                />
               </Dropdown>
             </div>
           ) : (
             <div className={styles.actions}>
               <Button
-                icon={<IconUndo />}
+                theme="borderless"
+                icon={<IconUndo aria-hidden />}
                 disabled={(summary.data?.items ?? 0) === 0}
                 onClick={() => void restoreAll()}
               >
                 恢复全部
               </Button>
               <Button
+                theme="borderless"
                 type="danger"
-                icon={<IconDelete />}
+                icon={<IconDelete aria-hidden />}
                 disabled={(summary.data?.items ?? 0) === 0}
                 onClick={() => void emptyTrash()}
               >
                 清空回收站
               </Button>
               <Button
+                theme="borderless"
                 disabled={items.length === 0}
                 onClick={() => setSelecting(true)}
               >
@@ -412,7 +421,7 @@ export function TrashPage() {
               description={describe(list.error)}
               closeIcon={null}
             />
-            <Button icon={<IconRefresh />} onClick={() => void list.refetch()}>
+            <Button icon={<IconRefresh aria-hidden />} onClick={() => void list.refetch()}>
               重试
             </Button>
           </div>

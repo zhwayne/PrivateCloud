@@ -108,7 +108,7 @@ export function PdfPreview({ node }: { node: Node }) {
       <div className={styles.toolbar}>
         <Button
           size="small"
-          icon={<IconChevronLeft />}
+          icon={<IconChevronLeft aria-hidden />}
           disabled={page <= 1}
           onClick={() => setPage((current) => Math.max(1, current - 1))}
           aria-label="上一页"
@@ -118,7 +118,7 @@ export function PdfPreview({ node }: { node: Node }) {
         </span>
         <Button
           size="small"
-          icon={<IconChevronRight />}
+          icon={<IconChevronRight aria-hidden />}
           disabled={page >= pages}
           onClick={() => setPage((current) => Math.min(pages, current + 1))}
           aria-label="下一页"

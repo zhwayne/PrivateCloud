@@ -13,7 +13,7 @@ import styles from "./PhotoGrid.module.css";
 
 const GAP = 4;
 const PADDING = 16;
-const HEADER = 46;
+const HEADER = 54;
 
 type GroupKey = string;
 
