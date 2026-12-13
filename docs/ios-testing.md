@@ -5,8 +5,12 @@
 ```sh
 python3 ios/verify.py
 PC_DARK=1 PC_MODEL=com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation PC_RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-17-0 python3 ios/verify.py
+PC_TARGETS=CloudUITests PC_ONLY=CloudUITests/Navigation/testNavigation python3 ios/verify.py
+PC_KEEP=1 python3 ios/verify.py   # 保留模拟器用于排查，需手动清理
 swift format lint -r ios/App ios/Tests ios/UITests
 ```
+
+`PC_TARGETS` 限定测试目标，`PC_ONLY` 只跑单个用例；两者都只筛选，不减少隔离服务准备。自动化 UI 场景在安装后用 `simctl privacy grant photos` 预先授予照片权限，系统授权弹窗流程仍需人工核对。
 
 Xcode 单独运行未注入隔离参数时跳过联调与 UI 场景。脚本顺序执行 CloudTests 及 CloudUITests，前者建立嵌套来源夹具，后者校验跨设备读取、启动恢复和合成照片。截图在 [ios-screens](ios-screens/)。
 
@@ -33,3 +37,14 @@ Xcode 单独运行未注入隔离参数时跳过联调与 UI 场景。脚本顺�
 ### iOS 16.6 部署目标
 
 2026-12-13 在 Xcode 27.3 下检查禁签名 Release 产物。用 plutil 读取应用 Info.plist 的 MinimumOSVersion，用 xcrun vtool -show-build 读取主程序的 minos，两者均为 16.6。XcodeGen 在临时目录重建的工程与提交版本一致。两个测试目标单独设为 17.0，匹配本机 XCTest。新增 testLegacyEmptyBackground 直接验证旧版视图在 320 点宽度下的布局、动态字体和触摸穿透。当前未安装 iOS 16.6 运行时，仍需在该版本验证安装、冷启动、空列表切换及图库权限。
+
+
+## 2026-12-13 第二轮：恢复、明细与来源
+
+- iPhone 17 / iOS 27.3 隔离服务：15 项 XCTest 与 2 项 XCUITest 通过。新增用例覆盖暂存缺件提示、放弃与重建序列、损坏记录另起序列、逐项状态重启、两来源独立、相册关系差异、元数据指纹、本地时区分组、原始文件名、最大辅助字号，以及真实图库上的相册层级与成员变更。
+- `verify.py` 新增 `PC_TARGETS`、`PC_ONLY`、`PC_KEEP`。UI 用例在安装后预先授予照片权限；此前 iOS 17.0 的预授权问题不代表当前运行时，授权弹窗链路未在自动化中覆盖。
+- A1 的中断以构造状态复现：缺暂存件时停止并提示、已完成批次重放、序号不一致停止写入。没有在真机强杀进程或系统清理暂存目录后重跑。
+- A4 的明细页由 UI 用例进入并确认存在「已完成」行；逐项状态重启语义由 XCTest 验证。截面见 [backup-detail](ios-screens/backup-detail.png)。
+- A7 的本地日期分组与视频时长格式由 XCTest 验证；视频封面不生成，网格显示播放标识、时长与「封面暂不可用」。分页往返和快速反向滚动未做压力测试。
+- A5 的相册结构改用真实 PhotoKit 验证：新建文件夹「隔离-旅程-*」与其下两个相册，把 3 张合成照片按 3/1 分配（其中一张同时在两处），随后调整顺序、把成员在相册间移动、把相册移入新建的二级文件夹并切换收藏，每步比对 `memberChanges` 输出与收集到的层级、位置。相册顺序变化不影响资产指纹。用例不删除相册或照片：实测系统会对删除弹确认（「允许删除 2 个相册和 2 个文件夹」），自动化无法应答，故仅还原收藏状态；模拟器随脚本销毁，残留相册不进入提交资料。
+- A9 的最大辅助字号截图见 [settings-large-text](ios-screens/settings-large-text.png)、[backup-large-text](ios-screens/backup-large-text.png)。该字号首轮截图暴露分组标题裁切与说明文字单行截断，已改为按文字实际高度计算标题、行高自动并允许多行说明，复跑通过。旁白仅在标签与提示层面验证，实际朗读顺序、减少动态和增强对比度未核对。

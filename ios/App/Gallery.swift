@@ -3,10 +3,33 @@ import ImageIO
 import PhotosUI
 import UIKit
 
+/// 同时加载的预览请求有上限，快速滚动时不会堆积无界请求。
+actor Gate {
+  private let limit: Int
+  private var active = 0
+  private var waiters = [CheckedContinuation<Void, Never>]()
+  init(_ limit: Int) { self.limit = limit }
+  func enter() async {
+    if active < limit {
+      active += 1
+      return
+    }
+    await withCheckedContinuation { waiters.append($0) }
+  }
+  func leave() {
+    if let next = waiters.first {
+      waiters.removeFirst()
+      next.resume()
+    } else {
+      active -= 1
+    }
+  }
+}
 actor Thumbnails {
   let cache = NSCache<NSString, UIImage>()
   let cloud: Cloud
   var tasks = [String: Task<UIImage, Error>]()
+  private let gate = Gate(4)
   init(_ cloud: Cloud) {
     self.cloud = cloud
     cache.totalCostLimit = 48 * 1024 * 1024
@@ -16,33 +39,61 @@ actor Thumbnails {
     let key = id + "-" + String(item.int("version")) + "-" + String(pixels)
     if let image = cache.object(forKey: key as NSString) { return image }
     if let task = tasks[key] { return try await task.value }
-    let task = Task<UIImage, Error> {
-      for _ in 0..<8 {
-        let (data, r) = try await cloud.send("assets/" + id + "/preview")
-        if r.statusCode == 202 {
-          try await Task.sleep(for: .seconds(1))
-          continue
-        }
-        guard r.mimeType == "image/jpeg",
-          let src = CGImageSourceCreateWithData(data as CFData, nil),
-          let cg = CGImageSourceCreateThumbnailAtIndex(
-            src, 0,
-            [
-              kCGImageSourceCreateThumbnailFromImageAlways: true,
-              kCGImageSourceThumbnailMaxPixelSize: pixels,
-              kCGImageSourceCreateThumbnailWithTransform: true,
-              kCGImageSourceShouldCacheImmediately: true,
-            ] as CFDictionary)
-        else { throw Problem("无缩略图") }
-        let image = UIImage(cgImage: cg)
-        cache.setObject(image, forKey: key as NSString, cost: cg.bytesPerRow * cg.height)
+    let task = Task<UIImage, Error> { [cloud, cache, gate] in
+      await gate.enter()
+      do {
+        let image = try await Thumbnails.fetch(cloud, id, pixels, key, cache)
+        await gate.leave()
         return image
+      } catch {
+        await gate.leave()
+        throw error
       }
-      throw Problem("缩略图生成中")
     }
     tasks[key] = task
     defer { tasks[key] = nil }
     return try await task.value
+  }
+  /// 202 表示服务端仍在派生，网络失败做有限退避重试；取消立即生效。
+  private static func fetch(
+    _ cloud: Cloud, _ id: String, _ pixels: Int, _ key: String,
+    _ cache: NSCache<NSString, UIImage>
+  ) async throws -> UIImage {
+    var last: Error = Problem("无缩略图")
+    for attempt in 0..<3 {
+      try Task.checkCancellation()
+      do {
+        for _ in 0..<8 {
+          let (data, r) = try await cloud.send("assets/" + id + "/preview")
+          if r.statusCode == 202 {
+            try await Task.sleep(for: .seconds(1))
+            continue
+          }
+          guard r.mimeType == "image/jpeg",
+            let src = CGImageSourceCreateWithData(data as CFData, nil),
+            let cg = CGImageSourceCreateThumbnailAtIndex(
+              src, 0,
+              [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: pixels,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+              ] as CFDictionary)
+          else { throw Problem("无缩略图") }
+          let image = UIImage(cgImage: cg)
+          cache.setObject(image, forKey: key as NSString, cost: cg.bytesPerRow * cg.height)
+          return image
+        }
+        throw Problem("缩略图生成中")
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        last = error
+        guard attempt < 2, error is URLError else { break }
+        try await Task.sleep(for: .milliseconds(400 << attempt))
+      }
+    }
+    throw last
   }
 }
 final class Tile: UICollectionViewCell {
@@ -50,23 +101,99 @@ final class Tile: UICollectionViewCell {
     didSet { image.alpha = isHighlighted ? 0.65 : 1 }
   }
   let image = UIImageView()
+  let badge = UILabel()
+  let play = UIImageView()
   var task: Task<Void, Never>?
+  var itemID = ""
   override init(frame: CGRect) {
     super.init(frame: frame)
+    contentView.backgroundColor = .secondarySystemBackground
     image.frame = contentView.bounds
     image.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     image.clipsToBounds = true
+    image.contentMode = .center
     contentView.addSubview(image)
-    backgroundColor = .secondarySystemBackground
+    play.image = UIImage(systemName: "play.circle.fill")
+    play.tintColor = .white
+    play.contentMode = .scaleAspectFit
+    play.layer.shadowColor = UIColor.black.cgColor
+    play.layer.shadowOpacity = 0.35
+    play.layer.shadowRadius = 2
+    play.isHidden = true
+    contentView.addSubview(play)
+    badge.font = .preferredFont(forTextStyle: .caption2)
+    badge.adjustsFontForContentSizeCategory = true
+    badge.textColor = .white
+    badge.textAlignment = .center
+    badge.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+    badge.layer.cornerRadius = 4
+    badge.layer.cornerCurve = .continuous
+    badge.clipsToBounds = true
+    badge.isHidden = true
+    contentView.addSubview(badge)
     isAccessibilityElement = true
     accessibilityTraits = .button
   }
   required init?(coder: NSCoder) { fatalError() }
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let size = CGSize(width: 30, height: 30)
+    play.frame = CGRect(
+      x: contentView.bounds.midX - size.width / 2, y: contentView.bounds.midY - size.height / 2,
+      width: size.width, height: size.height)
+    badge.sizeToFit()
+    let height = max(18, badge.bounds.height)
+    let width = max(28, badge.bounds.width + 10)
+    badge.frame = CGRect(
+      x: contentView.bounds.maxX - width - 6, y: contentView.bounds.maxY - height - 6, width: width,
+      height: height)
+  }
   override func prepareForReuse() {
     super.prepareForReuse()
     task?.cancel()
+    task = nil
+    itemID = ""
     accessibilityIdentifier = nil
+    accessibilityHint = nil
     image.image = nil
+    image.contentMode = .center
+    badge.isHidden = true
+    play.isHidden = true
+  }
+  func placeholder(_ video: Bool) {
+    image.contentMode = .center
+    image.image = UIImage(systemName: video ? "play.rectangle" : "photo")
+    image.tintColor = .tertiaryLabel
+  }
+  func show(_ photo: UIImage) {
+    image.contentMode = .scaleAspectFill
+    image.image = photo
+  }
+  func failed() {
+    placeholder(false)
+    image.image = UIImage(systemName: "exclamationmark.triangle")
+    accessibilityHint = "缩略图暂不可用，点按查看详情"
+  }
+  func configure(_ item: JSON, video: Bool) {
+    itemID = item.string("id")
+    let taken = Gallery.day(item.string("taken")).1
+    let favorite = (item["metadata"] as? JSON)?.int("favorite") == 1
+    if video {
+      let seconds = (item["metadata"] as? JSON)?.double("duration") ?? 0
+      let length = Gallery.duration(seconds)
+      badge.text = length
+      badge.isHidden = length.isEmpty
+      play.isHidden = false
+      placeholder(true)
+      accessibilityLabel =
+        "视频" + (length.isEmpty ? "" : " · 时长 " + length) + (taken.isEmpty ? "" : " · " + taken)
+        + (favorite ? " · 已收藏" : "")
+      accessibilityHint = "封面暂不可用，点按查看详情"
+    } else {
+      placeholder(false)
+      accessibilityLabel = "照片" + (taken.isEmpty ? "" : " · " + taken) + (favorite ? " · 已收藏" : "")
+      accessibilityHint = "点按查看详情"
+    }
   }
 }
 final class Day: UICollectionReusableView {
@@ -77,14 +204,48 @@ final class Day: UICollectionReusableView {
     label.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     label.font = .preferredFont(forTextStyle: .headline)
     label.adjustsFontForContentSizeCategory = true
+    label.accessibilityTraits = .header
     addSubview(label)
   }
   required init?(coder: NSCoder) { fatalError() }
 }
 final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefetching {
   let hub: Hub, thumbs: Thumbnails
-  var album = "", cursor = "", sections = [(String, [JSON])]()
+  var album = "", cursor = ""
+  var sections = [(key: String, title: String, items: [JSON])]()
   var loading: Task<Void, Never>?
+  private static let isoFractional: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    return f
+  }()
+  private static let isoPlain: ISO8601DateFormatter = {
+    let f = ISO8601DateFormatter()
+    f.formatOptions = [.withInternetDateTime]
+    return f
+  }()
+  private static let keyFormat: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.dateFormat = "yyyy-MM-dd"
+    return f
+  }()
+  /// 日期按设备本地时区归组；服务端按拍摄瞬间倒序返回，本地日期因此单调，不会重复小节。
+  static func day(_ taken: String) -> (String, String) {
+    guard let date = isoFractional.date(from: taken) ?? isoPlain.date(from: taken) else {
+      return ("", "日期未知")
+    }
+    let key = keyFormat.string(from: date)
+    let title = DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none)
+    return (key, title)
+  }
+  static func duration(_ seconds: Double) -> String {
+    guard seconds.isFinite, seconds > 0 else { return "" }
+    let total = Int(seconds.rounded())
+    return total >= 3600
+      ? String(format: "%d:%02d:%02d", total / 3600, total % 3600 / 60, total % 60)
+      : String(format: "%d:%02d", total / 60, total % 60)
+  }
   init(_ hub: Hub) {
     self.hub = hub
     thumbs = hub.thumbnails
@@ -120,7 +281,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   }
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
-    if sections.reduce(0, { $0 + $1.1.count }) <= 90 { refresh() }
+    if sections.reduce(0, { $0 + $1.items.count }) <= 90 { refresh() }
   }
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
@@ -152,9 +313,11 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         if token.isEmpty { sections = [] }
         cursor = result.string("next_cursor")
         for row in result.list() {
-          let day = album.isEmpty ? String(row.string("taken").prefix(10)) : "相册内容"
-          if sections.last?.0 != day { sections.append((day, [])) }
-          sections[sections.count - 1].1.append(row)
+          let day = album.isEmpty ? Gallery.day(row.string("taken")) : ("album", "相册内容")
+          if sections.last?.key != day.0 {
+            sections.append((day.0, day.1, []))
+          }
+          sections[sections.count - 1].items.append(row)
         }
         collectionView.reloadData()
         empty(sections.isEmpty ? "暂无照片" : nil, "photo.on.rectangle")
@@ -164,7 +327,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   override func numberOfSections(in collectionView: UICollectionView) -> Int { sections.count }
   override func collectionView(
     _ collectionView: UICollectionView, numberOfItemsInSection section: Int
-  ) -> Int { sections[section].1.count }
+  ) -> Int { sections[section].items.count }
   override func collectionView(
     _ collectionView: UICollectionView, viewForSupplementaryElementOfKind kind: String,
     at p: IndexPath
@@ -172,29 +335,32 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     let v =
       collectionView.dequeueReusableSupplementaryView(
         ofKind: kind, withReuseIdentifier: "day", for: p) as! Day
-    v.label.text = sections[p.section].0.isEmpty ? "日期未知" : sections[p.section].0
+    v.label.text = sections[p.section].title
     return v
   }
   override func collectionView(_ collectionView: UICollectionView, cellForItemAt p: IndexPath)
     -> UICollectionViewCell
   {
     let cell = collectionView.dequeueReusableCell(withReuseIdentifier: "tile", for: p) as! Tile
-    let item = sections[p.section].1[p.item]
+    let item = sections[p.section].items[p.item]
     let video = item.string("kind") == "video"
-    cell.accessibilityLabel = (video ? "视频" : "照片") + item.string("taken")
-    cell.image.contentMode = .center
-    cell.image.image = UIImage(systemName: video ? "play.rectangle" : "photo")
+    cell.configure(item, video: video)
+    let id = item.string("id")
     if !video {
       cell.task = Task { [thumbs, weak cell] in
-        if let image = try? await thumbs.load(item), !Task.isCancelled {
-          cell?.image.contentMode = .scaleAspectFill
-          cell?.image.image = image
-          cell?.accessibilityIdentifier = "loaded-photo"
+        do {
+          let image = try await thumbs.load(item)
+          guard let cell, !Task.isCancelled, cell.itemID == id else { return }
+          cell.show(image)
+          cell.accessibilityIdentifier = "loaded-photo"
+        } catch {
+          guard let cell, !Task.isCancelled, cell.itemID == id else { return }
+          cell.failed()
         }
       }
     }
-    if p.section == sections.count - 1, p.item == sections[p.section].1.count - 1, !cursor.isEmpty,
-      loading == nil
+    if p.section == sections.count - 1, p.item == sections[p.section].items.count - 1,
+      !cursor.isEmpty, loading == nil
     {
       load(cursor)
     }
@@ -202,13 +368,13 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   }
   func collectionView(_ collectionView: UICollectionView, prefetchItemsAt paths: [IndexPath]) {
     for p in paths.prefix(4) {
-      let item = sections[p.section].1[p.item]
+      let item = sections[p.section].items[p.item]
       if item.string("kind") != "video" { Task { [thumbs] in _ = try? await thumbs.load(item) } }
     }
   }
   override func collectionView(_ collectionView: UICollectionView, didSelectItemAt p: IndexPath) {
     let page = PhotoDetail(hub)
-    page.item = sections[p.section].1[p.item]
+    page.item = sections[p.section].items[p.item]
     push(page)
   }
 }
@@ -488,6 +654,7 @@ final class PhotoDetail: List {
       defer { try? FileManager.default.removeItem(at: root) }
       var urls = [URL]()
       for r in selected {
+        _ = try directory(root)
         let url = Job(name: r.string("name"), size: 0, sum: "").url(root)
         try await self.hub.cloud.download(
           "asset-resources/" + r.string("id") + "/content", to: url, size: r.int("size"),

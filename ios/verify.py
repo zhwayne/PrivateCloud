@@ -18,6 +18,10 @@ def verify(tmp, device):
     if os.environ.get("PC_DARK"):
         run([*sim, "ui", device, "appearance", "dark"])
     run([*sim, "install", device, products / "Debug-iphonesimulator/PrivateCloud.app"])
+    # UI 场景只验证备份与浏览链路；照片系统授权在自动化环境预先授予，人工流程另行核对。
+    for service in ("photos", "photos-add"):
+        subprocess.call([*sim, "privacy", device, "grant", service,
+                         "com.zhwayne.privatecloud.iphone"])
     sample = tmp / "sample.jpg"
     run([server / ".tools/ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
          "testsrc2=size=640x360", "-frames:v", "1", sample])
@@ -53,15 +57,19 @@ def verify(tmp, device):
             json.dumps({"password": password}).encode(), {"Origin": origin, "Content-Type": "application/json"})
         urllib.request.urlopen(request).close()
         config = plistlib.loads(max(products.glob("PrivateCloud*.xctestrun"), key=lambda f: f.stat().st_mtime).read_bytes())
-        for target in ("CloudTests", "CloudUITests"):
+        targets = os.environ.get("PC_TARGETS", "CloudTests,CloudUITests").split(",")
+        for target in targets:
             config[target].setdefault("EnvironmentVariables", {}).update(PC_ISOLATED_URL=origin, PC_FIXTURE=password, PC_SAMPLE=hashlib.sha256(sample.read_bytes()).hexdigest())
         testfile.write_bytes(plistlib.dumps(config))
         result = Path(tempfile.mkdtemp()) / "Cloud.xcresult"
         print(result.parent, flush=True)
-        for target in ("CloudTests", "CloudUITests"):
+        targets = os.environ.get("PC_TARGETS", "CloudTests,CloudUITests").split(",")
+        for target in targets:
             cmd = ["xcodebuild", "test-without-building", "-xctestrun", testfile, *dest,
                  "-parallel-testing-enabled", "NO", "-only-testing:" + target,
                  "-resultBundlePath", result.with_name(target + ".xcresult")]
+            if os.environ.get("PC_ONLY"):
+                cmd.append("-only-testing:" + os.environ["PC_ONLY"])
             with subprocess.Popen(cmd, cwd=ios, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as child:
                 for line in child.stdout:
                     if "Type '" not in line:
@@ -83,5 +91,9 @@ if __name__ == "__main__":
         try:
             verify(Path(temp).resolve(), device)
         finally:
-            subprocess.call([*sim, "shutdown", device])
-            run([*sim, "delete", device])
+            if os.environ.get("PC_KEEP"):
+                print("保留模拟器：" + device, flush=True)
+                subprocess.call([*sim, "shutdown", device])
+            else:
+                subprocess.call([*sim, "shutdown", device])
+                run([*sim, "delete", device])

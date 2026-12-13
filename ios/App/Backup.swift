@@ -8,10 +8,45 @@ import UniformTypeIdentifiers
 struct Policy: Codable, Equatable {
   var automatic = false, wifi = true, videos = true, icloud = false
 }
-struct BackupStatus: Equatable {
-  var failures = [String]()
-  var message = "待扫描", total = 0, processed = 0, last: Date?, active = false
+
+/// 逐项状态只用于展示和重试，服务端已确认的提交才是完成依据。
+/// 重启后处于获取中、上传中、校验中的项一律回到待处理，避免把中断误报为成功。
+enum BackupState: String, Codable, CaseIterable {
+  case waiting = "待处理"
+  case fetching = "获取中"
+  case uploading = "上传中"
+  case verifying = "校验中"
+  case done = "已完成"
+  case failed = "失败"
+  case skipped = "跳过"
+
+  var transient: Bool { self == .fetching || self == .uploading || self == .verifying }
 }
+
+struct BackupTask: Codable, Equatable {
+  var id: String, name: String, kind: String
+  var state = BackupState.waiting
+  var message = ""
+  var version = 0
+}
+
+/// 需要用户明确处置的中断状态。任何一项都不会自动删除云端历史或本地原件。
+enum BackupBlocker: Equatable {
+  case none
+  case pending
+  case sequence(local: Int, server: Int)
+}
+
+struct BackupStatus: Equatable {
+  var message = "待扫描"
+  var total = 0, processed = 0, failed = 0
+  var last: Date?, active = false
+  var failures = [BackupTask]()
+  var warning = ""
+  var blocker = BackupBlocker.none
+  var seconds = 0.0
+}
+
 actor Backup {
   static let identifier = "com.zhwayne.privatecloud.iphone.backup"
   static func register() {
@@ -27,32 +62,93 @@ actor Backup {
       task.expirationHandler = { work.cancel() }
     }
   }
-  private let cloud: Cloud, root: URL, pending: URL, work: URL, settings: URL
+  private let cloud: Cloud, root: URL, pending: URL, work: URL, settings: URL, progress: URL
   private var pauseFlag: URL { root.appendingPathComponent("paused") }
   private var index: JSON
-  private let epoch: String
+  private var epoch: String
   private var runner: Task<Void, Never>?
   private(set) var status = BackupStatus(), policy: Policy
-  init(_ cloud: Cloud, _ folder: URL) throws {
+  // 逐项清单按图库枚举顺序保存，页面查询按状态过滤，避免每次重建整表。
+  private var order = [String]()
+  private var byID = [String: BackupTask]()
+  private var dirty = 0
+  private var activeID = ""
+  private var fresh = false
+  /// 测试可注入无法命中的查找，避免在无权限宿主里访问 PhotoKit。
+  private let findAsset: (String) -> PHAsset?
+
+  init(_ cloud: Cloud, _ folder: URL, findAsset: ((String) -> PHAsset?)? = nil) throws {
     self.cloud = cloud
+    self.findAsset =
+      findAsset ?? { PHAsset.fetchAssets(withLocalIdentifiers: [$0], options: nil).firstObject }
     let base = try directory(folder.appendingPathComponent("library"))
     root = base
     work = base.appendingPathComponent("resources")
     pending = base.appendingPathComponent("pending.json")
+    progress = base.appendingPathComponent("progress.json")
     let prefs = base.appendingPathComponent("policy.json")
     settings = prefs
     policy =
       FileManager.default.fileExists(atPath: prefs.path)
       ? try JSONDecoder().decode(Policy.self, from: Data(contentsOf: prefs)) : Policy()
     let ledger = base.appendingPathComponent("index.json")
-    let data = try Self.read(ledger) ?? ["epoch": UUID().uuidString, "sequence": 0]
-    index = data
-    epoch = try data.required("epoch")
-    if let time = data["last"] as? Double { status.last = Date(timeIntervalSince1970: time) }
-    if FileManager.default.fileExists(atPath: pending.path) { status.message = "待恢复上传" }
-    if FileManager.default.fileExists(atPath: base.appendingPathComponent("paused").path) {
-      status.message = "已暂停"
+    // 记录损坏不能阻止启动。保留损坏文件供排查，另起序列继续，云端历史不受影响。
+    var data: JSON
+    var damaged = false
+    do {
+      data = try Self.read(ledger) ?? ["epoch": UUID().uuidString, "sequence": 0]
+    } catch {
+      try? FileManager.default.moveItem(
+        at: ledger,
+        to: ledger.deletingLastPathComponent().appendingPathComponent("index.damaged.json"))
+      data = ["epoch": UUID().uuidString, "sequence": 0]
+      damaged = true
     }
+    index = data
+    epoch = data.string("epoch")
+    fresh = !FileManager.default.fileExists(atPath: ledger.path)
+    let restored = Self.loadTasks(progress)
+    order = restored.0
+    byID = restored.1
+    var snapshot = BackupStatus()
+    snapshot.total = order.count
+    if let time = data["last"] as? Double { snapshot.last = Date(timeIntervalSince1970: time) }
+    if damaged {
+      snapshot.warning = "本地备份记录损坏，已建立新的备份序列；云端历史不受影响"
+    }
+    if FileManager.default.fileExists(atPath: pending.path) {
+      snapshot.message = "待恢复上传"
+      snapshot.blocker = .pending
+    } else {
+      // 没有待恢复清单时，历史暂存件已无用途，避免长期占用空间。
+      if FileManager.default.fileExists(atPath: work.path) {
+        try? FileManager.default.removeItem(at: work)
+      }
+      if FileManager.default.fileExists(atPath: base.appendingPathComponent("paused").path) {
+        snapshot.message = "已暂停"
+      }
+    }
+    let failed = restored.0.compactMap { restored.1[$0] }.filter { $0.state == .failed }
+    snapshot.failed = failed.count
+    snapshot.failures = Array(failed.prefix(200))
+    status = snapshot
+  }
+  /// 中断态一律回到待处理，避免把未确认的提交当成已完成。
+  private static func loadTasks(_ url: URL) -> ([String], [String: BackupTask]) {
+    guard let data = try? Data(contentsOf: url),
+      let rows = try? JSONDecoder().decode([BackupTask].self, from: data)
+    else { return ([], [:]) }
+    var order = [String]()
+    var byID = [String: BackupTask]()
+    for var row in rows {
+      if row.state.transient {
+        row.state = .waiting
+        row.message = "上次中断，等待重新扫描"
+      }
+      order.append(row.id)
+      byID[row.id] = row
+    }
+    return (order, byID)
   }
   static func read(_ url: URL) throws -> JSON? {
     guard FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -64,6 +160,40 @@ actor Backup {
   func write(_ data: JSON, _ url: URL) throws {
     try JSONSerialization.data(withJSONObject: data, options: .sortedKeys).write(
       to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+  }
+  private func saveProgress() {
+    let rows = order.compactMap { byID[$0] }
+    do {
+      try JSONEncoder().encode(rows).write(
+        to: progress, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+      dirty = 0
+    } catch {
+      status.message = "无法保存备份明细 · " + error.localizedDescription
+    }
+  }
+  private func syncFailures() {
+    let failed = order.compactMap { byID[$0] }.filter { $0.state == .failed }
+    status.failed = failed.count
+    status.failures = Array(failed.prefix(200))
+  }
+  private func set(_ id: String, _ state: BackupState, _ message: String) {
+    guard !id.isEmpty, var row = byID[id] else { return }
+    if row.state != state || row.message != message { dirty += 1 }
+    row.state = state
+    row.message = message
+    byID[id] = row
+    if state == .failed || (state != .failed && status.failed > 0) { syncFailures() }
+  }
+  private func rename(_ id: String, _ name: String) {
+    guard !id.isEmpty, var row = byID[id], !name.isEmpty, row.name != name else { return }
+    row.name = name
+    byID[id] = row
+    dirty += 1
+  }
+  func page(_ state: BackupState?, _ offset: Int, _ limit: Int) -> (Int, [BackupTask]) {
+    let rows = order.compactMap { byID[$0] }.filter { state == nil || $0.state == state }
+    guard offset < rows.count, limit > 0 else { return (rows.count, []) }
+    return (rows.count, Array(rows.dropFirst(offset).prefix(limit)))
   }
   // 在同一次 actor 调用里只修改当前开关，避免相邻操作覆盖彼此。
   func toggle(_ key: WritableKeyPath<Policy, Bool>) throws {
@@ -99,6 +229,7 @@ actor Backup {
       try Data().write(to: pauseFlag, options: .atomic)
       try schedule()
       status.message = "已暂停"
+      saveProgress()
     } catch { status.message = error.localizedDescription }
   }
   @discardableResult func start() async -> Bool {
@@ -112,15 +243,21 @@ actor Backup {
         return false
       }
     }
+    status.failed = 0
     status.failures = []
+    status.warning = ""
     status.active = true
     status.processed = 0
     status.total = 0
+    status.seconds = 0
+    let began = Date()
     let task = Task { await self.run() }
     runner = task
     await withTaskCancellationHandler(operation: { await task.value }, onCancel: { task.cancel() })
     runner = nil
     status.active = false
+    status.seconds = Date().timeIntervalSince(began)
+    saveProgress()
     return status.message == "已备份" || status.message.hasPrefix("权限受限")
       || status.message.hasPrefix("已备份所选范围")
   }
@@ -138,7 +275,18 @@ actor Backup {
     guard !policy.wifi || path.usesInterfaceType(.wifi) || path.usesInterfaceType(.wiredEthernet)
     else { throw Problem("等待 Wi-Fi") }
   }
+  /// 新安装或重新登录会得到新来源，不能假定旧来源可接续。
+  private func noteSource() async {
+    guard fresh else { return }
+    do {
+      let page = try await cloud.api("assets?limit=1", cellular: !policy.wifi)
+      if !page.list().isEmpty {
+        status.warning = "服务器已有历史备份。本次登录登记为新来源，不会自动接续旧来源，可能重复备份；旧来源与独立相册保持不变。"
+      }
+    } catch { status.warning = "无法确认服务器是否已有历史备份，将在本次备份后更新来源" }
+  }
   private func run() async {
+    let began = Date()
     do {
       let auth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
       guard auth == .authorized || auth == .limited else { throw Problem("请允许访问照片图库") }
@@ -161,14 +309,25 @@ actor Backup {
           }
         }
         try await retry(journal)
+        if let id = (journal["body"] as? JSON)?.list("assets").first?.string("local_id"),
+          !id.isEmpty
+        {
+          set(id, .done, "已恢复并完成提交")
+          status.processed += 1
+        }
       }
       let state = try await cloud.api("backup-state?epoch=" + epoch, cellular: !policy.wifi)
-      guard state.int("sequence") == index.int("sequence") else {
-        throw Problem("本地与服务器序号不一致，已停止写入")
+      let server = state.int("sequence")
+      guard server == index.int("sequence") else {
+        status.blocker = .sequence(local: index.int("sequence"), server: server)
+        throw Problem("本地与服务器序号不一致（本地 \(index.int("sequence"))，服务器 \(server)），已停止写入")
       }
+      try Task.checkCancellation()
+      await noteSource()
       status.message = "正在扫描"
       let result = PHAsset.fetchAssets(with: nil)
       status.total = result.count
+      prepare(result)
       var visible = Set<String>()
       var skipped = 0
       for i in 0..<result.count {
@@ -176,15 +335,19 @@ actor Backup {
         let asset = result.object(at: i)
         guard asset.mediaType == .image || (asset.mediaType == .video && policy.videos) else {
           skipped += 1
+          set(asset.localIdentifier, .skipped, "未纳入所选备份范围")
           continue
         }
         do {
           try await process(asset, auth)
+          set(asset.localIdentifier, .done, "已备份")
           visible.insert(asset.localIdentifier)
           status.processed += 1
         } catch let e as ResourceFailure {
-          status.failures.append(e.message)
+          try Task.checkCancellation()
+          set(asset.localIdentifier, .failed, e.message)
         }
+        if dirty >= 50 { saveProgress() }
       }
       guard auth == PHPhotoLibrary.authorizationStatus(for: .readWrite) else {
         throw Problem("图库权限发生变化，请重新扫描")
@@ -192,7 +355,7 @@ actor Backup {
       if auth == .authorized {
         var collections = [JSON]()
         var members = [JSON]()
-        try collect(
+        try Self.collect(
           PHCollection.fetchTopLevelUserCollections(with: nil), nil, visible, &collections, &members
         )
         let snapshot = root.appendingPathComponent("albums.json")
@@ -230,20 +393,49 @@ actor Backup {
       end["enumerated"] = auth == .authorized
       end["final_page"] = true
       end["unread"] = skipped
-      end["failures"] = status.failures.count
+      end["failures"] = status.failed
       try await commit(end)
-      if !status.failures.isEmpty {
-        status.message = "有 \(status.failures.count) 项未备份"
+      if status.failed > 0 {
+        status.message = "有 \(status.failed) 项未备份，可在明细中查看原因"
+        status.blocker = .none
         return
       }
       status.message =
         auth == .limited ? "权限受限，仅备份可见资产" : skipped > 0 ? "已备份所选范围，跳过 \(skipped) 项" : "已备份"
+      status.blocker = .none
     } catch {
+      if status.blocker == .none, FileManager.default.fileExists(atPath: pending.path) {
+        status.blocker = .pending
+      }
       status.message =
         Task.isCancelled
         ? "已暂停" : (error is URLError ? "等待服务器 · " : "备份未完成 · ") + error.localizedDescription
     }
+    if dirty > 0 { saveProgress() }
+    status.seconds = Date().timeIntervalSince(began)
   }
+  /// 重新开始枚举前重建清单，所有项先标为待处理；已完成项只有服务端确认后才会再次出现。
+  private func prepare(_ result: PHFetchResult<PHAsset>) {
+    order = []
+    byID = [:]
+    status.failed = 0
+    status.failures = []
+    let format = DateFormatter()
+    format.dateFormat = "yyyy-MM-dd HH:mm"
+    format.locale = Locale(identifier: "zh_CN")
+    for i in 0..<result.count {
+      let asset = result.object(at: i)
+      let kind = asset.mediaType == .video ? "video" : "photo"
+      let name =
+        (kind == "video" ? "视频" : "照片") + " · "
+        + (asset.creationDate.map { format.string(from: $0) } ?? "时间未知")
+      let row = BackupTask(id: asset.localIdentifier, name: name, kind: kind)
+      order.append(row.id)
+      byID[row.id] = row
+    }
+    dirty += 1
+  }
+  /// 只把仍可见的双方解绑；缺失资产或缺失相册的关系保留，避免把权限收窄当成删除。
   static func memberChanges(_ old: [JSON], _ new: [JSON], visible: Set<String>, albums: Set<String>)
     -> [JSON]
   {
@@ -252,7 +444,6 @@ actor Backup {
       old.map { (key($0), $0.int("position")) }, uniquingKeysWith: { a, _ in a })
     let current = Set(new.map(key))
     var diff = new.filter { previous[key($0)] != $0.int("position") }
-    // 只解绑仍可见的双方，缺失资产和缺失相册均保留历史。
     for var m in old
     where albums.contains(m.string("album")) && visible.contains(m.string("asset"))
       && !current.contains(key(m))
@@ -262,7 +453,8 @@ actor Backup {
     }
     return diff
   }
-  func collect(
+  /// 只读取相册层级与成员，不依赖 actor 状态；拆成纯函数便于在真实图库上直接验证。
+  static func collect(
     _ result: PHFetchResult<PHCollection>, _ parent: String?, _ visible: Set<String>,
     _ cols: inout [JSON], _ members: inout [JSON]
   ) throws {
@@ -275,7 +467,7 @@ actor Backup {
       if let folder = item as? PHCollectionList, folder.collectionListType == .folder {
         row["kind"] = "folder"
         cols.append(row)
-        try collect(
+        try Self.collect(
           PHCollection.fetchCollections(in: folder, options: nil), id, visible, &cols, &members)
       } else if let album = item as? PHAssetCollection, album.assetCollectionType == .album,
         album.assetCollectionSubtype == .albumRegular
@@ -303,15 +495,35 @@ actor Backup {
     root.appendingPathComponent(SHA256.hash(data: Data(id.utf8)).hex)
   }
   struct ResourceFailure: Error { let message: String }
+  /// 只记录与备份内容有关的可见元数据，任一变化都会重新获取原件并递增版本。
+  static func stamp(_ asset: PHAsset, _ resources: [PHAssetResource]) -> String {
+    stampKey(
+      modification: asset.modificationDate?.timeIntervalSince1970 ?? 0, favorite: asset.isFavorite,
+      names: resources.map { $0.originalFilename },
+      creation: asset.creationDate?.timeIntervalSince1970 ?? 0,
+      location: String(describing: asset.location?.coordinate))
+  }
+  /// 拆出纯函数便于验证：收藏、定位、文件名、拍摄或修改时间任一变化都必须重新处理。
+  static func stampKey(
+    modification: Double, favorite: Bool, names: [String], creation: Double, location: String
+  ) -> String {
+    "\(modification)|\(favorite)|\(names)|\(creation)|\(location)"
+  }
   func process(_ asset: PHAsset, _ auth: PHAuthorizationStatus) async throws {
     let id = asset.localIdentifier
+    activeID = id
+    defer { activeID = "" }
     let old = try Self.read(marker(id)) ?? [:]
     let resources = PHAssetResource.assetResources(for: asset)
-    let stamp =
-      "\(asset.modificationDate?.timeIntervalSince1970 ?? 0)|\(asset.isFavorite)|\(resources.map{$0.originalFilename})|\(asset.creationDate?.timeIntervalSince1970 ?? 0)|\(String(describing:asset.location?.coordinate))"
-    if old.string("stamp") == stamp, asset.modificationDate != nil { return }
+    // 明细优先显示原始文件名；未变化的资产也保留可识别的名称。
+    if let first = resources.first { rename(id, first.originalFilename) }
+    if old.string("stamp") == Self.stamp(asset, resources), asset.modificationDate != nil {
+      set(id, .done, "未变化，已跳过")
+      return
+    }
     guard !resources.isEmpty else { throw ResourceFailure(message: "照片没有可读取的资源") }
     status.message = "正在获取原始资源"
+    set(id, .fetching, "正在获取原始资源")
     if FileManager.default.fileExists(atPath: work.path) {
       try FileManager.default.removeItem(at: work)
     }
@@ -343,6 +555,7 @@ actor Backup {
       }
       let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
       guard size > 0 else { throw Problem("资源为空，无法备份") }
+      try ensureSpace()
       rows.append([
         "role": role, "key": key, "name": r.originalFilename,
         "media_type": type?.preferredMIMEType ?? "application/octet-stream", "size": size,
@@ -367,7 +580,60 @@ actor Backup {
     if let date = asset.creationDate { item["taken"] = ISO8601DateFormatter().string(from: date) }
     var body = manifest(auth)
     body["assets"] = [item]
-    try await commit(body, stamp: stamp)
+    set(id, .uploading, "正在上传")
+    try await commit(body, stamp: Self.stamp(asset, resources))
+  }
+  /// 暂存件可能被系统清理或用户删除；重新获取后必须与清单摘要一致才允许继续。
+  private func staging(_ body: JSON) async throws {
+    guard let item = body.list("assets").first else { return }
+    let id = item.string("local_id")
+    var resources: [PHAssetResource]?
+    try directory(work)
+    for row in item.list("resources") {
+      let key = row.string("key")
+      let url = work.appendingPathComponent(key)
+      let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1
+      if size == row.int("size"), size > 0 { continue }
+      // 只有暂存件缺失或长度不符时才重新询问图库；正常重放不重复读取原件。
+      guard key.hasPrefix("r"), let index = Int(key.dropFirst()) else {
+        throw Problem("暂存记录与图库资源不一致，已停止提交")
+      }
+      if resources == nil {
+        guard
+          let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil)
+            .firstObject
+        else {
+          throw Problem("暂存原件对应的照片已不在图库，无法继续提交。可放弃本次上传，云端历史不受影响。")
+        }
+        resources = PHAssetResource.assetResources(for: asset)
+      }
+      guard let list = resources, index < list.count else {
+        throw Problem("暂存记录与图库资源不一致，已停止提交")
+      }
+      try? FileManager.default.removeItem(at: url)
+      let options = PHAssetResourceRequestOptions()
+      options.isNetworkAccessAllowed = policy.icloud && !policy.wifi
+      do {
+        try await PHAssetResourceManager.default().writeData(
+          for: list[index], toFile: url, options: options)
+      } catch {
+        try Task.checkCancellation()
+        throw Problem("无法重新获取原件：" + error.localizedDescription)
+      }
+      let got = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+      guard got == row.int("size"), try checksum(url) == row.string("sha256") else {
+        throw Problem("原件内容已变化，已停止提交。请放弃本次上传后重新开始备份，云端历史不受影响。")
+      }
+      try ensureSpace()
+    }
+  }
+  /// 剩余空间低于安全余量时停止，避免写满后留下无法提交的暂存件。
+  private func ensureSpace() throws {
+    // 部分环境不提供容量估算；只有明确低于余量时才停止，不能把未知当成不足。
+    let values = try root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    if let free = values.volumeAvailableCapacityForImportantUsage, free <= 64 * 1024 * 1024 {
+      throw Problem("设备存储空间不足，已停止备份")
+    }
   }
   func commit(_ body: JSON, stamp: String = "") async throws {
     try Task.checkCancellation()
@@ -392,17 +658,21 @@ actor Backup {
     }
   }
   private func progress(_ name: String, _ offset: Int, _ size: Int) {
-    status.message = "正在上传 " + name + " · " + bytes(offset) + " / " + bytes(size)
+    let text = "正在上传 " + name + " · " + bytes(offset) + " / " + bytes(size)
+    status.message = text
+    set(activeID, .uploading, text)
   }
   // 清单先持久化，所有槽位完整发布后才能移动本地检查点。
   func publish(_ journal: JSON) async throws {
     guard let body = journal["body"] as? JSON, body.string("epoch") == epoch else {
-      throw Problem("待恢复清单损坏")
+      throw Problem("待恢复清单与当前备份序列不符，请在备份明细中处置")
     }
     let full = body.string("access") == "full"
     guard !full || PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized else {
       throw Problem("请恢复完整权限后继续原批次")
     }
+    // 暂存件先核对，避免在本地缺件时于服务端留下无法完成的空批次。
+    try await staging(body)
     status.message = "待上传"
     let report = try await cloud.api("backup-batches", "POST", body, cellular: !policy.wifi)
     let path = "backup-batches/" + (try report.required("id"))
@@ -426,6 +696,7 @@ actor Backup {
       }
     }
     status.message = "正在校验"
+    set(activeID, .verifying, "正在校验")
     let final = try await cloud.api(path + "/complete", "POST", [:], cellular: !policy.wifi)
     guard final.int("sequence") == body.int("base_sequence") + 1, final["slots"] as? [JSON] != nil,
       final.list("slots").isEmpty
@@ -452,5 +723,75 @@ actor Backup {
     try write(index, root.appendingPathComponent("index.json"))
     try FileManager.default.removeItem(at: pending)
     try? FileManager.default.removeItem(at: work)
+    status.blocker = .none
+  }
+  /// 放弃当前未完成的上传。只清理本地清单与暂存件，服务端已有历史保持不变。
+  func discardPending() throws {
+    guard runner == nil else { throw Problem("请先暂停备份") }
+    guard FileManager.default.fileExists(atPath: pending.path) else {
+      status.blocker = .none
+      return
+    }
+    let journal: JSON? = try? Self.read(pending)
+    if let id = journal?.list("assets").first?.string("local_id"), !id.isEmpty {
+      set(id, .failed, "已放弃未完成的上传")
+    }
+    try FileManager.default.removeItem(at: pending)
+    try? FileManager.default.removeItem(at: work)
+    status.blocker = .none
+    status.message = "已放弃未完成的上传，云端历史不受影响"
+    saveProgress()
+  }
+  /// 只剩序号不一致时使用：建立新的备份序列，不删除任何云端资产或相册。
+  func resetChain() throws {
+    guard runner == nil else { throw Problem("请先暂停备份") }
+    try? FileManager.default.removeItem(at: pending)
+    try? FileManager.default.removeItem(at: work)
+    epoch = UUID().uuidString
+    index = ["epoch": epoch, "sequence": 0]
+    try write(index, root.appendingPathComponent("index.json"))
+    for id in order where byID[id]?.state != .done {
+      set(id, .waiting, "新的备份序列，等待重新扫描")
+    }
+    status.blocker = .none
+    status.message = "已建立新的备份序列，请重新开始备份"
+    saveProgress()
+  }
+  /// 单项重试只提交这一项，不推进其他未处理资源。
+  func retry(_ id: String) async {
+    guard runner == nil else {
+      status.message = "请先暂停当前备份再重试单项"
+      return
+    }
+    guard !FileManager.default.fileExists(atPath: pending.path) else {
+      status.message = "有待恢复的上传，请先继续备份或放弃后再重试"
+      return
+    }
+    let auth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    guard auth == .authorized || auth == .limited else {
+      status.message = "请允许访问照片图库"
+      return
+    }
+    guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
+    else {
+      set(id, .failed, "这项资源已不在图库中")
+      saveProgress()
+      return
+    }
+    status.active = true
+    defer { status.active = false }
+    do {
+      try await network()
+      try await process(asset, auth)
+      set(id, .done, "已备份")
+      status.processed += 1
+      saveProgress()
+    } catch let e as ResourceFailure {
+      set(id, .failed, e.message)
+      saveProgress()
+    } catch {
+      set(id, .failed, error.localizedDescription)
+      saveProgress()
+    }
   }
 }

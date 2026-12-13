@@ -225,7 +225,10 @@ final class Login: UIViewController {
         password.text = nil
         UserDefaults.standard.set(a.base.absoluteString, forKey: "server")
         try connected?(a)
-      } catch { message.text = error.localizedDescription }
+      } catch {
+        message.text = error.localizedDescription
+        announce(error.localizedDescription)
+      }
     }
   }
 }
@@ -297,6 +300,11 @@ final class EmptyBackground: UIView {
   }
   required init?(coder: NSCoder) { fatalError() }
 }
+/// 只在旁白开启时播报，避免正常使用时抢占焦点。
+func announce(_ text: String) {
+  guard UIAccessibility.isVoiceOverRunning, !text.isEmpty else { return }
+  UIAccessibility.post(notification: .announcement, argument: text)
+}
 func bytes(_ n: Int) -> String {
   ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file)
 }
@@ -323,10 +331,11 @@ struct Row {
   var menu: UIMenu?
   var toggle: Bool?
   var enabled: Bool
+  var hint = ""
   let action: () -> Void
   init(
     _ name: String, _ icon: String, _ detail: String = "", menu: UIMenu? = nil, toggle: Bool? = nil,
-    enabled: Bool = true,
+    enabled: Bool = true, hint: String = "",
     action: @escaping () -> Void = {}
   ) {
     self.name = name
@@ -335,6 +344,7 @@ struct Row {
     self.menu = menu
     self.toggle = toggle
     self.enabled = enabled
+    self.hint = hint
     self.action = action
   }
 }
@@ -348,6 +358,8 @@ class List: UITableViewController {
   required init?(coder: NSCoder) { fatalError() }
   override func viewDidLoad() {
     super.viewDidLoad()
+    tableView.rowHeight = UITableView.automaticDimension
+    tableView.estimatedRowHeight = 60
     refreshControl = UIRefreshControl()
     refreshControl?.addTarget(self, action: #selector(refresh), for: .valueChanged)
   }
@@ -362,6 +374,23 @@ class List: UITableViewController {
   }
   override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String?
   { groups[section].0 }
+  /// 分组标题在辅助字号下不随正文增高，按实际文本计算，避免压住首行内容。
+  override func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int)
+    -> CGFloat
+  {
+    let title = groups[section].0
+    guard tableView.traitCollection.preferredContentSizeCategory.isAccessibilityCategory,
+      !title.isEmpty
+    else { return UITableView.automaticDimension }
+    let font = UIFont.preferredFont(forTextStyle: .footnote)
+    let width = max(1, tableView.bounds.width - 40)
+    let height = (title as NSString).boundingRect(
+      with: CGSize(width: width, height: .greatestFiniteMagnitude),
+      options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font],
+      context: nil
+    ).height
+    return ceil(height) + 24
+  }
   override func tableView(_ tableView: UITableView, cellForRowAt p: IndexPath) -> UITableViewCell {
     let row = groups[p.section].1[p.row]
     let c =
@@ -381,9 +410,12 @@ class List: UITableViewController {
     }
     content.secondaryText = row.detail.isEmpty ? nil : row.detail
     content.secondaryTextProperties.color = .secondaryLabel
+    // 最大辅助字号下说明可能占多行，必须让单元格连同标题一起自适应。
+    content.secondaryTextProperties.numberOfLines = 0
     content.textProperties.numberOfLines =
       traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 0 : 2
     c.contentConfiguration = content
+    c.accessibilityHint = row.hint.isEmpty ? nil : row.hint
     c.accessoryView = nil
     c.accessoryType =
       ["icloud.and.arrow.up", "arrow.up.arrow.down"].contains(row.icon) && self is Settings

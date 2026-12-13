@@ -5,6 +5,7 @@ typealias JSON = [String: Any]
 extension Dictionary where Key == String, Value == Any {
   func string(_ k: String) -> String { self[k] as? String ?? "" }
   func int(_ k: String) -> Int { self[k] as? Int ?? 0 }
+  func double(_ k: String) -> Double { (self[k] as? NSNumber)?.doubleValue ?? 0 }
   func list(_ k: String = "items") -> [JSON] { self[k] as? [JSON] ?? [] }
   func required(_ k: String) throws -> String {
     guard !string(k).isEmpty else { throw Problem("服务器缺少字段 \(k)") }
@@ -71,6 +72,9 @@ actor Cloud {
     c.httpCookieStorage = nil
     c.urlCache = nil
     c.httpMaximumConnectionsPerHost = 4
+    // 超时让故障尽快可见，而不是长时间停在“正在上传”。大文件整体时限单独放宽。
+    c.timeoutIntervalForRequest = 30
+    c.timeoutIntervalForResource = 1800
     return URLSession(configuration: c, delegate: Direct(), delegateQueue: nil)
   }()
   private var account: Account

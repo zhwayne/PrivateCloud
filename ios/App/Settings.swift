@@ -23,7 +23,10 @@ final class Settings: List {
         [
           Row("退出登录", "rectangle.portrait.and.arrow.right") { [weak self] in
             guard let self else { return }
-            self.ask("退出后重新登录会登记新设备，无法接续此来源。继续？", destructive: true) { _ in
+            self.ask(
+              "退出后重新登录会登记新设备，无法接续此来源，照片可能重复备份。云端历史与独立相册不受影响。继续？",
+              destructive: true
+            ) { _ in
               self.performCloud {
                 try await self.hub.cloud.api("sessions/current", "DELETE")
                 NotificationCenter.default.post(
@@ -61,6 +64,7 @@ final class BackupPanel: List {
       var lastStatus: BackupStatus?
       var lastPolicy: Policy?
       var lastAuth: PHAuthorizationStatus?
+      var announced = ""
       while !Task.isCancelled {
         let s = await hub.backup.status
         let p = await hub.backup.policy
@@ -74,15 +78,29 @@ final class BackupPanel: List {
         }
         refreshOptions = false
         lastStatus = s
+        // 只在进入终态或需要处置时播报一次，进度更新不反复抢占旁白焦点。
+        let terminal =
+          s.message == "已备份" || s.message.hasPrefix("权限受限")
+          || s.message.hasPrefix("已备份所选范围") || s.message.hasPrefix("有 ")
+          || s.message.hasPrefix("备份未完成") || s.message.hasPrefix("本地与服务器序号不一致")
+        if terminal, s.message != announced {
+          announced = s.message
+          announce(s.message)
+        }
         lastPolicy = p
         lastAuth = auth
         var rows = [
           Row(
             s.message, "icloud.and.arrow.up",
-            "本轮已处理 \(s.processed) / \(s.total) · 最近完成 " + (s.last?.formatted() ?? "暂无"))
+            "本轮已处理 \(s.processed) / \(s.total) · 最近完成 " + (s.last?.formatted() ?? "暂无")
+              + (s.seconds > 0 ? " · 用时 " + String(format: "%.1f 秒", s.seconds) : "")
+          )
         ]
         rows.append(
-          Row(s.active ? "暂停" : "开始或继续", s.active ? "pause" : "play") { [weak self] in
+          Row(
+            s.active ? "暂停" : "开始或继续", s.active ? "pause" : "play",
+            hint: s.active ? "暂停后已上传的部分会保留，可继续" : "重新扫描图库并继续未完成的上传"
+          ) { [weak self] in
             guard let backup = self?.hub.backup else { return }
             Task {
               if s.active {
@@ -93,20 +111,39 @@ final class BackupPanel: List {
               await backup.start()
             }
           })
-        rows += s.failures.prefix(20).map { Row($0, "exclamationmark.triangle") }
+        if let summary = BackupPanel.summary(s) {
+          rows.append(
+            Row("备份明细", "list.bullet.rectangle", summary) { [weak self] in
+              if let self { self.push(BackupItems(self.hub)) }
+            })
+        }
+        rows += s.failures.prefix(20).map { task in
+          Row(task.name, "exclamationmark.triangle", task.message) { [weak self] in
+            guard let self else { return }
+            let items = BackupItems(self.hub)
+            items.filter = .failed
+            self.push(items)
+          }
+        }
+        var groups = [("当前状态", rows)]
+        if !s.warning.isEmpty {
+          groups[0].1.append(Row("来源提示", "info.circle", s.warning))
+        }
+        if let action = blocker(s) {
+          groups.append(("需要处置", [action]))
+        }
         let options: [(String, String, WritableKeyPath<Policy, Bool>)] = [
           ("自动备份", "arrow.triangle.2.circlepath", \.automatic), ("仅 Wi-Fi", "wifi", \.wifi),
           ("包含视频", "video", \.videos),
           ("允许下载 iCloud 原件", "icloud.and.arrow.down", \.icloud),
         ]
-        groups = [
-          ("当前状态", rows),
+        groups.append(
           (
             s.active ? "备份选项 · 暂停后可修改" : "备份选项",
             options.map { name, icon, key in
               Row(
                 name, icon,
-                key == \Policy.icloud && p.wifi ? "仅 Wi-Fi 时请先在系统照片中下载原件" : "",
+                key == \Policy.icloud && p.wifi ? "需先在系统照片下载原件" : "",
                 toggle: p[keyPath: key], enabled: !s.active
               ) { [weak self] in
                 guard let self else { return }
@@ -119,7 +156,8 @@ final class BackupPanel: List {
                 }
               }
             }
-          ),
+          ))
+        groups.append(
           (
             "系统决定后台运行时间",
             [
@@ -134,8 +172,80 @@ final class BackupPanel: List {
                 }
               }
             ]
-          ),
-        ]
+          ))
+        self.groups = groups
+        try? await Task.sleep(for: .seconds(1))
+      }
+    }
+  }
+  /// 数量摘要避免在状态行里堆叠全部项目。
+  static func summary(_ s: BackupStatus) -> String? {
+    guard s.total > 0 || s.failed > 0 else { return nil }
+    return "共 \(s.total) 项 · 已完成 \(s.processed) · 失败 \(s.failed)"
+  }
+  private func blocker(_ s: BackupStatus) -> Row? {
+    switch s.blocker {
+    case .none:
+      return nil
+    case .pending:
+      return Row(
+        "处理未完成的上传", "exclamationmark.arrow.triangle.2.circlepath",
+        "只清理本地待恢复清单与暂存件，云端历史不受影响"
+      ) { [weak self] in
+        guard let self else { return }
+        self.ask("放弃未完成的上传？已提交的历史不会被删除。", destructive: true) { _ in
+          self.performCloud { try await self.hub.backup.discardPending() }
+        }
+      }
+    case .sequence(let local, let server):
+      return Row(
+        "重建备份序列", "arrow.triangle.2.circlepath", "本地 \(local) / 服务器 \(server) · 不删除云端资产或相册"
+      ) { [weak self] in
+        guard let self else { return }
+        self.ask("本地与服务器序号不一致，已停止写入。建立新的备份序列会重新扫描，但不会删除云端历史。继续？") {
+          _ in
+          self.performCloud { try await self.hub.backup.resetChain() }
+        }
+      }
+    }
+  }
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    polling?.cancel()
+  }
+}
+/// 逐项明细按状态筛选和分页，只在本页可见时轮询，避免后台持续刷新大列表。
+final class BackupItems: List {
+  var filter: BackupState?
+  var offset = 0, total = 0
+  let pageSize = 200
+  var polling: Task<Void, Never>?
+  private var snapshot = [BackupTask]()
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    title = filter?.rawValue ?? "备份明细"
+    navigationItem.rightBarButtonItem = UIBarButtonItem(
+      image: UIImage(systemName: "line.3.horizontal.decrease.circle"), menu: nil)
+    filters()
+  }
+  private func filters() {
+    let all: [UIAction] = [filterAction(nil)] + BackupState.allCases.map { filterAction($0) }
+    navigationItem.rightBarButtonItem?.menu = UIMenu(children: all)
+  }
+  private func filterAction(_ state: BackupState?) -> UIAction {
+    let item = UIAction(title: state?.rawValue ?? "全部") { [weak self] _ in
+      self?.filter = state
+      self?.title = state?.rawValue ?? "备份明细"
+      self?.refresh()
+    }
+    item.state = filter == state ? .on : .off
+    return item
+  }
+  override func viewDidAppear(_ animated: Bool) {
+    super.viewDidAppear(animated)
+    polling = Task { [self] in
+      while !Task.isCancelled {
+        if !tableView.isTracking { await load(append: false) }
         try? await Task.sleep(for: .seconds(1))
       }
     }
@@ -143,5 +253,66 @@ final class BackupPanel: List {
   override func viewDidDisappear(_ animated: Bool) {
     super.viewDidDisappear(animated)
     polling?.cancel()
+  }
+  override func refresh() {
+    super.refresh()
+    Task { await load(append: false) }
+  }
+  @MainActor private func load(append: Bool) async {
+    let start = append ? snapshot.count : 0
+    let (count, rows) = await hub.backup.page(filter, start, pageSize)
+    total = count
+    if append {
+      snapshot += rows
+    } else {
+      snapshot = rows
+    }
+    offset = snapshot.count
+    var content = snapshot.map { task in
+      Row(
+        task.name, icon(task.state),
+        task.state.rawValue + (task.message.isEmpty ? "" : " · " + task.message),
+        hint: "查看详情与重试"
+      ) { [weak self] in self?.show(task) }
+    }
+    if snapshot.count < total {
+      content.append(
+        Row("加载更多（\(snapshot.count) / \(total)）", "chevron.down") { [weak self] in
+          guard let self else { return }
+          Task { await self.load(append: true) }
+        })
+    }
+    groups = [("", content)]
+    empty(snapshot.isEmpty ? "暂无备份明细" : nil, "list.bullet.rectangle")
+  }
+  private func icon(_ state: BackupState) -> String {
+    switch state {
+    case .done: return "checkmark.circle"
+    case .failed: return "exclamationmark.triangle"
+    case .skipped: return "minus.circle"
+    case .fetching: return "arrow.down.circle"
+    case .uploading: return "arrow.up.circle"
+    case .verifying: return "checkmark.shield"
+    case .waiting: return "clock"
+    }
+  }
+  private func show(_ task: BackupTask) {
+    let action = UIAlertController(
+      title: task.name, message: task.message, preferredStyle: .actionSheet)
+    if task.state == .failed || task.state == .waiting || task.state == .skipped {
+      action.addAction(
+        UIAlertAction(title: "只重试这一项", style: .default) { [weak self] _ in
+          self?.performCloud {
+            guard let self else { return }
+            await self.hub.backup.retry(task.id)
+          }
+        })
+    }
+    action.addAction(
+      UIAlertAction(title: "复制本地标识", style: .default) { _ in
+        UIPasteboard.general.string = task.id
+      })
+    action.addAction(UIAlertAction(title: "关闭", style: .cancel))
+    present(action, animated: true)
   }
 }

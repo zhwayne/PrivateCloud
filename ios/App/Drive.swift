@@ -163,7 +163,7 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
   }
   func edit(_ item: JSON?) {
     ask(item == nil ? "新建文件夹" : "重命名", value: item?.string("name") ?? "") { name in
-      self.performCloud {
+      self.mutate {
         if let item {
           try await self.hub.cloud.api(
             "nodes/" + item.string("id"), "PATCH", ["name": name], revision: item.int("revision"))
@@ -174,6 +174,16 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
         }
         self.refresh()
       }
+    }
+  }
+  /// 版本冲突时先刷新列表再提示，避免用户在过期数据上重复操作。
+  func mutate(_ work: @escaping @MainActor () async throws -> Void) {
+    Task {
+      do { try await work() } catch is CancellationError {
+      } catch let e as Problem where [409, 412].contains(e.status) {
+        self.refresh()
+        self.report("\(e.localizedDescription)。列表已刷新，请重试")
+      } catch { self.report(error.localizedDescription) }
     }
   }
   func operations(_ item: JSON?) -> [UIAction] {
@@ -222,7 +232,7 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
     return actions
   }
   private func importAsset(_ item: JSON) {
-    performCloud {
+    mutate {
       let key = UUID().uuidString
       for _ in 0..<50 {
         let result = try await self.hub.cloud.api(
@@ -247,7 +257,7 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
         "永久删除「" + item.string("name") + "」及其内容，共 " + String(scope.int("count")) + " 项？此操作无法撤销。",
         destructive: true
       ) { _ in
-        self.performCloud {
+        self.mutate {
           _ = try await self.hub.cloud.send(
             path, "DELETE",
             headers: ["If-Match": String(revision), "Confirm-Deletion": confirmation])
@@ -262,11 +272,15 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
       if let target { data["destination"] = ["parent_id": target, "name": item.string("name")] }
       return data
     }
-    performCloud { [self] in
+    mutate { [self] in
       let result = try await self.hub.cloud.api("node-actions", "POST", ["items": list])
       let failed = result.list().filter { $0.int("status") != 200 }
       self.refresh()
-      if !failed.isEmpty { self.report("\(failed.count) 项未完成，请检查重名或版本变化") }
+      if !failed.isEmpty {
+        let conflict = failed.contains { [409, 412].contains($0.int("status")) }
+        self.report(
+          "\(failed.count) 项未完成" + (conflict ? "，部分内容已更改，列表已刷新" : "，请检查重名或版本变化"))
+      }
     }
   }
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL])

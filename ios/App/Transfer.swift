@@ -102,10 +102,16 @@ struct Job: Codable, Identifiable, Equatable {
   var name: String, parent: String? = nil, path: String? = nil, size: Int, sum: String
   var offset = 0, state = "等待中", remote: String?, key = UUID().uuidString
   var done: Bool { state == "已完成" }
+  /// 每个任务单独占用一个目录，文件名保持原名，Quick Look 与导出不再显示 UUID。
+  func folder(_ root: URL) -> URL { root.appendingPathComponent(id) }
   func url(_ root: URL) -> URL {
-    let ext = (name as NSString).pathExtension
-    let suffix = ext.count <= 12 && ext.allSatisfy { $0.isLetter || $0.isNumber } ? ext : ""
-    return root.appendingPathComponent(id).appendingPathExtension(suffix)
+    let cleaned =
+      name
+      .replacingOccurrences(of: "/", with: "_")
+      .replacingOccurrences(of: ":", with: "_")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    let safe = cleaned.isEmpty || cleaned == "." || cleaned == ".." ? "file" : cleaned
+    return folder(root).appendingPathComponent(String(safe.prefix(200)))
   }
 }
 actor Transfers {
@@ -124,10 +130,19 @@ actor Transfers {
         jobs[i].state = "等待中"
       }
     }
+    // 队列之外的文件只可能是上次崩溃遗留的下载或上传副本，清理前不触碰队列记录。
+    let keep = Set(jobs.map(\.id)).union(["queue.json"])
+    let items =
+      (try? FileManager.default.contentsOfDirectory(
+        at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+    for item in items where !keep.contains(item.lastPathComponent) {
+      try? FileManager.default.removeItem(at: item)
+    }
   }
   func save() throws {
     try JSONEncoder().encode(jobs).write(
-      to: root.appendingPathComponent("queue.json"), options: .atomic)
+      to: root.appendingPathComponent("queue.json"),
+      options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
   }
   func add(_ url: URL, parent: String) throws {
     let scope = url.startAccessingSecurityScopedResource()
@@ -135,8 +150,16 @@ actor Transfers {
     guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
       throw Problem("请选择普通文件")
     }
+    let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+    let values = try root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+    if let free = values.volumeAvailableCapacityForImportantUsage,
+      free < Int64(size) + 64 * 1024 * 1024
+    {
+      throw Problem("设备存储空间不足，无法暂存这个文件")
+    }
     var j = Job(name: url.lastPathComponent, parent: parent, size: 0, sum: "")
     let local = j.url(root)
+    _ = try directory(j.folder(root))
     try FileManager.default.copyItem(at: url, to: local)
     try FileManager.default.setAttributes(
       [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
@@ -159,7 +182,7 @@ actor Transfers {
     guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
     if current == id { running?.cancel() }
     if state == "移除" {
-      try? FileManager.default.removeItem(at: jobs[i].url(root))
+      try? FileManager.default.removeItem(at: jobs[i].folder(root))
       jobs.remove(at: i)
     } else {
       jobs[i].state = state
@@ -249,7 +272,7 @@ actor Transfers {
     if let i = jobs.firstIndex(where: { $0.id == j.id }) {
       jobs[i].state = "已完成"
       try save()
-      if j.parent != nil { try? FileManager.default.removeItem(at: local) }
+      if j.parent != nil { try? FileManager.default.removeItem(at: j.folder(root)) }
     }
   }
 }
