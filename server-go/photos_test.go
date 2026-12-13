@@ -164,11 +164,38 @@ func TestAppendPosition(t *testing.T) {
 	if num(one(r.db, "select position from member where album=? and asset='p1'", album)["position"]) != 5 {
 		t.Fatal("显式位置被忽略")
 	}
+	c.headers.Set("If-Match", "4")
+	c.call("PUT", "albums/"+album+"/assets/p1", M{"position": 2147483647}, 200)
+	c.headers.Set("If-Match", "5")
+	c.call("PUT", "albums/"+album+"/assets/p2", M{}, 409)
+	c.call("PUT", "albums/"+album+"/assets/p1", M{"position": 5}, 200)
 	// 只改标题时不传位置，必须保留原位置而不是归零。
+	album = str(rows[1].(M)["id"])
 	row := one(r.db, "select revision,position from collection where id=?", album)
 	c.headers.Set("If-Match", fmt.Sprint(num(row["revision"])))
 	renamed := c.call("PATCH", "albums/"+album, M{"title": "甲改"}, 200)
 	if str(renamed["title"]) != "甲改" || num(renamed["position"]) != num(row["position"]) {
 		t.Fatalf("改名改动了位置: %v", renamed)
+	}
+}
+
+func TestMixedCollectionPositions(t *testing.T) {
+	r, _, _ := newRoot(t)
+	c := login(t, r)
+	create := func(path, title string, body M, status int) M {
+		c.headers.Set("Idempotency-Key", "mixed-"+title)
+		body["title"] = title
+		return c.call("POST", path, body, status)
+	}
+	create("albums", "乙", M{}, 200)
+	folder := create("album-folders", "甲", M{}, 200)
+	if num(folder["position"]) != 1 {
+		t.Errorf("文件夹未追加到同层相册之后: %v", folder)
+	}
+	create("albums", "上限", M{"position": 2147483647}, 200)
+	create("album-folders", "超限", M{}, 409)
+	child := create("albums", "子相册", M{"parent": folder["id"]}, 200)
+	if num(child["position"]) != 0 {
+		t.Fatal("子层应独立计数")
 	}
 }

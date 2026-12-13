@@ -114,11 +114,20 @@ func member(tx database, album, asset string, pos int64, remove bool) {
 	exec(tx, "insert into member values(?,?,?) on conflict(album,asset) do update set position=excluded.position", album, asset, pos)
 }
 
-func position(m M) int64 { n := num(m["position"]); require(n >= 0 && n <= 2147483647, 422); return n }
+const maxPosition = 2147483647
+
+func position(m M) int64 {
+	n := num(m["position"])
+	require(n >= 0 && n <= maxPosition, 422)
+	return n
+}
 
 // 未显式给出位置时追加到末尾。客户端无法得知当前最大位置，固定传 0 会让成员互相覆盖顺序。
 func nextIn(tx database, q string, args ...any) int64 {
-	return num(one(tx, q, args...)["n"])
+	n := num(one(tx, q, args...)["n"])
+	// 位置耗尽时拒绝追加，仍允许显式改序腾出位置。
+	require(n <= maxPosition, 409)
+	return n
 }
 
 func defaults(m, values M) {
@@ -147,10 +156,10 @@ func (a *request) collections() any {
 			one(tx, "select id from asset where owner=? and id=?", a.owner, asset)
 			var pos int64
 			if a.Method == "PUT" {
-				// 省略 position 表示追加，与相册当前排版无关。
-				pos = nextIn(tx, "select coalesce(max(position),-1)+1 n from member where album=?", id)
 				if a.body["position"] != nil {
 					pos = position(a.body)
+				} else {
+					pos = nextIn(tx, "select coalesce(max(position),-1)+1 n from member where album=?", id)
 				}
 			}
 			member(tx, id, asset, pos, a.Method == "DELETE")
@@ -180,8 +189,8 @@ func (a *request) collections() any {
 			if id == "" {
 				if !given {
 					pos = nextIn(tx,
-						"select coalesce(max(position),-1)+1 n from collection where owner=? and source=? and kind=? and parent is ?",
-						a.owner, src, kind, d["parent"])
+						"select coalesce(max(position),-1)+1 n from collection where owner=? and source=? and parent is ?",
+						a.owner, src, d["parent"])
 				}
 				id = key()
 				exec(tx, "insert into collection(id,owner,source,local_id,kind,parent,title,position) values(?,?,?,?,?,?,?,?)", id, a.owner, src, id, kind, d["parent"], d["title"], pos)

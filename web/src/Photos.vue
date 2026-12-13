@@ -55,7 +55,13 @@ const tree = useQuery({
     const parts = await Promise.all(
       ["/album-folders", "/albums"].map((p) => api<{ items: Collection[] }>(p)),
     );
-    return parts.flatMap((p) => p.items);
+    return parts
+      .flatMap((p) => p.items)
+      .sort(
+        (a, b) =>
+          a.position - b.position ||
+          (a.title < b.title ? -1 : a.title > b.title ? 1 : 0),
+      );
   },
 });
 const collections = computed(() => tree.data.value ?? []);

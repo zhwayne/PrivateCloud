@@ -165,6 +165,7 @@ test("网盘导入、嵌套相册、收藏和移出", async ({ page }) => {
   await page.getByText("加入时间轴").click();
   await expect(page.getByLabel("查看资产")).toBeVisible();
   for (const [type, name] of [
+    ["新建相册", "出发前"],
     ["新建相册文件夹", "旅行"],
     ["新建相册", "京都"],
   ]) {
@@ -172,8 +173,13 @@ test("网盘导入、嵌套相册、收藏和移出", async ({ page }) => {
     await page.getByPlaceholder("名称").fill(name);
     await page.getByRole("button", { name: "保存" }).click();
     await expect(page.locator("dialog[open]")).toHaveCount(0);
+    if (name === "出发前")
+      await page.getByText("时间轴", { exact: true }).click();
   }
   await page.getByText("时间轴", { exact: true }).click();
+  await expect(
+    page.locator(".albums button").filter({ hasText: /出发前|旅行/ }),
+  ).toHaveText([/出发前/, /旅行/]);
   await page.getByLabel("查看资产").first().click();
   await expect(page.locator("dialog img")).toBeVisible();
   await page.getByLabel("收藏", { exact: true }).click();
