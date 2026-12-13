@@ -508,3 +508,33 @@ test("相册文件夹嵌套、批量加入、封面和删除保留照片", async
   await page.getByRole("button", { name: /精选/ }).click();
   await expect(page.getByLabel("查看资产")).toHaveCount(2);
 });
+
+test("相册管理入口、更多按钮和右键操作", async ({ page }) => {
+  await login(page);
+  await page.getByRole("link", { name: "云端相册" }).click();
+  await page.getByRole("button", { name: "相册管理" }).click();
+  await expect(page.getByRole("heading", { name: "相册管理" })).toBeVisible();
+  await page.getByRole("button", { name: "新建相册", exact: true }).click();
+  await page.getByPlaceholder("名称").fill("菜单测试");
+  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByRole("button", { name: "相册管理" }).click();
+  const card = page.locator(".album-card").filter({ hasText: "菜单测试" });
+  await card.getByLabel("更多操作").click();
+  const menu = page.locator(".photo-menu");
+  await expect(menu.getByText("删除相册")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await card.click({ button: "right" });
+  await menu.getByText("重命名、移动或排序").click();
+  await page.getByPlaceholder("名称").fill("已改名");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.getByText("时间轴", { exact: true }).click();
+  await expect(
+    page.locator(".album-card").filter({ hasText: "已改名" }),
+  ).toBeVisible();
+  const tile = page.getByLabel("查看资产").first();
+  await tile.click({ button: "right" });
+  await expect(menu.getByText("移到云端回收站")).toBeVisible();
+  await menu.getByText("查看详情与下载").click();
+  await expect(page.locator("dialog[open]")).toBeVisible();
+});

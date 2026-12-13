@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, nextTick } from "vue";
 import {
   useInfiniteQuery,
   useQuery,
@@ -98,7 +98,41 @@ watch([focus, mode, selecting], () => {
   picked.value = [];
   destination.value = "";
 });
+const managing = ref(false);
+const popup = ref<HTMLElement>(),
+  menuCollection = ref<Collection>(),
+  menuAsset = ref<Asset>();
+async function showMenu(event: MouseEvent, c?: Collection, item?: Asset) {
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  menuCollection.value = c;
+  menuAsset.value = item;
+  await nextTick();
+  const el = popup.value!;
+  el.showPopover();
+
+  const x = event.clientX || box?.left || 8,
+    y = event.clientY || box?.bottom || 8;
+  el.style.left =
+    Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)) + "px";
+  el.style.top =
+    Math.max(8, Math.min(y, innerHeight - el.offsetHeight - 8)) + "px";
+  el.querySelector("button")?.focus();
+}
+function enter(c: Collection) {
+  focus.value = c.id;
+  search.value = "";
+  if (c.kind === "album") managing.value = false;
+}
+async function quick(action: string) {
+  const item = menuAsset.value!;
+  if (action === "select") {
+    selecting.value = true;
+    await nextTick();
+    picked.value = [item];
+  } else await batch(action, [item]);
+}
 function browse(next: string) {
+  managing.value = false;
   focus.value = "";
   mode.value = next;
   selecting.value = next === "trash";
@@ -111,15 +145,13 @@ async function choose(item: Asset) {
   else if (picked.value.length < 500) picked.value.push(item);
   else throw Error("每次最多选择 500 项");
 }
-async function batch(action: string) {
+async function batch(action: string, items = picked.value) {
   const dest = editable.value.find((c) => c.id === destination.value);
   const from = action === "add" ? dest : selected.value;
   if (
     action === "purge" &&
     !confirm(
-      "永久删除选中的 " +
-        picked.value.length +
-        " 项及其全部历史版本？无法撤销。",
+      "永久删除选中的 " + items.length + " 项及其全部历史版本？无法撤销。",
     )
   )
     return;
@@ -127,7 +159,7 @@ async function batch(action: string) {
     action === "trash" &&
     !confirm(
       "将选中的 " +
-        picked.value.length +
+        items.length +
         " 项从所有相册移到云端回收站？手机原件保留。",
     )
   )
@@ -140,7 +172,7 @@ async function batch(action: string) {
     "POST",
     {
       action,
-      items: picked.value.map(({ id, revision }) => ({ id, revision })),
+      items: items.map(({ id, revision }) => ({ id, revision })),
       album: from?.id,
       revision: from?.revision,
       target: dest?.id,
@@ -152,8 +184,7 @@ async function batch(action: string) {
   picked.value = [];
   await refresh();
 }
-async function copyAlbum() {
-  const item = selected.value!;
+async function copyAlbum(item = selected.value!) {
   const title = prompt("独立云端副本的名称", item.title);
   if (!title?.trim()) return;
   const copy = await api<Collection>(
@@ -166,6 +197,7 @@ async function copyAlbum() {
     },
   );
   await refresh();
+  managing.value = false;
   focus.value = copy.id;
 }
 async function automatic() {
@@ -315,7 +347,7 @@ async function save() {
   );
   editor.value?.close();
   await refresh();
-  focus.value = row.id;
+  enter(row);
 }
 async function remove(c: Collection) {
   // 文件夹删除不会连带删除子项。客户端先明确提示，服务端仍会以 409 兜底。
@@ -363,8 +395,19 @@ async function favorite() {
 <template>
   <section>
     <div class="toolbar">
-      <button :class="{ primary: !focus && !mode }" @click="browse('')">
-        时间轴
+      <button
+        :class="{ primary: !managing && !focus && !mode }"
+        @click="browse('')"
+      >
+        时间轴</button
+      ><button
+        :class="{ primary: managing }"
+        @click="
+          browse('');
+          managing = true;
+        "
+      >
+        相册管理
       </button>
       <button
         :class="{ primary: mode === 'favorite' }"
@@ -418,28 +461,39 @@ async function favorite() {
         </button></template
       >
     </div>
+    <template v-if="managing"
+      ><h2>相册管理</h2>
+      <p>点击相册或文件夹打开，使用「⋯」或右键管理。手机来源只读。</p>
+      <p v-if="!entries.length">暂无相册或文件夹</p></template
+    >
     <div v-if="!album && !mode" class="albums">
-      <button
+      <div
+        class="album-card"
         v-for="c in entries"
         :key="c.id"
-        @click="
-          focus = c.id;
-          search = '';
-        "
+        @contextmenu.prevent="showMenu($event, c)"
       >
-        <Media
-          v-if="c.cover"
-          :key="c.cover"
-          :path="'/assets/' + c.cover"
-        /><component v-else :is="c.kind === 'folder' ? Folder : Images" />{{
-          c.title
-        }}<small v-if="c.kind === 'album'">{{ c.asset_count }} 项</small
-        ><small>{{
-          cloud(c) ? "云端" : c.removed ? "来源已移除" : "来源只读"
-        }}</small>
-      </button>
+        <button @click="enter(c)">
+          <Media
+            v-if="c.cover"
+            :key="c.cover"
+            :path="'/assets/' + c.cover"
+          /><component v-else :is="c.kind === 'folder' ? Folder : Images" />{{
+            c.title
+          }}<small v-if="c.kind === 'album'">{{ c.asset_count }} 项</small
+          ><small>{{
+            cloud(c) ? "云端" : c.removed ? "来源已移除" : "来源只读"
+          }}</small></button
+        ><button
+          aria-label="更多操作"
+          :title="c.title + ' · 更多操作'"
+          @click="showMenu($event, c)"
+        >
+          ⋯
+        </button>
+      </div>
     </div>
-    <template v-if="selected?.kind !== 'folder'">
+    <template v-if="!managing && selected?.kind !== 'folder'">
       <div class="toolbar">
         <template v-if="album && selected"
           >{{ selected.asset_count }} 项 · {{ selected.video_count }} 个视频
@@ -534,6 +588,7 @@ async function favorite() {
               selecting ? picked.some((v) => v.id === item.id) : undefined
             "
             aria-label="查看资产"
+            @contextmenu.prevent="showMenu($event, undefined, item)"
           >
             <Media
               :path="'/assets/' + item.id"
@@ -675,9 +730,91 @@ async function favorite() {
         >
       </template>
     </dialog>
+    <div
+      ref="popup"
+      popover="auto"
+      class="photo-menu"
+      @click="popup?.hidePopover()"
+    >
+      <template v-if="menuCollection">
+        <button @click="enter(menuCollection)">打开</button>
+        <template v-if="cloud(menuCollection)">
+          <button @click="edit(menuCollection.kind, menuCollection)">
+            重命名、移动或排序
+          </button>
+          <button class="danger" @click="guard(() => remove(menuCollection!))">
+            删除{{ menuCollection.kind === "folder" ? "文件夹" : "相册" }}
+          </button>
+        </template>
+        <button
+          v-if="menuCollection.kind === 'album'"
+          @click="guard(() => copyAlbum(menuCollection!))"
+        >
+          复制到云端
+        </button>
+      </template>
+      <template v-else-if="menuAsset">
+        <template v-if="trash">
+          <button @click="guard(() => quick('restore'))">恢复</button>
+          <button class="danger" @click="guard(() => quick('purge'))">
+            永久删除
+          </button>
+        </template>
+        <template v-else>
+          <button @click="guard(() => open(menuAsset!))">查看详情与下载</button>
+          <button
+            @click="
+              guard(() =>
+                quick(menuAsset!.favorite ? 'unfavorite' : 'favorite'),
+              )
+            "
+          >
+            {{ menuAsset.favorite ? "取消收藏" : "收藏" }}
+          </button>
+          <button @click="guard(() => quick('select'))">选择目标相册…</button>
+          <template v-if="album && selected && cloud(selected)">
+            <button @click="guard(() => quick('cover'))">设为封面</button>
+            <button @click="guard(() => quick('order'))">调整顺序</button>
+            <button @click="guard(() => quick('remove'))">移出当前相册</button>
+          </template>
+          <button class="danger" @click="guard(() => quick('trash'))">
+            移到云端回收站
+          </button>
+        </template></template
+      >
+    </div>
   </section>
 </template>
 <style scoped>
+.album-card {
+  display: flex;
+  max-width: 100%;
+  gap: 2px;
+}
+.album-card button:first-child {
+  min-width: 0;
+}
+.photo-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid #d9e2e2;
+  border-radius: 14px;
+  box-shadow: 0 8px 32px #15353626;
+  max-height: calc(100dvh - 16px);
+}
+.photo-menu button {
+  width: 100%;
+  justify-content: flex-start;
+  display: flex;
+  background: white;
+}
+.photo-menu button:hover,
+.photo-menu button:focus-visible {
+  background: #eef5f4;
+}
+
 .albums .media {
   width: 48px;
   flex: none;
