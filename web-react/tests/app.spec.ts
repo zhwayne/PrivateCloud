@@ -232,13 +232,30 @@ test("页面标题与跳到主要内容", async ({ page }) => {
   await expect(page).toHaveTitle("设置 · PrivateCloud");
 
   await page.goto("/files");
+  await page.waitForTimeout(400);
+  await page.keyboard.press("Tab");
   const skip = page.getByRole("link", { name: "跳到主要内容" });
-  await skip.focus();
   await expect(skip).toBeFocused();
   await expect(skip).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.locator("#main-content")).toBeFocused();
   await expect(page).toHaveURL(/#main-content$/);
+});
+
+test("未知路径显示 404 并可返回文件", async ({ page }) => {
+  await enter(page);
+  await page.goto("/unknown-route");
+  await expect(page.getByText("页面不存在", { exact: true })).toBeVisible();
+  await expect(page).toHaveTitle("页面不存在 · PrivateCloud");
+  await page.getByRole("button", { name: "返回文件" }).click();
+  await expect(page).toHaveURL(/\/files$/);
+});
+
+test("登录页标题", async ({ page }) => {
+  await page.context().clearCookies();
+  await page.goto("/login");
+  await expect(page).toHaveTitle("登录 · PrivateCloud");
+  await expect(page.getByRole("button", { name: "登录" })).toBeVisible();
 });
 
 test("全局搜索与深浅色切换", async ({ page }) => {

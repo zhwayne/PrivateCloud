@@ -24,7 +24,7 @@ export function AppShell() {
     recent: "最近",
     settings: "设置",
   };
-  useDocumentTitle(pageTitles[segment] ?? "文件");
+  useDocumentTitle(pageTitles[segment] ?? "页面不存在");
 
   // 全局搜索快捷键；输入框内同样可用，避免用户先退出编辑。
   useEffect(() => {
