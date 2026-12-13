@@ -117,3 +117,18 @@ GET /assets 保留原参数，新增 q（当前版本文件名或说明，ASCII 
 
 - POST /photo-actions 的 create_album 传 title 和 items，在根目录建云端相册并按提交顺序追加成员，返回 album（ID）和 count。任一项过期或不存在则创建与加入同时回滚。
 - GET /assets 增加 subtype（screenshot、panorama、burst，只匹配 JSON 布尔真）、min_pixels（正整数，宽乘高）、near（纬度,经度，两轴各 ±0.1°，支持跨日期变更线）。无位置或尺寸的资产不匹配对应条件。坐标窗口不等价于地名检索或固定距离半径。手机上传 metadata 增加同名布尔字段，不上传连拍标识。旧资产不触发强制重新上传。
+
+### 声明式批量选择
+
+`GET /photo-selection` 与 `POST /photo-selection` 共用同一批查询参数作为作用域：`album`、`q`、`kind`、`subtype`、`source`、`near`、`min_bytes`、`min_pixels`、`extension`、`from`、`until`、`trash`、`favorite`、`hidden`、`archived`、`duplicates`、`unfiled`、`sort`。选择本身通过 `sel` 传 JSON 文本，或 `POST` 请求体的 `selection` 字段传同一结构。
+
+```json
+{"all":true,"plus":[{"lo":"2021-01-01T00:00:00-07:00","hi":"2024-06-01T12:00:00-07:00"},{"from":1640995200,"to":1672531200}],"minus":[{"id":"abc"}]}
+```
+
+- `all` 表示作用域内全选；`plus` 与 `minus` 各最多 2000 条，三种条件互斥：`{id}` 单个资产、`{lo,hi}` 顺序键闭区间、`{from,to}` 拍摄时间半开区间（UTC 整秒）。`lo`/`hi` 显式为空串表示区间端点是空顺序键，用于没有拍摄时间的资产；缺字段与空串含义不同，混填或 `lo>hi` 返回 422。
+- `GET` 返回 `{count,snapshot}`。`snapshot` 是作用域成员数与 revision 合计的 SHA-256，不含选择。
+- `POST` 请求体 `{action,count,snapshot,selection|exclude}`，动作同 `/photo-actions` 的批量集合，另加 add 与 remove（需 `target`/`target_revision` 或 `album`）。提交时先比 `snapshot` 再比 `count`，不匹配返回 412 要求重新统计；事务内物化选择后执行单条更新，影响行数不符即回滚。支持 `Idempotency-Key`。
+- 旧客户端提交 `exclude` 数组且不带 `selection` 时按「全选减去排除项」解释，保持 v1 兼容；新客户端应提交 `selection`。
+- `GET /photo-selection/export` 用同一 `sel` 流式返回 zip，单次上限 200000 项，重名文件加序号后缀，单文件流式写入不占内存。
+- `GET /assets` 增加 `order_key`（时间轴为有效时间文本，相册为 10 位位置）与 `seek`（按 `order_key` 定位一页，不返回该键之前的数据，配合 `sort` 决定方向）。`seek` 与 `cursor` 互斥，相册内不支持。
