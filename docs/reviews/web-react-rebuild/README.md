@@ -51,7 +51,7 @@
 - 规模：1 万/5 万/10 万项共享原件下，生产构建 DOM 408、挂载照片 78、首屏 177/74/55 ms、堆约 14–21 MB；开发服务器对照见[性能记录](../../quality-review/web-react/performance.md)。
 - 视觉收尾：品牌色令牌挂到 `body` 修正 Semi 默认蓝；工具栏中性化；相册文件夹卡与设置分区统一；PDF 顶部裁切修复；补 1024 宽度与 PDF 截图（共 31 张）。
 - 功能补充：文件夹上传保留层级（同层目录并发共享创建）、搜索滚动续页、装饰图标 aria-hidden；Playwright 增至 6 项（文件夹上传、读取失败重试）。
-- 相册：详情选择支持「移动到相册…」，服务端 `move` 动作在同一事务校验当前册与目标册版本，任一项过期整批回滚；新增 Playwright 场景验证成员从源册消失并出现在目标册。
+- 相册：详情选择支持「移动到相册…」，服务端 `move` 动作在同一事务校验当前册与目标册版本，任一项过期整批回滚；新增 Playwright 场景验证成员从源册消失并出现在目标册，截图 `33-album-move.png`。
 - 传输：新增下载任务，Chromium 通过 File System Access API 流式写入并显示真实字节/速度/结果，可取消与重试；文件、zip 导出、照片导出与原件下载统一进入面板；不支持时回退原生下载并说明没有进度。面板区分上传/下载，失败任务保留。Playwright 增至 7 项（内存写入器验证任务完成与字节数），截图 `32-download-task.png`。
 - 无障碍：弱提示文字对比度提升到亮色约 4.8:1、暗色约 5.6:1；装饰图标 aria-hidden；文件列表、照片/相册网格与回收站支持方向键/Home/End/空格。新增 axe-core WCAG 2.0–2.2 A/AA 自动审查，主要页面与登录页 serious/critical 违规为 0；期间修正文件行按钮语义、照片按钮/复选框语义、侧栏搜索与账户名称、磁盘进度条命名。Playwright 增至 11 项，固定由测试自启隔离服务与 Vite。读屏实测仍未做。
 
@@ -64,7 +64,7 @@
 - 构建关闭 source map，前端产物约 3.1 MB。
 - 旧 Vue 工程已删除，隔离夹具移到 `web-react/scripts/lib/harness.mjs`；规模脚本与截图脚本均可在新工程独立运行。回退使用 `privatecloud:rollback-vue-2e8b6cc5` 或 Git 历史。
 - iPhone 兼容：服务端改动后用 `python3 ios/verify.py` 新建隔离模拟器，17 项 XCTest 与 2 项 XCUITest 通过；本次服务端未改设备端点或数据模型，真机与旧系统仍未验证。
-- 仓库级复核：`bash scripts/verify-macos.sh` 在隔离临时目录完成 gofmt、go vet、Go 全量与竞态、TLS/启动/备份恢复、Web `npm ci`、Vitest 14 项、构建与 Playwright 10 项，退出码 0。
+- 仓库级复核：`bash scripts/verify-macos.sh` 在隔离临时目录完成 gofmt、go vet、Go 全量与竞态、TLS/启动/备份恢复、Web `npm ci`、Vitest 14 项、构建与 Playwright 12 项，退出码 0。
 
 ### 下一步
 

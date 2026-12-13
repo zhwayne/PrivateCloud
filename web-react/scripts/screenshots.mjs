@@ -365,6 +365,13 @@ try {
   await page.getByText("海岸旅行").first().click();
   await page.waitForTimeout(900);
   await shot("16-album-detail.png");
+  await page.getByRole("button", { name: "选择", exact: true }).click();
+  await page.locator('[data-photo-tile]').first().click();
+  await page.getByRole("button", { name: "更多操作" }).click();
+  await page.getByRole("menuitem", { name: "移动到相册…" }).click();
+  await page.waitForTimeout(500);
+  await shot("33-album-move.png");
+  await page.keyboard.press("Escape");
 
   // 限速上传，截取传输面板与任务页的真实进度。
   const cdp = await context.newCDPSession(page);

@@ -63,6 +63,7 @@ export function AlbumPage() {
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [error, setError] = useState("");
 
   const album = useQuery({
@@ -269,7 +270,10 @@ export function AlbumPage() {
         <Dropdown.Item
           icon={<IconImage aria-hidden />}
           disabled={!single}
-          onClick={() => void setCover()}
+          onClick={() => {
+            setMoreOpen(false);
+            void setCover();
+          }}
         >
           设为封面
         </Dropdown.Item>
@@ -277,17 +281,39 @@ export function AlbumPage() {
       {!readOnly ? (
         <Dropdown.Item
           disabled={!selection.count || selectedAssets.length === 0}
-          onClick={() => setMoveOpen(true)}
+          onClick={() => {
+            setMoreOpen(false);
+            setMoveOpen(true);
+          }}
         >
           移动到相册…
         </Dropdown.Item>
       ) : null}
-      <Dropdown.Item onClick={() => void act("archive", "已归档")}>归档</Dropdown.Item>
-      <Dropdown.Item onClick={() => void act("unarchive", "已取消归档")}>
+      <Dropdown.Item
+        onClick={() => {
+          setMoreOpen(false);
+          void act("archive", "已归档");
+        }}
+      >
+        归档
+      </Dropdown.Item>
+      <Dropdown.Item
+        onClick={() => {
+          setMoreOpen(false);
+          void act("unarchive", "已取消归档");
+        }}
+      >
         取消归档
       </Dropdown.Item>
       <Dropdown.Divider />
-      <Dropdown.Item onClick={() => selection.reset()}>清除选择</Dropdown.Item>
+      <Dropdown.Item
+        onClick={() => {
+          setMoreOpen(false);
+          selection.reset();
+        }}
+      >
+        清除选择
+      </Dropdown.Item>
     </Dropdown.Menu>
   );
 
@@ -337,7 +363,13 @@ export function AlbumPage() {
       >
         <span className={styles.actionText}>删除</span>
       </Button>
-      <Dropdown trigger="click" position="bottomRight" render={moreMenu}>
+      <Dropdown
+        trigger="click"
+        position="bottomRight"
+        visible={moreOpen}
+        onVisibleChange={setMoreOpen}
+        render={moreMenu}
+      >
         <Button theme="borderless" icon={<IconMore aria-hidden />} aria-label="更多操作" />
       </Dropdown>
     </div>
