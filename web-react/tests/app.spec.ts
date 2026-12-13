@@ -188,6 +188,35 @@ test("读取失败显示错误与重试而不是空库", async ({ page }) => {
   });
 });
 
+test("文件列表方向键移动焦点与选择", async ({ page }) => {
+  await enter(page);
+  await page.goto("/files");
+  const rows = page.getByRole("row");
+  await expect(rows.first()).toBeVisible();
+  await rows.first().click();
+  await page.keyboard.press("ArrowDown");
+  await expect(rows.nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowUp");
+  await expect(rows.first()).toHaveAttribute("aria-selected", "true");
+});
+
+test("会话失效回到登录页", async ({ page }) => {
+  await enter(page);
+  await page.route("**/api/v1/nodes?**", (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({
+        error: { code: "unauthorized", message: "登录已失效" },
+      }),
+    }),
+  );
+  await page.goto("/files");
+  await page.waitForURL("**/login", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "登录" })).toBeVisible();
+  await page.unroute("**/api/v1/nodes?**");
+});
+
 test("全局搜索与深浅色切换", async ({ page }) => {
   await enter(page);
   await page.keyboard.press("Meta+k");

@@ -117,6 +117,7 @@ export function FilesPage() {
   const [dialogError, setDialogError] = useState("");
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const dragIds = useRef<string[]>([]);
   const dragDepth = useRef(0);
@@ -190,6 +191,7 @@ export function FilesPage() {
     setSelected(new Set());
     anchorIndex.current = null;
     setPreviewId(null);
+    setFocusIndex(null);
   }, [parent, sort]);
 
   // 数据刷新后剔除已不存在的选择项。
@@ -576,6 +578,18 @@ export function FilesPage() {
     setDropTarget(null);
   };
 
+  // 方向键移动焦点：先确保虚拟列表滚动到目标行，再聚焦对应 DOM。
+  useEffect(() => {
+    if (focusIndex === null) return;
+    listVirtualizer.scrollToIndex(focusIndex, { align: "auto" });
+    const timer = setTimeout(() => {
+      document
+        .querySelector<HTMLElement>(`[data-row-index="${focusIndex}"]`)
+        ?.focus();
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [focusIndex, listVirtualizer]);
+
   const submitDialog = async (value: string) => {
     setDialogError("");
     if (dialog?.type === "new-folder") {
@@ -931,8 +945,18 @@ export function FilesPage() {
                       <div
                         className={styles.rowInner}
                         role="row"
-                        tabIndex={0}
+                        tabIndex={
+                          focusIndex === null
+                            ? virtualRow.index === 0
+                              ? 0
+                              : -1
+                            : focusIndex === virtualRow.index
+                              ? 0
+                              : -1
+                        }
+                        data-row-index={virtualRow.index}
                         aria-selected={selected.has(node.id)}
+                        onFocus={() => setFocusIndex(virtualRow.index)}
                         draggable
                         data-drop={dropTarget === node.id}
                         onDragStart={(event) => startDrag(event, node)}
@@ -953,6 +977,24 @@ export function FilesPage() {
                             event.preventDefault();
                             toggleCheck(node);
                           }
+                          const moves: Record<string, number | undefined> = {
+                            ArrowDown: virtualRow.index + 1,
+                            ArrowUp: virtualRow.index - 1,
+                            Home: 0,
+                            End: items.length - 1,
+                          };
+                          const next = moves[event.key];
+                          if (next === undefined) return;
+                          event.preventDefault();
+                          const bounded = Math.max(
+                            0,
+                            Math.min(items.length - 1, next),
+                          );
+                          const target = items[bounded];
+                          if (!target) return;
+                          setFocusIndex(bounded);
+                          setSelected(new Set([target.id]));
+                          anchorIndex.current = bounded;
                         }}
                       >
                         <span

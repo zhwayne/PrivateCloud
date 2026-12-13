@@ -34,7 +34,7 @@ body {
   --pc-line-strong: rgba(24, 28, 38, 0.14);
   --pc-text: #1a1c22;
   --pc-text-2: #5c6270;
-  --pc-text-3: #8a909c;
+  --pc-text-3: #6b7280;
   --pc-text-invert: #ffffff;
   --pc-accent: #2b5ce6;
   --pc-accent-text: #1f4fd8;
@@ -106,7 +106,7 @@ body[theme-mode="dark"] {
   --pc-line-strong: rgba(255, 255, 255, 0.15);
   --pc-text: #e9ebef;
   --pc-text-2: #a0a6b3;
-  --pc-text-3: #757b88;
+  --pc-text-3: #8a909c;
   --pc-text-invert: #ffffff;
   --pc-accent: #4f80ff;
   --pc-accent-text: #8fa9ff;
