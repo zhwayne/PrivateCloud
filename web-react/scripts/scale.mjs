@@ -18,6 +18,7 @@ import {
 
 const WEB = process.env.PC_SCALE_WEB ?? "";
 const SOAK_SECONDS = Number(process.env.PC_SCALE_SOAK ?? 0);
+const COLD_CACHE = process.env.PC_SCALE_COLD === "1";
 const sizes = (process.env.PC_SCALE_SIZES ?? "10000")
   .split(",")
   .map(Number)
@@ -66,6 +67,9 @@ try {
   const db = path.join(server.tmp, sub[0], "root/db/cloud.sqlite");
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  const coldSize = COLD_CACHE ? sizes[0] : undefined;
 
   for (const size of sizes) {
     execFileSync("python3", [
@@ -93,6 +97,10 @@ print(db.execute("select count(*) from asset where trashed=0").fetchone()[0])`,
       String(size),
     ]);
 
+    if (size === coldSize) {
+      await cdp.send("Network.clearBrowserCache");
+      await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    }
     await page.goto("about:blank");
     const start = Date.now();
     await page.goto(web + "/photos");
@@ -169,7 +177,18 @@ print(db.execute("select count(*) from asset where trashed=0").fetchone()[0])`,
         tilesMax: Math.max(...samples.map((sample) => sample.tiles)),
       };
     }
-    const row = { size, firstPaint, diskKiB, ...stats, server: serverPs, soak };
+    const row = {
+      size,
+      firstPaint,
+      diskKiB,
+      ...stats,
+      server: serverPs,
+      soak,
+      coldCache: size === coldSize,
+    };
+    if (size === coldSize) {
+      await cdp.send("Network.setCacheDisabled", { cacheDisabled: false });
+    }
     report.push(row);
     console.log(JSON.stringify(row));
   }
