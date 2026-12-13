@@ -103,6 +103,7 @@ final class Tile: UICollectionViewCell {
   let image = UIImageView()
   let badge = UILabel()
   let play = UIImageView()
+  let check = UIImageView()
   var task: Task<Void, Never>?
   var itemID = ""
   override init(frame: CGRect) {
@@ -131,6 +132,16 @@ final class Tile: UICollectionViewCell {
     badge.clipsToBounds = true
     badge.isHidden = true
     contentView.addSubview(badge)
+    // 选择态同时用勾选形状和描边表达，避免只靠颜色区分。
+    check.image = UIImage(
+      systemName: "checkmark.circle.fill",
+      withConfiguration: UIImage.SymbolConfiguration(paletteColors: [.white, .systemIndigo]))
+    check.contentMode = .scaleAspectFit
+    check.layer.shadowColor = UIColor.black.cgColor
+    check.layer.shadowOpacity = 0.4
+    check.layer.shadowRadius = 2
+    check.isHidden = true
+    contentView.addSubview(check)
     isAccessibilityElement = true
     accessibilityTraits = .button
   }
@@ -147,6 +158,7 @@ final class Tile: UICollectionViewCell {
     badge.frame = CGRect(
       x: contentView.bounds.maxX - width - 6, y: contentView.bounds.maxY - height - 6, width: width,
       height: height)
+    check.frame = CGRect(x: contentView.bounds.maxX - 34, y: 6, width: 28, height: 28)
   }
   override func prepareForReuse() {
     super.prepareForReuse()
@@ -159,6 +171,12 @@ final class Tile: UICollectionViewCell {
     image.contentMode = .center
     badge.isHidden = true
     play.isHidden = true
+    mark(false)
+  }
+  func mark(_ on: Bool) {
+    check.isHidden = !on
+    layer.borderWidth = on ? 3 : 0
+    layer.borderColor = UIColor.systemIndigo.cgColor
   }
   func placeholder(_ video: Bool) {
     image.contentMode = .center
@@ -274,14 +292,15 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     let trash = filter == "trash"
     let editable = info.string("source").hasPrefix("cloud:")
     var actions = [UIAction]()
-    func add(_ title: String, _ icon: String, _ name: String) {
-      actions.append(action(title, icon) { [weak self] in self?.applyBatch(name) })
+    func add(_ title: String, _ icon: String, _ name: String, destructive: Bool = false) {
+      actions.append(
+        action(title, icon, destructive: destructive) { [weak self] in self?.applyBatch(name) })
     }
     if selecting {
       navigationItem.prompt = "已选 \(chosen.count) 项"
       if trash {
         add("恢复", "arrow.uturn.backward", "restore")
-        add("永久删除", "trash", "purge")
+        add("永久删除", "trash", "purge", destructive: true)
       } else {
         add("加入相册", "plus", "add")
         if editable {
@@ -467,8 +486,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     let video = item.string("kind") == "video"
     cell.configure(item, video: video)
     let marked = chosen.contains { $0.string("id") == item.string("id") }
-    cell.layer.borderWidth = marked ? 4 : 0
-    cell.layer.borderColor = UIColor.systemIndigo.cgColor
+    cell.mark(marked)
     cell.accessibilityTraits = marked ? [.button, .selected] : .button
     if selecting { cell.accessibilityHint = "点按切换选择" }
     let id = item.string("id")
@@ -651,7 +669,8 @@ final class Albums: List, UISearchResultsUpdating {
                   }
                 },
                 action("移动", "folder") { [weak self] in self?.move(item, folder) },
-                action("删除", "trash") { [weak self] in self?.remove(item, folder) },
+                action("删除", "trash", destructive: true) { [weak self] in self?.remove(item, folder)
+                },
               ])
               : (!folder && self.pick == nil
                 ? UIMenu(children: [

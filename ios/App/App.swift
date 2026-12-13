@@ -317,11 +317,19 @@ enum CloudIcon {
   ]
   static func image(_ symbol: String, selected: Bool = false) -> UIImage? {
     if symbol == "icloud.and.arrow.up" { return UIImage(named: "CloudUpload") }
+    // 只有切换态图标才配有 Filled 变体，动作类图标（如删除）只有 Outline。
+    // 缺失时回退到 Outline，避免选中语义把资源图标悄悄降级成系统符号。
+    let filled = selected || symbol == "folder.fill"
     if let name = assets[symbol],
-      let image = UIImage(
-        named: name + (selected || symbol == "folder.fill" ? "Filled" : "Outline"))
+      let image = UIImage(named: name + (filled ? "Filled" : "Outline"))
+        ?? UIImage(named: name + "Outline")
     {
-      return image
+      // 个别矢量图标的透明边界不同，统一到 24 点，避免列表内图标大小不一。
+      let size = CGSize(width: 24, height: 24)
+      guard image.size != size else { return image }
+      return UIGraphicsImageRenderer(size: size).image { _ in
+        image.draw(in: CGRect(origin: .zero, size: size))
+      }.withRenderingMode(.alwaysTemplate)
     }
     return UIImage(systemName: symbol)
   }
@@ -446,8 +454,12 @@ class List: UITableViewController {
     if row.toggle == nil { row.action() }
   }
 }
-func action(_ text: String, _ icon: String, _ work: @escaping () -> Void) -> UIAction {
-  UIAction(title: text, image: CloudIcon.image(icon)) { _ in work() }
+func action(
+  _ text: String, _ icon: String, destructive: Bool = false, _ work: @escaping () -> Void
+) -> UIAction {
+  UIAction(title: text, image: CloudIcon.image(icon), attributes: destructive ? .destructive : []) {
+    _ in work()
+  }
 }
 final class Preview: QLPreviewController, QLPreviewControllerDataSource {
   var file: URL!

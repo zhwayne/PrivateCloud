@@ -7,7 +7,7 @@ import XCTest
 
 final class CloudTests: XCTestCase {
   @MainActor func testInterfaceAssets() throws {
-    for symbol in ["folder", "photo.stack", "gearshape"] {
+    for symbol in ["folder", "photo.stack", "gearshape", "trash"] {
       for selected in [false, true] {
         let icon = try XCTUnwrap(CloudIcon.image(symbol, selected: selected))
         XCTAssertFalse(icon.isSymbolImage)
@@ -19,6 +19,15 @@ final class CloudTests: XCTestCase {
     XCTAssertLessThan(tile.image.alpha, 1)
     tile.isHighlighted = false
     XCTAssertEqual(tile.image.alpha, 1)
+    // 选择态同时有勾选形状和描边，非仅颜色；破坏性菜单使用系统属性。
+    tile.mark(true)
+    XCTAssertFalse(tile.check.isHidden)
+    XCTAssertEqual(tile.layer.borderWidth, 3)
+    tile.mark(false)
+    XCTAssertTrue(tile.check.isHidden)
+    XCTAssertEqual(tile.layer.borderWidth, 0)
+    let destructive = action("删除", "trash", destructive: true) {}
+    XCTAssertTrue(destructive.attributes.contains(.destructive))
   }
 
   @MainActor func testLegacyEmptyBackground() throws {
