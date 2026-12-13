@@ -27,6 +27,16 @@
 - UI 前读 apple-design，优先通过 reicon MCP 选图标并核验许可，配合 SF Symbols。逐页在不同尺寸和深浅模式截图复查、修正、复测，保留隔离样本截图。工具不可用须记录。
 - 传输与备份独立于页面。Keychain 保管凭证，禁止绕过 TLS。原件按资源校验，完整提交以服务器为准，有限授权和缺失不推断删除。只用合成图库测试。
 
+## Web 开发
+
+- 2026-12-13 用户确认 Web 端商业级重构。核心技术体系固定为 React + TypeScript strict + Vite + Semi Design，按 [任务书](docs/web-react-rebuild.md) 重新设计产品，不以旧 UI 兼容或代码复用率为目标。迁移期新代码只写入 `web-react/`，不再给旧 Vue 增加功能；切换部署并完成后才删除 `web/`。
+- 设计令牌与信息架构见 [Web 设计系统](docs/web-react-design.md)。颜色、圆角、间距、阴影只能来自 `tokens.css` 与 Semi 语义变量，禁止在组件里散落颜色值；新增表面令牌时同时提供深浅两套。
+- 先查 Semi 官方文档再写组件。Layout、Button、Input、Modal、SideSheet、Dropdown、Tree、Table、DatePicker、Toast、Skeleton、Empty 等一律复用 Semi，不自建同类基础控件，也不为还原旧版大量覆盖样式。自研只允许业务组合组件，并在审查记录里写明 Semi 的缺口。
+- React 19 入口必须最先导入 `@douyinfe/semi-ui/react19-adapter`；应用样式覆盖放在 Semi 组件样式之后。主题写入 `body[theme-mode=dark|light]`，日期与内置文案通过 `LocaleProvider` 使用 `zh_CN`。官方 MCP/Skills 不可用时如实记录，不假装调用。
+- 照片等大规模选择必须用服务端声明式选择 `{all, plus, minus}` 与 `snapshot`，不得退化为已加载 ID 集合，不得逐项请求模拟批量。文件列表暂按已加载项选择时，界面必须明确标注。全选、框选、Shift 连选、Esc、快捷键在弹窗打开时不得穿透。
+- 加载、空、错误、部分成功、网络中断、登录失效、412 范围变化必须分别呈现，读取失败不得显示成空库。图片预览收到 202 时按生成中重试，不上报虚假进度。可逆操作用轻量反馈，永久删除与清空回收站必须展示数量与不可逆风险。
+- 每完成一个页面或交互单元：运行真实浏览器，按 390/1024/1440 宽度和深浅模式截图，执行核心任务与键盘操作，检查空/异常状态，修复后复测并留档到 `docs/quality-review/`。`tsc --noEmit`、Vitest、构建与相关 Playwright 场景必须通过；修改服务端时补 Go 测试。未验证项写入 `docs/known-issues.md`。
+
 ## 商业级产品质量与 Definition of Done
 
 - 从用户任务、发生频率和出错代价决定优先级。先运行现状，记录关键路径和缺陷，以同类头部产品的操作效率、信息层级和视觉品质为基准，不照搬品牌和素材。

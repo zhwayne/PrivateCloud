@@ -1,0 +1,78 @@
+.wrapper {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--pc-radius-sm);
+  color: var(--pc-text-3);
+}
+
+.sm {
+  width: 20px;
+  height: 20px;
+  font-size: 15px;
+}
+
+.md {
+  width: 28px;
+  height: 28px;
+  font-size: 19px;
+}
+
+.lg {
+  width: 40px;
+  height: 40px;
+  font-size: 26px;
+}
+
+.folder {
+  color: #5b8def;
+}
+
+.image {
+  color: #2f9e6e;
+}
+
+.video {
+  color: #8a5cf6;
+}
+
+.audio {
+  color: #d97706;
+}
+
+.doc {
+  color: #3d74f5;
+}
+
+.archive {
+  color: #b07d3a;
+}
+
+.file {
+  color: var(--pc-text-3);
+}
+
+body[theme-mode="dark"] .folder {
+  color: #7fa4ff;
+}
+
+body[theme-mode="dark"] .image {
+  color: #56c596;
+}
+
+body[theme-mode="dark"] .video {
+  color: #ac8bff;
+}
+
+body[theme-mode="dark"] .audio {
+  color: #f0b45e;
+}
+
+body[theme-mode="dark"] .doc {
+  color: #7aa2ff;
+}
+
+body[theme-mode="dark"] .archive {
+  color: #d3a76b;
+}

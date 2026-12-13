@@ -276,8 +276,15 @@ func (r *Root) DualHandler(origin, dist, lanHost string) http.Handler {
 	s.registerBatch(m)
 	s.registerStorage(m)
 	if dist != "" {
-		m.Handle("GET /assets/", http.FileServer(http.Dir(dist)))
-		m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, filepath.Join(dist, "index.html")) })
+		// 深层前端路由回退到 index.html；未知 API 仍返回 JSON 404，不暴露页面。
+		pages := servePages(dist)
+		m.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				s.serve(func(*request) any { fail(404); return nil }, true)(w, r)
+				return
+			}
+			pages.ServeHTTP(w, r)
+		})
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if lanHost != "" && r.TLS != nil && r.Host != lanHost {

@@ -306,6 +306,8 @@ func (a *request) photoSelection() any {
 		}
 	}
 	if a.URL.Path == "/api/v1/photo-selection/export" {
+		// 回收站只允许预览：导出会把已删除的原件交给客户端，与恢复语义冲突。
+		require(q.Get("trash") != "1", 422)
 		return a.selectionExport(decodeSelection(q.Get("sel")))
 	}
 	if a.Method == http.MethodGet {

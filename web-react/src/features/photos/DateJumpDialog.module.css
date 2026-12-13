@@ -1,0 +1,16 @@
+.hint {
+  margin-bottom: 12px;
+  color: var(--pc-text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.latest {
+  margin-right: auto;
+}

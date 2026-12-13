@@ -1,0 +1,68 @@
+.wrapper {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  background: var(--pc-page);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.mark {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background:
+    radial-gradient(120% 120% at 30% 20%, #6f9bff 0%, transparent 55%),
+    var(--pc-accent);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.name {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--pc-text);
+}
+
+.spinner {
+  color: var(--pc-text-3);
+  font-size: 18px;
+}
+
+.error {
+  display: flex;
+  max-width: 340px;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+}
+
+.errorTitle {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.errorText {
+  color: var(--pc-text-2);
+  font-size: 13px;
+}
+
+.retry {
+  margin: 8px auto 0;
+  padding: 6px 14px;
+  border: 1px solid var(--pc-line-strong);
+  border-radius: var(--pc-radius-sm);
+  color: var(--pc-text);
+  font-size: 13px;
+}
+
+.retry:hover {
+  background: var(--pc-hover);
+}

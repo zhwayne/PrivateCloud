@@ -1,0 +1,186 @@
+import { NavLink } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import {
+  IconChevronLeft,
+  IconChevronRight,
+  IconExit,
+  IconMoon,
+  IconSun,
+  IconSunStroked,
+} from "@douyinfe/semi-icons";
+import { Dropdown } from "@douyinfe/semi-ui";
+import * as accounts from "@/api/accounts";
+import { formatBytes } from "@/lib/format";
+import { queryKeys } from "@/app/queryKeys";
+import { usePrefs, type ThemeMode } from "@/stores/prefs";
+import { useLogout, useSession } from "@/features/auth/session";
+import { navGroups } from "./nav";
+import styles from "./Sidebar.module.css";
+
+function StorageMeter() {
+  const status = useQuery({
+    queryKey: queryKeys.status,
+    queryFn: accounts.serverStatus,
+    staleTime: 60_000,
+  });
+  const data = status.data;
+  if (!data) {
+    return (
+      <div className={styles.storage}>
+        <div className={styles.storageHead}>
+          <span>存储空间</span>
+          <span className={styles.storageValue}>—</span>
+        </div>
+        <div className={styles.storageTrack} />
+      </div>
+    );
+  }
+  const used = Math.max(0, data.total - data.free);
+  const ratio = data.total > 0 ? used / data.total : 0;
+  return (
+    <div className={styles.storage} title={`磁盘已用 ${formatBytes(used)}`}>
+      <div className={styles.storageHead}>
+        <span>磁盘可用</span>
+        <span className={styles.storageValue}>{formatBytes(data.free)}</span>
+      </div>
+      <div className={styles.storageTrack}>
+        <div
+          className={[
+            styles.storageFill,
+            data.low_space ? styles.storageFillWarn : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          style={{ width: `${Math.min(100, Math.round(ratio * 100))}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+const themes: { value: ThemeMode; label: string; icon: React.ReactNode }[] = [
+  { value: "light", label: "浅色", icon: <IconSun /> },
+  { value: "dark", label: "深色", icon: <IconMoon /> },
+  { value: "system", label: "跟随系统", icon: <IconSunStroked /> },
+];
+
+function AccountMenu() {
+  const session = useSession().data;
+  const theme = usePrefs((state) => state.theme);
+  const setTheme = usePrefs((state) => state.setTheme);
+  const reset = usePrefs((state) => state.reset);
+  const logout = useLogout();
+  if (!session) return null;
+
+  const menu = (
+    <Dropdown.Menu>
+      <Dropdown.Title>外观</Dropdown.Title>
+      {themes.map((item) => (
+        <Dropdown.Item
+          key={item.value}
+          icon={item.icon}
+          active={theme === item.value}
+          onClick={() => setTheme(item.value)}
+        >
+          {item.label}
+        </Dropdown.Item>
+      ))}
+      <Dropdown.Divider />
+      <Dropdown.Item
+        icon={<IconExit />}
+        onClick={() => {
+          logout.mutate(undefined, { onSettled: reset });
+        }}
+      >
+        退出登录
+      </Dropdown.Item>
+    </Dropdown.Menu>
+  );
+
+  return (
+    <Dropdown trigger="click" position="topLeft" render={menu}>
+      <button type="button" className={styles.account} aria-label="账户菜单">
+        <span className={styles.avatar}>
+          {session.username.slice(0, 1) || "?"}
+        </span>
+        <span className={styles.accountText}>
+          <span className={styles.accountName}>{session.username}</span>
+          <span className={styles.accountRole}>
+            {session.role === "admin" ? "管理员" : "成员"}
+          </span>
+        </span>
+      </button>
+    </Dropdown>
+  );
+}
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+};
+
+export function Sidebar({ open, onClose }: Props) {
+  const collapsed = usePrefs((state) => state.sidebarCollapsed);
+  const toggle = usePrefs((state) => state.toggleSidebar);
+
+  return (
+    <>
+      {open ? (
+        <div className={styles.backdrop} onClick={onClose} aria-hidden />
+      ) : null}
+      <aside
+        className={styles.sidebar}
+        data-collapsed={collapsed}
+        data-open={open}
+      >
+        <div className={styles.brandRow}>
+          <div className={styles.brand}>
+            <span className={styles.mark} aria-hidden />
+            <span className={styles.name}>PrivateCloud</span>
+          </div>
+          <button
+            type="button"
+            className={styles.collapse}
+            onClick={toggle}
+            aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
+          >
+            {collapsed ? <IconChevronRight /> : <IconChevronLeft />}
+          </button>
+        </div>
+
+        <nav className={styles.nav} aria-label="主导航">
+          {navGroups.map((group) => (
+            <div key={group.title} className={styles.group}>
+              <div className={styles.groupTitle}>{group.title}</div>
+              {group.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  title={item.label}
+                  onClick={onClose}
+                  className={({ isActive }) =>
+                    [styles.item, isActive ? styles.active : ""]
+                      .filter(Boolean)
+                      .join(" ")
+                  }
+                >
+                  <span className={styles.icon}>{item.icon}</span>
+                  <span className={styles.label}>{item.label}</span>
+                  {item.badge ? (
+                    <span className={styles.badge}>{item.badge}</span>
+                  ) : null}
+                </NavLink>
+              ))}
+            </div>
+          ))}
+        </nav>
+
+        <div className={styles.bottom}>
+          <StorageMeter />
+          <AccountMenu />
+        </div>
+      </aside>
+    </>
+  );
+}

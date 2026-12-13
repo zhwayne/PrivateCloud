@@ -1,0 +1,125 @@
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Button, Input, Modal, Skeleton } from "@douyinfe/semi-ui";
+import { IconPlus, IconSearch } from "@douyinfe/semi-icons";
+import { assetPreviewUrl, listAlbums } from "@/api/photos";
+import type { Collection } from "@/api/types";
+import { queryKeys } from "@/app/queryKeys";
+import { formatCount } from "@/lib/format";
+import styles from "./AlbumPickerDialog.module.css";
+
+type Props = {
+  visible: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onPick: (album: Collection) => void;
+  onCreate: (title: string) => void;
+};
+
+export function AlbumPickerDialog({
+  visible,
+  busy,
+  onClose,
+  onPick,
+  onCreate,
+}: Props) {
+  const [query, setQuery] = useState("");
+  const [title, setTitle] = useState("");
+  const albums = useQuery({
+    queryKey: queryKeys.albums(),
+    queryFn: () => listAlbums(),
+    enabled: visible,
+    staleTime: 20_000,
+  });
+
+  const items = useMemo(() => {
+    const all = (albums.data?.items ?? []).filter(
+      (album) =>
+        album.kind === "album" &&
+        album.source.startsWith("cloud:") &&
+        !album.removed,
+    );
+    const needle = query.trim().toLowerCase();
+    return needle
+      ? all.filter((album) => album.title.toLowerCase().includes(needle))
+      : all;
+  }, [albums.data, query]);
+
+  return (
+    <Modal
+      visible={visible}
+      title="添加到相册"
+      onCancel={onClose}
+      width={480}
+      footer={null}
+    >
+      <div className={styles.create}>
+        <Input
+          value={title}
+          onChange={setTitle}
+          placeholder="新建相册名称"
+          prefix={<IconPlus />}
+          onEnterPress={() => {
+            if (!title.trim()) return;
+            onCreate(title.trim());
+            setTitle("");
+          }}
+        />
+        <Button
+          theme="solid"
+          type="primary"
+          disabled={!title.trim() || busy}
+          onClick={() => {
+            onCreate(title.trim());
+            setTitle("");
+          }}
+        >
+          新建
+        </Button>
+      </div>
+
+      <Input
+        value={query}
+        onChange={setQuery}
+        prefix={<IconSearch />}
+        placeholder="搜索相册"
+        className={styles.search}
+      />
+
+      <div className={styles.list}>
+        {albums.isPending ? (
+          <Skeleton placeholder={<Skeleton.Paragraph rows={4} />} loading />
+        ) : items.length === 0 ? (
+          <p className={styles.empty}>
+            {query ? "没有匹配的相册" : "还没有云端相册，可以在上方直接新建。"}
+          </p>
+        ) : (
+          items.map((album) => (
+            <button
+              key={album.id}
+              type="button"
+              className={styles.row}
+              disabled={busy}
+              onClick={() => onPick(album)}
+            >
+              <span className={styles.cover}>
+                {album.cover ? (
+                  <img src={assetPreviewUrl(album.cover, 320)} alt="" loading="lazy" />
+                ) : (
+                  <span className={styles.coverEmpty} />
+                )}
+              </span>
+              <span className={styles.meta}>
+                <span className={styles.name}>{album.title}</span>
+                <span className={styles.sub}>
+                  {formatCount(album.asset_count)}
+                  {album.video_count > 0 ? ` · ${album.video_count} 个视频` : ""}
+                </span>
+              </span>
+            </button>
+          ))
+        )}
+      </div>
+    </Modal>
+  );
+}

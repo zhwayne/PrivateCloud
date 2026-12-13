@@ -1,0 +1,464 @@
+.page {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.crumbs {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  font-size: 13px;
+}
+
+.crumbWrap {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+}
+
+.crumb {
+  max-width: 220px;
+  padding: 3px 5px;
+  overflow: hidden;
+  border-radius: 5px;
+  color: var(--pc-text-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.crumb:hover {
+  background: var(--pc-hover);
+  color: var(--pc-text);
+  text-decoration: none;
+}
+
+.crumbSep {
+  flex: none;
+  color: var(--pc-text-3);
+  font-size: 12px;
+}
+
+.currentCrumb {
+  max-width: 320px;
+  padding: 3px 5px;
+  overflow: hidden;
+  color: var(--pc-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selectionInfo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.selectionCount {
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.clearSelection {
+  padding: 3px 6px;
+  border-radius: 5px;
+  color: var(--pc-text-2);
+  font-size: 12.5px;
+}
+
+.clearSelection:hover {
+  background: var(--pc-hover);
+  color: var(--pc-text);
+}
+
+.actionGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.viewToggle {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-radius-sm);
+  background: var(--pc-surface);
+}
+
+.viewButton {
+  display: flex;
+  width: 26px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  color: var(--pc-text-3);
+  font-size: 15px;
+  transition:
+    background-color var(--pc-duration-fast) var(--pc-ease),
+    color var(--pc-duration-fast) var(--pc-ease);
+}
+
+.viewButton:hover {
+  background: var(--pc-hover);
+  color: var(--pc-text);
+}
+
+.viewButton[data-active="true"] {
+  background: var(--pc-surface-2);
+  color: var(--pc-text);
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+  outline: none;
+}
+
+.state {
+  display: flex;
+  min-height: 320px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 48px 24px;
+}
+
+.skeleton {
+  padding: 18px 24px;
+  opacity: 0.7;
+}
+
+.listHead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  height: 32px;
+  grid-template-columns: minmax(0, 1fr) 150px 100px;
+  gap: 8px;
+  align-items: center;
+  padding: 0 20px 0 46px;
+  border-bottom: 1px solid var(--pc-line);
+  background: var(--pc-page);
+  color: var(--pc-text-3);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.colTime,
+.colSize {
+  text-align: right;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 40px;
+  padding: 0 8px;
+}
+
+.rowInner {
+  display: grid;
+  height: 40px;
+  grid-template-columns: 28px minmax(0, 1fr) 150px 100px;
+  gap: 8px;
+  align-items: center;
+  padding: 0 8px 0 6px;
+  border-radius: var(--pc-radius-sm);
+  cursor: default;
+  outline: none;
+  user-select: none;
+  transition: background-color var(--pc-duration-fast) var(--pc-ease);
+}
+
+.row:hover .rowInner {
+  background: var(--pc-hover);
+}
+
+.row[data-selected="true"] .rowInner,
+.row[data-selected="true"] .rowInner:hover {
+  background: var(--pc-accent-soft);
+}
+
+.rowInner:focus-visible {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: -2px;
+}
+
+.checkbox {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--pc-line-strong);
+  border-radius: 4px;
+  background: transparent;
+  opacity: 0;
+  transition:
+    opacity var(--pc-duration-fast) var(--pc-ease),
+    background-color var(--pc-duration-fast) var(--pc-ease),
+    border-color var(--pc-duration-fast) var(--pc-ease);
+}
+
+.row:hover .checkbox,
+.checkbox[data-checked="true"] {
+  opacity: 1;
+}
+
+.checkbox[data-checked="true"] {
+  border-color: var(--pc-accent);
+  background: var(--pc-accent);
+}
+
+.checkbox[data-checked="true"]::after {
+  width: 8px;
+  height: 4px;
+  border-bottom: 1.6px solid #fff;
+  border-left: 1.6px solid #fff;
+  content: "";
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.nameCell {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.tinyThumb {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 4px;
+  background: var(--pc-surface-2);
+  object-fit: cover;
+}
+
+.name {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.time,
+.size {
+  overflow: hidden;
+  color: var(--pc-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.loadingRow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 100%;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  color: var(--pc-text-3);
+  font-size: 12px;
+}
+
+.grid {
+  position: relative;
+}
+
+.gridRow {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  left: 16px;
+  display: grid;
+}
+
+.gridLoader {
+  position: absolute;
+  top: 0;
+  right: 16px;
+  left: 16px;
+  display: flex;
+  height: 64px;
+  align-items: center;
+  justify-content: center;
+  color: var(--pc-text-3);
+  font-size: 12px;
+}
+
+.tile {
+  position: relative;
+  padding: 6px 6px 8px;
+  border-radius: 10px;
+  outline: none;
+  cursor: default;
+  user-select: none;
+  transition: background-color var(--pc-duration-fast) var(--pc-ease);
+}
+
+.tile:hover {
+  background: var(--pc-hover);
+}
+
+.tile[data-selected="true"],
+.tile[data-selected="true"]:hover {
+  background: var(--pc-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--pc-accent);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: -2px;
+}
+
+.thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--pc-surface-2);
+}
+
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tileMeta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 7px;
+  padding: 0 2px;
+}
+
+.tileName {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tileSub {
+  color: var(--pc-text-3);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkboxTile {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-radius: 5px;
+  background: rgba(12, 14, 20, 0.28);
+  opacity: 0;
+  transition:
+    opacity var(--pc-duration-fast) var(--pc-ease),
+    background-color var(--pc-duration-fast) var(--pc-ease);
+}
+
+.tile:hover .checkboxTile,
+.checkboxTile[data-checked="true"] {
+  opacity: 1;
+}
+
+.checkboxTile[data-checked="true"] {
+  border-color: var(--pc-accent);
+  background: var(--pc-accent);
+}
+
+.checkboxTile[data-checked="true"]::after {
+  width: 9px;
+  height: 5px;
+  border-bottom: 2px solid #fff;
+  border-left: 2px solid #fff;
+  content: "";
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.dropOverlay {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(43, 92, 230, 0.06);
+  pointer-events: none;
+}
+
+.dropOverlay::before {
+  position: absolute;
+  border: 2px dashed var(--pc-accent);
+  border-radius: 12px;
+  content: "";
+  inset: 10px;
+}
+
+.dropCard {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border: 1px solid var(--pc-line);
+  border-radius: 10px;
+  background: var(--pc-surface);
+  box-shadow: var(--pc-shadow-md);
+  color: var(--pc-text);
+  font-size: 13px;
+}
+
+@media (max-width: 760px) {
+  .actionLabel {
+    display: none;
+  }
+
+  .listHead {
+    grid-template-columns: minmax(0, 1fr) 84px;
+    padding-left: 46px;
+  }
+
+  .colTime {
+    display: none;
+  }
+
+  .rowInner {
+    grid-template-columns: 26px minmax(0, 1fr) 84px;
+  }
+
+  .time {
+    display: none;
+  }
+
+  .crumb {
+    max-width: 120px;
+  }
+}

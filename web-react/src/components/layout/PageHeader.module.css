@@ -1,0 +1,73 @@
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex: none;
+  border-bottom: 1px solid var(--pc-line);
+  background: var(--pc-toolbar);
+  backdrop-filter: saturate(180%) blur(18px);
+}
+
+.row {
+  display: flex;
+  min-height: var(--pc-header-height);
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px 0 20px;
+}
+
+.left {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  border-top: 1px solid transparent;
+}
+
+.menuButton {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin-left: -8px;
+  border-radius: var(--pc-radius-sm);
+  color: var(--pc-text-2);
+  font-size: 18px;
+}
+
+.menuButton:hover {
+  background: var(--pc-hover);
+  color: var(--pc-text);
+}
+
+@media (max-width: 900px) {
+  .row {
+    padding: 0 12px;
+  }
+
+  .menuButton {
+    display: inline-flex;
+  }
+
+  .toolbar {
+    overflow-x: auto;
+    padding: 0 12px;
+  }
+}

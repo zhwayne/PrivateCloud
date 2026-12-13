@@ -39,6 +39,15 @@ func seedTimeline(t *testing.T, r *Root, n int) string {
 
 func atom(v any) string { return url.QueryEscape(encode(v)) }
 
+func TestSelectionExportRejectsTrash(t *testing.T) {
+	r, _, _ := newRoot(t)
+	c := login(t, r)
+	seedTimeline(t, r, 3)
+	exec(r.db, "update asset set trashed=unixepoch() where id='00001'")
+	// 回收站原件必须先恢复才能下载；导出接口不能成为绕过恢复的通道。
+	c.call("GET", "photo-selection/export?trash=1&sel="+atom(M{"all": true}), nil, 422)
+}
+
 func TestSelectionAcrossPages(t *testing.T) {
 	r, _, _ := newRoot(t)
 	c := login(t, r)

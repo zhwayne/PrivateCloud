@@ -1,0 +1,96 @@
+.page {
+  display: flex;
+  min-height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(120% 80% at 50% -20%, rgba(43, 92, 230, 0.07), transparent 60%),
+    var(--pc-page);
+}
+
+.panel {
+  width: 100%;
+  max-width: 360px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.mark {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background:
+    radial-gradient(120% 120% at 30% 20%, #6f9bff 0%, transparent 55%),
+    var(--pc-accent);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.brandName {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.title {
+  margin-bottom: 6px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.subtitle {
+  margin-bottom: 24px;
+  color: var(--pc-text-2);
+  font-size: 13px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  color: var(--pc-text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--pc-radius-sm);
+  background: var(--pc-danger-soft);
+  color: var(--pc-danger);
+  font-size: 13px;
+}
+
+.hint {
+  margin-top: 20px;
+  color: var(--pc-text-3);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.actions {
+  margin-top: 4px;
+}
+
+.skeleton {
+  height: 100%;
+  background: var(--pc-page);
+}

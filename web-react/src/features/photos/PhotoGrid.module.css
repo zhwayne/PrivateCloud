@@ -1,0 +1,226 @@
+.measure {
+  height: 1px;
+}
+
+.canvas {
+  position: relative;
+  width: 100%;
+}
+
+.group {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.groupHeader {
+  position: sticky;
+  z-index: 4;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 16px;
+  background: var(--pc-page);
+}
+
+.groupHeader::after {
+  position: absolute;
+  right: 16px;
+  bottom: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--pc-line);
+  content: "";
+  opacity: 0;
+  transition: opacity var(--pc-duration-fast) var(--pc-ease);
+}
+
+.groupHeader:hover::after,
+.groupHeader:focus-within::after {
+  opacity: 1;
+}
+
+.groupTitle {
+  color: var(--pc-text);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.groupCount {
+  color: var(--pc-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.groupSelect {
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 5px;
+  color: var(--pc-text-3);
+  font-size: 12px;
+  opacity: 0;
+  transition:
+    opacity var(--pc-duration-fast) var(--pc-ease),
+    background-color var(--pc-duration-fast) var(--pc-ease);
+}
+
+.groupHeader:hover .groupSelect,
+.groupSelect:focus-visible {
+  opacity: 1;
+}
+
+.groupSelect:hover {
+  background: var(--pc-hover);
+  color: var(--pc-text);
+}
+
+.grid {
+  display: grid;
+  justify-content: start;
+}
+
+.tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--pc-surface-2);
+  cursor: pointer;
+  outline: none;
+  transition:
+    box-shadow var(--pc-duration-fast) var(--pc-ease),
+    transform var(--pc-duration-fast) var(--pc-ease);
+}
+
+.tile:hover {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+
+.tile:focus-visible {
+  box-shadow: 0 0 0 2px var(--pc-accent);
+}
+
+.tile[data-selected="true"] {
+  box-shadow: 0 0 0 3px var(--pc-accent);
+}
+
+.image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--pc-duration-slow) var(--pc-ease-out);
+}
+
+.tile:hover .image {
+  transform: scale(1.02);
+}
+
+.tile[data-selected="true"] .image {
+  transform: none;
+}
+
+.broken {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--pc-text-3);
+  font-size: 22px;
+}
+
+.broken em {
+  font-size: 11px;
+  font-style: normal;
+}
+
+.check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: rgba(12, 14, 20, 0.24);
+  opacity: 0;
+  transition:
+    opacity var(--pc-duration-fast) var(--pc-ease),
+    background-color var(--pc-duration-fast) var(--pc-ease);
+}
+
+.tile:hover .check,
+.tile[data-selecting="true"] .check,
+.check[data-checked="true"] {
+  opacity: 1;
+}
+
+.check[data-checked="true"] {
+  border-color: var(--pc-accent);
+  background: var(--pc-accent);
+}
+
+.check[data-checked="true"]::after {
+  width: 9px;
+  height: 5px;
+  border-bottom: 2px solid #fff;
+  border-left: 2px solid #fff;
+  content: "";
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.videoBadge {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(10, 11, 14, 0.6);
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(4px);
+}
+
+.videoBadge :global(svg) {
+  font-size: 12px;
+}
+
+.live {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(10, 11, 14, 0.55);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  backdrop-filter: blur(4px);
+}
+
+.favorite {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  color: rgba(255, 255, 255, 0.95);
+  font-size: 14px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45));
+}
+
+@media (max-width: 900px) {
+  .groupSelect {
+    opacity: 1;
+  }
+}

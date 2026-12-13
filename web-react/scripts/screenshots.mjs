@@ -1,0 +1,298 @@
+/**
+ * 隔离验收脚本：在临时根上走完设置管理员、登录、上传与选择流程，并保存截图。
+ * 不允许指向日常实例；默认连接 web-react 的 browser-test 服务端与 Vite 开发代理。
+ */
+import { chromium } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
+
+const BASE = process.env.PC_WEB ?? "http://127.0.0.1:5173";
+const OUT = resolve(process.env.PC_SHOTS ?? "../docs/quality-review/web-react");
+const PASSWORD = "isolated-test-password";
+
+mkdirSync(OUT, { recursive: true });
+
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const context = await browser.newContext({
+  viewport: { width: 1440, height: 900 },
+  deviceScaleFactor: 1,
+  locale: "zh-CN",
+  timezoneId: "Asia/Shanghai",
+});
+const page = await context.newPage();
+const errors = [];
+page.on("console", (message) => {
+  if (message.type() === "error") errors.push(message.text());
+});
+page.on("pageerror", (error) => errors.push(String(error)));
+
+let csrf = "";
+
+async function api(method, path, body, extraHeaders = {}) {
+  const headers = {
+    "X-CSRF-Token": csrf,
+    ...(method === "GET" ? {} : { "Idempotency-Key": crypto.randomUUID() }),
+    ...extraHeaders,
+  };
+  let payload;
+  if (body instanceof Uint8Array) {
+    payload = Buffer.from(body);
+    headers["Content-Type"] = "application/octet-stream";
+  } else if (body !== undefined) {
+    payload = JSON.stringify(body);
+    headers["Content-Type"] = "application/json";
+  }
+  const response = await context.request.fetch(BASE + path, {
+    method,
+    headers,
+    data: payload,
+  });
+  if (!response.ok()) {
+    throw new Error(
+      `${method} ${path} -> ${response.status()} ${await response.text()}`,
+    );
+  }
+  const text = await response.text();
+  return text ? JSON.parse(text) : {};
+}
+
+async function refreshCsrf() {
+  const session = await api("GET", "/api/v1/sessions/current");
+  csrf = session.csrf_token;
+  return session;
+}
+
+async function uploadFile(parentId, name, bytes) {
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  const session = await api("POST", "/api/v1/uploads", {
+    parent_id: parentId,
+    name,
+    size: bytes.length,
+    sha256: sha,
+  });
+  await api(
+    "PATCH",
+    `/api/v1/uploads/${session.id}`,
+    bytes,
+    {
+      "Upload-Offset": "0",
+      "Upload-Checksum": sha,
+    },
+  );
+  await api("POST", `/api/v1/uploads/${session.id}/complete`, { sha256: sha });
+}
+
+async function uploadPhoto(name, bytes) {
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  const session = await api("POST", "/api/v1/asset-uploads", {
+    name,
+    size: bytes.length,
+    kind: "photo",
+    sha256: sha,
+  });
+  await api("PATCH", `/api/v1/uploads/${session.id}`, bytes, {
+    "Upload-Offset": "0",
+    "Upload-Checksum": sha,
+  });
+  await api("POST", `/api/v1/uploads/${session.id}/complete`, { sha256: sha });
+}
+
+async function makeJpeg(title, from, to) {
+  const canvas = await context.newPage();
+  await canvas.setViewportSize({ width: 1200, height: 900 });
+  await canvas.setContent(
+    `<html><body style="margin:0"><div style="width:1200px;height:900px;display:flex;align-items:flex-end;padding:64px;box-sizing:border-box;background:linear-gradient(135deg,${from},${to});font-family:-apple-system,'PingFang SC',sans-serif;color:rgba(255,255,255,.92);font-size:56px;letter-spacing:-.02em">${title}</div></body></html>`,
+  );
+  const shot = await canvas.screenshot({ type: "jpeg", quality: 86 });
+  await canvas.close();
+  return new Uint8Array(shot);
+}
+
+async function shot(name) {
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: resolve(OUT, name), fullPage: false });
+  console.log("shot", name);
+}
+
+try {
+  await page.goto(BASE + "/");
+  await page.waitForTimeout(600);
+
+  if (page.url().includes("/setup")) {
+    await shot("01-setup.png");
+    await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
+    await page.getByLabel("确认密码").fill(PASSWORD);
+    await page.getByRole("button", { name: "创建管理员" }).click();
+    await page.waitForURL("**/login", { timeout: 15000 });
+  }
+
+  await page.waitForTimeout(400);
+  await shot("02-login.png");
+  await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
+  await page.getByRole("button", { name: "登录" }).click();
+  await page.waitForURL("**/files", { timeout: 15000 });
+  await refreshCsrf();
+
+  // 只使用合成内容：文字说明文件与渐变色块，不包含任何个人照片。
+  const root = await api("GET", "/api/v1/nodes");
+  const rootId = root.root_id;
+  const existing = new Set(root.items.map((item) => item.name));
+  const folders = ["工作资料", "家庭相册", "项目文档", "收件箱"];
+  for (const name of folders) {
+    if (existing.has(name)) continue;
+    await api("POST", "/api/v1/nodes", { parent_id: rootId, name });
+  }
+  const listAfter = await api("GET", `/api/v1/nodes?parent_id=${rootId}`);
+  const folderId = Object.fromEntries(
+    listAfter.items.map((item) => [item.name, item.id]),
+  );
+
+  const folderNames = async (id) => {
+    const listing = await api("GET", `/api/v1/nodes?parent_id=${id}&limit=200`);
+    return new Set(listing.items.map((item) => item.name));
+  };
+  const ensureFile = async (parentId, name, build) => {
+    const names = await folderNames(parentId);
+    if (names.has(name)) return;
+    await uploadFile(parentId, name, build());
+  };
+
+  await ensureFile(rootId, "设计说明.md", () =>
+    new TextEncoder().encode(
+      "# PrivateCloud 设计说明\n\n这是隔离验收使用的合成文本文件。\n".repeat(12),
+    ),
+  );
+  await ensureFile(rootId, "季度计划.txt", () =>
+    new TextEncoder().encode("合成测试内容，用于验证列表与排序。\n".repeat(30)),
+  );
+  await ensureFile(rootId, "归档数据.csv", () =>
+    new TextEncoder().encode("name,size\nphoto,1200\nvideo,8400\n".repeat(40)),
+  );
+
+  const initialAssets = await api("GET", "/api/v1/assets?limit=100");
+  if (initialAssets.items.length === 0) {
+    const covers = [
+      ["海岸清晨", "#1d4ed8", "#0ea5e9", "封面.jpg"],
+      ["山谷薄雾", "#065f46", "#84cc16", "远行.jpg"],
+      ["城市夜色", "#4c1d95", "#db2777", "夜景.jpg"],
+      ["林间小路", "#92400e", "#f59e0b", "林间.jpg"],
+      ["湖边日落", "#7c2d12", "#f97316", "日落.jpg"],
+      ["雨后街道", "#0f172a", "#38bdf8", "雨后.jpg"],
+      ["旧城午后", "#78350f", "#fbbf24", "旧城.jpg"],
+      ["远山云海", "#134e4a", "#5eead4", "远山.jpg"],
+      ["海面晨光", "#1e3a8a", "#93c5fd", "晨光.jpg"],
+      ["窗边静物", "#3f3f46", "#a1a1aa", "静物.jpg"],
+      ["秋日树林", "#713f12", "#facc15", "秋日.jpg"],
+      ["冬夜街角", "#1e1b4b", "#818cf8", "冬夜.jpg"],
+    ];
+    for (const [title, from, to, name] of covers) {
+      await uploadPhoto(name, await makeJpeg(title, from, to));
+    }
+  }
+
+  await ensureFile(folderId["工作资料"], "需求整理.md", () =>
+    new TextEncoder().encode("## 需求整理\n\n- 文件浏览\n- 照片时间轴\n".repeat(10)),
+  );
+  await ensureFile(folderId["项目文档"], "接口清单.txt", () =>
+    new TextEncoder().encode("GET /nodes\nGET /assets\n".repeat(20)),
+  );
+
+  // 给合成照片分配不同拍摄时间，让时间轴出现真实的日期分组。
+  const dates = [
+    "2026-12-13T09:24:00+08:00",
+    "2026-12-13T16:05:00+08:00",
+    "2026-11-28T11:40:00+08:00",
+    "2026-10-02T18:10:00+08:00",
+    "2026-08-19T07:35:00+08:00",
+    "2025-12-31T23:50:00+08:00",
+  ];
+  const assetPage = await api("GET", "/api/v1/assets?limit=50");
+  for (let index = 0; index < assetPage.items.length; index++) {
+    const asset = assetPage.items[index];
+    const taken = dates[index % dates.length];
+    if (asset.taken === taken) continue;
+    await api("POST", "/api/v1/photo-actions", {
+      action: "set_taken",
+      items: [{ id: asset.id, revision: asset.revision }],
+      taken,
+    });
+  }
+
+  await page.reload();
+  await page.waitForSelector("text=设计说明.md", { timeout: 15000 });
+  await shot("03-files-list.png");
+
+  await page.getByLabel("网格视图").click();
+  await page.waitForTimeout(500);
+  await shot("04-files-grid.png");
+
+  await page.getByLabel("列表视图").click();
+  await page.waitForTimeout(300);
+  await page.locator("text=设计说明.md").click();
+  await page.keyboard.down("Meta");
+  await page.locator("text=季度计划.txt").click();
+  await page.keyboard.up("Meta");
+  await shot("05-files-selected.png");
+  await page.keyboard.press("Escape");
+
+  await page.getByText("工作资料").first().dblclick();
+  await page.waitForTimeout(600);
+  await shot("06-folder.png");
+
+  await page.goto(BASE + "/photos");
+  await page.waitForTimeout(900);
+  await shot("09-photos.png");
+
+  await page.locator('[role="option"]').first().click();
+  await page.waitForTimeout(700);
+  await shot("10-viewer.png");
+  await page.keyboard.press("i");
+  await page.waitForTimeout(600);
+  await shot("11-viewer-info.png");
+  await page.getByLabel("关闭预览").click();
+  await page.waitForTimeout(500);
+
+  await page.getByRole("button", { name: "选择", exact: true }).click();
+  await page.locator('[role="option"]').nth(0).click();
+  await page.locator('[role="option"]').nth(1).click();
+  await page.waitForTimeout(500);
+  await shot("12-photos-selected.png");
+  await page.keyboard.press("Escape");
+
+  await page.evaluate(() => {
+    const raw = localStorage.getItem("pc.prefs");
+    const parsed = raw ? JSON.parse(raw) : { state: {}, version: 1 };
+    parsed.state = { ...parsed.state, theme: "dark" };
+    localStorage.setItem("pc.prefs", JSON.stringify(parsed));
+  });
+  await page.goto(BASE + "/files");
+  await page.waitForTimeout(700);
+  await shot("07-files-dark.png");
+  await page.goto(BASE + "/photos");
+  await page.waitForTimeout(900);
+  await shot("13-photos-dark.png");
+
+  await page.evaluate(() => {
+    const raw = localStorage.getItem("pc.prefs");
+    const parsed = raw ? JSON.parse(raw) : { state: {}, version: 1 };
+    parsed.state = { ...parsed.state, theme: "light" };
+    localStorage.setItem("pc.prefs", JSON.stringify(parsed));
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(BASE + "/files");
+  await page.waitForTimeout(700);
+  await shot("08-files-mobile.png");
+  await page.goto(BASE + "/photos");
+  await page.waitForTimeout(900);
+  await shot("14-photos-mobile.png");
+
+  console.log("console errors:", errors.length);
+  for (const message of errors.slice(0, 10)) console.log("-", message);
+} catch (error) {
+  console.error("FAILED", error);
+  await page.screenshot({ path: resolve(OUT, "error.png") }).catch(() => {});
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

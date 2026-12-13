@@ -1,0 +1,43 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label {
+  color: var(--pc-text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.switchTitle {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.switchHint {
+  display: block;
+  margin-top: 2px;
+  color: var(--pc-text-3);
+  font-size: 12px;
+}
+
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

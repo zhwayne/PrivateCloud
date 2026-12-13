@@ -1,0 +1,35 @@
+/* 只覆盖与产品语言冲突的少量默认值，保留 Semi 组件自身的交互与无障碍机制。 */
+
+body {
+  /* Semi 默认优先 Inter，但本项目不内置该字体，统一使用系统字体栈。 */
+  font-family: var(--pc-font);
+}
+
+.semi-modal-content,
+.semi-sidesheet-inner,
+.semi-dropdown-content,
+.semi-popover-content {
+  box-shadow: var(--pc-shadow-lg);
+}
+
+/* 表格与列表的默认字号偏大，文件列表需要更高的信息密度。 */
+.semi-table {
+  font-size: 13px;
+}
+
+.semi-toast-content {
+  font-size: 13px;
+}
+
+/* 弹出层在暗色下与页面同色，容易失去层级，用边框补一层区分。 */
+body[theme-mode="dark"] .semi-dropdown-content,
+body[theme-mode="dark"] .semi-popover-content,
+body[theme-mode="dark"] .semi-modal-content,
+body[theme-mode="dark"] .semi-sidesheet-inner {
+  border: 1px solid var(--pc-line);
+}
+
+/* Semi 的 tooltip 默认字号适合展示说明，不覆盖；只统一圆角与阴影。 */
+.semi-tooltip-content {
+  border-radius: var(--pc-radius-sm);
+}
