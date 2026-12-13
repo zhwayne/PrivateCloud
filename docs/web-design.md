@@ -23,7 +23,7 @@
 
 ## 已落地的设计系统 · 2026-12-13
 
-颜色、文字、间距、圆角和阴影以 [style.css](../web/src/style.css) 为准。背景与面板区分层次，正文、次要文字和弱提示分别使用 fg、fg-muted、fg-subtle。accent 表示主操作和选中，danger 表示破坏性操作，图标不能独自传达风险。系统字体，页面标题 14px 半粗、列表 13px、辅助信息 12px，数字列等宽。以 4px 递增间距为主，页边距 16px，圆角从 4、6、9、13 至 18px。阴影用于浮层。浅色、深色和跟随系统共用令牌。
+颜色、文字、间距、圆角和阴影以当时旧工程的 `web/src/style.css` 为准（旧工程已删除，现行令牌见 [tokens.css](../web-react/src/styles/tokens.css)）。背景与面板区分层次，正文、次要文字和弱提示分别使用 fg、fg-muted、fg-subtle。accent 表示主操作和选中，danger 表示破坏性操作，图标不能独自传达风险。系统字体，页面标题 14px 半粗、列表 13px、辅助信息 12px，数字列等宽。以 4px 递增间距为主，页边距 16px，圆角从 4、6、9、13 至 18px。阴影用于浮层。浅色、深色和跟随系统共用令牌。
 
 AppShell 负责主导航、全局检索、传输浮窗和通知。宽屏侧栏可收起，窄屏由 Reka Dialog 抽屉承载，页头工具换行，列表保留文件名和大小。PageHeader、SelectionBar、FileBrowser、PhotoThumb、Dialog、ConfirmDialog、PromptDialog 等复用相同组件。新页面优先补充公共组件的样式及状态，避免复制一整套控件。
 

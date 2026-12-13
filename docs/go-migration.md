@@ -40,7 +40,7 @@
 |[网盘](../server-go/drive.go)、[认证](../server-go/http.go)|名称键使用 NFC 后 casefold。覆盖组合字符和大小写折叠。验证 Argon2id、令牌摘要、CSRF、过期时间、请求 ID 和限速|
 |[存储](../server-go/storage.go)、[根锁](../server-go/root.go)|两端锁同一个标记文件。先同步块再记偏移，整件摘要校验后写发布意图，同卷硬链接独占发布，单事务提交 Blob、引用和结果。保留冲突、暂存和历史版本，拒绝错根与符号链接|
 |[离线维护](../server-go/operations.go)|校验 COMPLETE、清单、库摘要、引用、前缀与全量原件。恢复生成新根身份并撤销旧凭证。直接接续既有根与从备份恢复分开测试|
-|[Playwright 配置](../web/playwright.config.ts)、[浏览器测试](../web/tests/drive.spec.ts)|测试直接启动 Go，视频夹具调用独立 FFmpeg，复用原浏览器断言，禁止客户端按后端类型分支|
+|[Playwright 配置](../web-react/playwright.config.ts)、[浏览器测试](../web-react/tests/app.spec.ts)（旧 Vue 断言已迁移到 React 工程）|测试直接启动 Go，视频夹具调用独立 FFmpeg，复用原浏览器断言，禁止客户端按后端类型分支|
 
 ## 比对、切换与回退
 
