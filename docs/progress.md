@@ -1,6 +1,6 @@
 # 2026-12-13 · Web React 已切换本机部署
 
-React 构建已进入 Dockerfile 与 `scripts/build-colima.sh`，本机 Colima 实例重建并核验：容器 healthy，HTTP 8000 与局域网 HTTPS 8443（经 SSH 隧道）均返回 200，`/`、`/files` 返回 React 入口，静态 JS 200，未知 API 返回 JSON 404，未登录 API 401；未登录的 `/login` 浏览器加载无脚本错误。旧镜像保留为 `privatecloud:rollback-vue-2e8b6cc5`。数据库 schema 未变，未执行迁移。未登录不可验证的已认证页面继续以隔离根证据为准，未使用真实账户或数据。旧 Vue 目录尚未删除，仅不再参与构建。
+React 构建已进入 Dockerfile 与 `scripts/build-colima.sh`，本机 Colima 实例重建并核验：容器 healthy，HTTP 8000 与局域网 HTTPS 8443（经 SSH 隧道）均返回 200，`/`、`/files` 返回 React 入口，静态 JS 200，未知 API 返回 JSON 404，未登录 API 401；未登录的 `/login` 浏览器加载无脚本错误。旧镜像保留为 `privatecloud:rollback-vue-2e8b6cc5`。数据库 schema 未变，未执行迁移。未登录不可验证的已认证页面继续以隔离根证据为准，未使用真实账户或数据。旧 Vue 目录已删除；规模脚本使用的隔离夹具已迁到 `web-react/scripts/lib/`。
 
 # 2026-12-13 · Web React 重构进行中
 

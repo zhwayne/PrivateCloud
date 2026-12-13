@@ -29,7 +29,7 @@
 
 ## Web 开发
 
-- 2026-12-13 用户确认 Web 端商业级重构。核心技术体系固定为 React + TypeScript strict + Vite + Semi Design，按 [任务书](docs/web-react-rebuild.md) 重新设计产品，不以旧 UI 兼容或代码复用率为目标。迁移期新代码只写入 `web-react/`，不再给旧 Vue 增加功能；切换部署并完成后才删除 `web/`。
+- 2026-12-13 用户确认 Web 端商业级重构。核心技术体系固定为 React + TypeScript strict + Vite + Semi Design，按 [任务书](docs/web-react-rebuild.md) 重新设计产品，不以旧 UI 兼容或代码复用率为目标。Web 工程统一在 `web-react/`，旧 Vue 已在切换部署后删除；回退依赖镜像标签与 Git 历史。
 - 设计令牌与信息架构见 [Web 设计系统](docs/web-react-design.md)。颜色、圆角、间距、阴影只能来自 `tokens.css` 与 Semi 语义变量，禁止在组件里散落颜色值；新增表面令牌时同时提供深浅两套。
 - 先查 Semi 官方文档再写组件。Layout、Button、Input、Modal、SideSheet、Dropdown、Tree、Table、DatePicker、Toast、Skeleton、Empty 等一律复用 Semi，不自建同类基础控件，也不为还原旧版大量覆盖样式。自研只允许业务组合组件，并在审查记录里写明 Semi 的缺口。
 - React 19 入口必须最先导入 `@douyinfe/semi-ui/react19-adapter`；应用样式覆盖放在 Semi 组件样式之后。主题写入 `body[theme-mode=dark|light]`，日期与内置文案通过 `LocaleProvider` 使用 `zh_CN`。官方 MCP/Skills 不可用时如实记录，不假装调用。

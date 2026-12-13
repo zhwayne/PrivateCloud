@@ -57,6 +57,7 @@
 - 核验：HTTP `http://127.0.0.1:8000/api/v1/health` 200；局域网 `https://192.168.31.167:8443`（CA 校验）200；`/login` 与 `/files` 返回 React 入口（历史路由回退）；JS 资源 200；未知 API JSON 404；未登录 API 401。
 - 未登录浏览器加载 `/login` 正常，深链 `/files` 跳转到 `/login`。未使用真实账号登录，已认证页面以隔离根证据为准。
 - 构建关闭 source map，前端产物约 3.1 MB。
+- 旧 Vue 工程已删除，隔离夹具移到 `web-react/scripts/lib/harness.mjs`；规模脚本与截图脚本均可在新工程独立运行。回退使用 `privatecloud:rollback-vue-2e8b6cc5` 或 Git 历史。
 
 ### 下一步
 

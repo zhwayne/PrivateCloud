@@ -59,7 +59,7 @@ export PC_IDENTITY
 
 ## Web 网盘与相册
 
-Web 端已按[重构任务书](docs/web-react-rebuild.md)迁移到 React + Semi Design，构建与部署使用 `web-react/`。旧 Vue 工程 `web/` 只作回退参考，不参与构建，**不要继续给 Vue 增加功能**；最终清理前保留。设计、进度与未验项见 [Web 设计系统](docs/web-react-design.md)、[任务索引](docs/tasks.md)和[阶段记录](docs/reviews/web-react-rebuild/README.md)。
+Web 端已按[重构任务书](docs/web-react-rebuild.md)迁移到 React + Semi Design，工程在 `web-react/`。旧 Vue 工程已删除，回退依赖镜像标签与 Git 历史。设计、进度与未验项见 [Web 设计系统](docs/web-react-design.md)、[任务索引](docs/tasks.md)和[阶段记录](docs/reviews/web-react-rebuild/README.md)。
 
 使用 Node.js 26 和 npm 11。在 `web-react/` 执行 `npm ci`、`npm test`、`npm run build`；本地开发执行 `npm run dev`，默认把 `/api` 代理到隔离服务端 `127.0.0.1:18763`（`PC_DEV_API` 可覆盖，禁止误连日常实例）。浏览器回归在 `web-react/` 执行 `npm run e2e`，要求本机 Chrome 与回环端口 18763/5173，测试自行建立管理员并用合成数据操作临时根。截图走查用 `node scripts/screenshots.mjs`，只允许指向隔离根。
 

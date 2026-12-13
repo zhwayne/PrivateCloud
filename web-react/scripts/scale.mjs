@@ -14,7 +14,7 @@ import {
   client,
   BASE,
   API,
-} from "../../web/scripts/lib/harness.mjs";
+} from "./lib/harness.mjs";
 
 const WEB = "http://127.0.0.1:5173";
 const sizes = (process.env.PC_SCALE_SIZES ?? "10000")

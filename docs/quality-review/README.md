@@ -1,5 +1,7 @@
 # 产品质量复审 · 2026-12-13
 
+> 本文记录旧 Vue Web 工程时期的复审。旧工程已在 React 重构切换部署后删除，新的 Web 检查在 `web-react/` 执行，React 阶段的截图与性能记录见 `docs/quality-review/web-react/`。以下内容保留为历史证据。
+
 本轮覆盖接手时尚未提交的服务端、Web 重构，以及 iPhone 回收站。按[选型记录](choices.md)、[设计系统](../web-design.md)和仓库验收标准复查。O6 仍阻止正式使用。
 
 ## 从用户任务看差距
