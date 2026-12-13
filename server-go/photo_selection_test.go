@@ -205,6 +205,37 @@ func TestSelectionGuards(t *testing.T) {
 	}
 }
 
+// 旧客户端只提交作用域与排除项，等价于「全选后剔除这些资产」。
+// 它们没有 selection 字段，也拿不到逐项 ID 列表，因此必须走同一条服务端解析路径。
+func TestSelectionLegacyExclude(t *testing.T) {
+	r, _, _ := newRoot(t)
+	c := login(t, r)
+	seedTimeline(t, r, 30)
+	all := c.call("GET", "photo-selection", nil, 200)
+	if num(all["count"]) != 30 {
+		t.Fatal(all)
+	}
+	c.headers.Set("Idempotency-Key", key())
+	done := c.call("POST", "photo-selection", M{
+		"action":   "trash",
+		"count":    28,
+		"snapshot": all["snapshot"],
+		"exclude":  []string{"00001", "00002"},
+	}, 200)
+	if num(done["count"]) != 28 {
+		t.Fatal(done)
+	}
+	// 被排除项与范围外账户都不能被这条全选路径扫到。
+	if num(one(r.db, "select count(*) n from asset where trashed>0")["n"]) != 28 ||
+		num(one(r.db, "select count(*) n from asset where id in ('00001','00002') and trashed>0")["n"]) != 0 ||
+		num(one(r.db, "select count(*) n from asset where owner='other' and trashed=0")["n"]) != 1 {
+		t.Fatal("旧版排除项作用域错误")
+	}
+	// 排除项仍然要严格校验，不能借空串或超长 ID 放大范围。
+	c.headers.Set("Idempotency-Key", key())
+	c.call("POST", "photo-selection", M{"action": "trash", "count": 28, "snapshot": all["snapshot"], "exclude": []string{""}}, 422)
+}
+
 func TestSelectionExport(t *testing.T) {
 	r, dir, _ := newRoot(t)
 	c := login(t, r)
