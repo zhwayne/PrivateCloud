@@ -23,11 +23,13 @@ import {
   photoActions,
 } from "@/api/photos";
 import { queryKeys } from "@/app/queryKeys";
+import type { Collection } from "@/api/types";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { usePrefs } from "@/stores/prefs";
 import { formatBytes, formatCount } from "@/lib/format";
 import { PhotoGrid } from "@/features/photos/PhotoGrid";
 import { MarqueeOverlay, useMarquee } from "@/components/ui/useMarquee";
+import { AlbumPickerDialog } from "@/features/photos/AlbumPickerDialog";
 import { PhotoViewer } from "@/features/photos/PhotoViewer";
 import { InputDialog } from "@/components/ui/InputDialog";
 import { MoveCollectionDialog } from "./CollectionDialogs";
@@ -59,6 +61,8 @@ export function AlbumPage() {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [dialog, setDialog] = useState<"rename" | "move" | null>(null);
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [moveOpen, setMoveOpen] = useState(false);
   const [error, setError] = useState("");
 
   const album = useQuery({
@@ -122,6 +126,32 @@ export function AlbumPage() {
       refresh();
     } catch (cause) {
       Toast.error(describe(cause));
+    }
+  };
+
+  const moveToAlbum = async (target: Collection) => {
+    if (!collection || readOnly || selectedAssets.length === 0) return;
+    setMoving(true);
+    try {
+      await photoActions({
+        action: "move",
+        album: collection.id,
+        revision: collection.revision,
+        target: target.id,
+        target_revision: target.revision,
+        items: selectedAssets.map((asset) => ({
+          id: asset.id,
+          revision: asset.revision,
+        })),
+      });
+      Toast.success(`已移动 ${selectedAssets.length} 项到「${target.title}」`);
+      setMoveOpen(false);
+      selection.reset();
+      refresh();
+    } catch (cause) {
+      Toast.error(describe(cause));
+    } finally {
+      setMoving(false);
     }
   };
 
@@ -242,6 +272,14 @@ export function AlbumPage() {
           onClick={() => void setCover()}
         >
           设为封面
+        </Dropdown.Item>
+      ) : null}
+      {!readOnly ? (
+        <Dropdown.Item
+          disabled={!selection.count || selectedAssets.length === 0}
+          onClick={() => setMoveOpen(true)}
+        >
+          移动到相册…
         </Dropdown.Item>
       ) : null}
       <Dropdown.Item onClick={() => void act("archive", "已归档")}>归档</Dropdown.Item>
@@ -479,6 +517,17 @@ export function AlbumPage() {
         error={error}
         onSubmit={(title) => void rename(title)}
         onCancel={() => setDialog(null)}
+      />
+
+      <AlbumPickerDialog
+        visible={moveOpen}
+        title="移动到相册"
+        exclude={collection?.id}
+        allowCreate={false}
+        busy={moving}
+        onClose={() => setMoveOpen(false)}
+        onPick={(target) => void moveToAlbum(target)}
+        onCreate={() => {}}
       />
 
       <MoveCollectionDialog

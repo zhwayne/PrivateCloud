@@ -15,6 +15,9 @@ type Props = {
   onClose: () => void;
   onPick: (album: Collection) => void;
   onCreate: (title: string) => void;
+  title?: string;
+  exclude?: string;
+  allowCreate?: boolean;
 };
 
 export function AlbumPickerDialog({
@@ -23,6 +26,9 @@ export function AlbumPickerDialog({
   onClose,
   onPick,
   onCreate,
+  title: heading = "添加到相册",
+  exclude,
+  allowCreate = true,
 }: Props) {
   const [query, setQuery] = useState("");
   const [title, setTitle] = useState("");
@@ -38,22 +44,24 @@ export function AlbumPickerDialog({
       (album) =>
         album.kind === "album" &&
         album.source.startsWith("cloud:") &&
-        !album.removed,
+        !album.removed &&
+        album.id !== exclude,
     );
     const needle = query.trim().toLowerCase();
     return needle
       ? all.filter((album) => album.title.toLowerCase().includes(needle))
       : all;
-  }, [albums.data, query]);
+  }, [albums.data, exclude, query]);
 
   return (
     <Modal
       visible={visible}
-      title="添加到相册"
+      title={heading}
       onCancel={onClose}
       width={480}
       footer={null}
     >
+      {allowCreate ? (
       <div className={styles.create}>
         <Input
           value={title}
@@ -78,6 +86,7 @@ export function AlbumPickerDialog({
           新建
         </Button>
       </div>
+      ) : null}
 
       <Input
         value={query}
