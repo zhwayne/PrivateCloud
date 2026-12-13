@@ -12,8 +12,9 @@ test("传输队列全部暂停、继续与取消", async ({ page, context }) => 
     uploadThroughput: 128 * 1024,
   });
 
+  const name = `队列测试-${Date.now().toString(36)}.bin`;
   await page.locator('input[type="file"]').first().setInputFiles({
-    name: `队列测试-${Date.now().toString(36)}.bin`,
+    name,
     mimeType: "application/octet-stream",
     buffer: Buffer.alloc(8 * 1024 * 1024, 5),
   });
@@ -37,9 +38,8 @@ test("传输队列全部暂停、继续与取消", async ({ page, context }) => 
   await menu.click();
   await page.getByRole("menuitem", { name: "全部取消…" }).click();
   await page.getByRole("button", { name: "全部取消" }).click();
-  await expect(main.getByText("没有进行中的任务").first()).toBeVisible({
-    timeout: 20_000,
-  });
+  // 隔离根可能恢复出前序测试遗留的缺失会话，这里只断言本任务被取消。
+  await expect(main.getByText(name)).toHaveCount(0, { timeout: 20_000 });
 
   await cdp.send("Network.emulateNetworkConditions", {
     offline: false,

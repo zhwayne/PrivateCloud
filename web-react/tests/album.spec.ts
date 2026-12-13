@@ -46,4 +46,21 @@ test("相册之间批量移动照片", async ({ page }) => {
   await expect(page.locator("[data-photo-tile]")).toHaveCount(1, {
     timeout: 15_000,
   });
+
+  // 在移动弹窗内新建相册并移动。
+  const created = `移动新建-${suffix}`;
+  await page.getByRole("button", { name: "选择", exact: true }).click();
+  await page.locator("[data-photo-tile]").first().click();
+  await page.getByRole("button", { name: "更多操作" }).click();
+  await page.getByRole("menuitem", { name: "移动到相册…" }).click();
+  await page.getByPlaceholder("新建相册名称").fill(created);
+  await page.getByRole("button", { name: "新建", exact: true }).click();
+  await expect(page.getByText(`已移动 1 项到「${created}」`)).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.goto("/albums");
+  await page.getByText(created, { exact: true }).click();
+  await expect(page.locator("[data-photo-tile]")).toHaveCount(1, {
+    timeout: 15_000,
+  });
 });

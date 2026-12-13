@@ -14,6 +14,7 @@ import {
 import { describe } from "@/api/client";
 import {
   copyAlbum as copyAlbumApi,
+  createCollection,
   deleteCollection,
   getCollection,
   listAlbumFolders,
@@ -152,6 +153,18 @@ export function AlbumPage() {
     } catch (cause) {
       Toast.error(describe(cause));
     } finally {
+      setMoving(false);
+    }
+  };
+
+  const createAndMove = async (title: string) => {
+    if (!collection || readOnly) return;
+    setMoving(true);
+    try {
+      const album = await createCollection("album", title);
+      await moveToAlbum(album);
+    } catch (cause) {
+      Toast.error(describe(cause));
       setMoving(false);
     }
   };
@@ -555,11 +568,10 @@ export function AlbumPage() {
         visible={moveOpen}
         title="移动到相册"
         exclude={collection?.id}
-        allowCreate={false}
         busy={moving}
         onClose={() => setMoveOpen(false)}
         onPick={(target) => void moveToAlbum(target)}
-        onCreate={() => {}}
+        onCreate={(title) => void createAndMove(title)}
       />
 
       <MoveCollectionDialog

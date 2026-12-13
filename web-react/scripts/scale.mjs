@@ -17,6 +17,7 @@ import {
 } from "./lib/harness.mjs";
 
 const WEB = process.env.PC_SCALE_WEB ?? "";
+const SOAK_SECONDS = Number(process.env.PC_SCALE_SOAK ?? 0);
 const sizes = (process.env.PC_SCALE_SIZES ?? "10000")
   .split(",")
   .map(Number)
@@ -130,7 +131,45 @@ print(db.execute("select count(*) from asset where trashed=0").fetchone()[0])`,
         encoding: "utf8",
       }).split("\t")[0],
     );
-    const row = { size, firstPaint, diskKiB, ...stats, server: serverPs };
+    let soak;
+    if (SOAK_SECONDS > 0 && size === Math.max(...sizes)) {
+      await page.keyboard.press("Escape");
+      await scroll.evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await page.waitForTimeout(500);
+      const samples = [];
+      const soakStart = Date.now();
+      let bottom = true;
+      while (Date.now() - soakStart < SOAK_SECONDS * 1000) {
+        await scroll.evaluate((el, toBottom) => {
+          el.scrollTop = toBottom ? el.scrollHeight : 0;
+        }, bottom);
+        bottom = !bottom;
+        await page.waitForTimeout(600);
+        samples.push(
+          await page.evaluate(() => ({
+            heap: performance.memory?.usedJSHeapSize ?? 0,
+            dom: document.querySelectorAll("*").length,
+            tiles: document.querySelectorAll("[data-photo-tile]").length,
+          })),
+        );
+      }
+      const heaps = samples.map((sample) => sample.heap);
+      const doms = samples.map((sample) => sample.dom);
+      soak = {
+        seconds: SOAK_SECONDS,
+        samples: samples.length,
+        heapStartMiB: +(heaps[0] / 1024 / 1024).toFixed(1),
+        heapEndMiB: +(heaps.at(-1) / 1024 / 1024).toFixed(1),
+        heapMaxMiB: +(Math.max(...heaps) / 1024 / 1024).toFixed(1),
+        domStart: doms[0],
+        domEnd: doms.at(-1),
+        domMax: Math.max(...doms),
+        tilesMax: Math.max(...samples.map((sample) => sample.tiles)),
+      };
+    }
+    const row = { size, firstPaint, diskKiB, ...stats, server: serverPs, soak };
     report.push(row);
     console.log(JSON.stringify(row));
   }
