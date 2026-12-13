@@ -66,3 +66,11 @@ Go 通过 database/sql 和显式离线 migrate 管理结构，服务启动不自
 
 ## ADR-017 已采纳 · iPhone
 用户授权独立于 O6 开发。2026-12-13 按用户要求将最低系统从 iOS 17 调整为 iOS 16.6。iOS 17 起使用系统空状态，16.6 使用列表和网格的背景视图。本机 XCTest 链接要求 17.0，单独设置测试目标，避免抬高应用门槛。只依赖新版 PhotoKit 上传扩展会排除旧系统，也无法直接表达 v1 顺序 PATCH 与两次提交。采用 URLSession 和 PhotoKit 分工。XcodeGen 用于维护工程，提交生成工程使构建不依赖生成器。
+
+## ADR-015 已采纳 · 云端相册与回收站
+
+2026-12-13。沿用 ADR-014 的 Go 服务端、SQLite、版本化资产与对象存储。参考 [Nextcloud Photos 的相册成员表](https://github.com/nextcloud/photos/blob/master/lib/Album/AlbumMapper.php) 和 [Immich 的封面成员校验与批量增删](https://github.com/immich-app/immich/blob/main/server/src/services/album.service.ts)，只参考组织方式。复制文件树会造成重复原件，独立维护一套客户端相册则无法保证多端冲突检测，因此统一写入 collection 和 member。
+
+来源按设备、世代、local_id 隔离。云端复制只复制可见成员及位置。收藏是实时筛选。用户删除与来源 removed 分开，回收站隐藏成员并保留排序，清除时保留来源删除标记。同一设备的新世代和重新登录的设备是独立来源，禁止靠摘要或文件名推断归属。数据库代价是保留已清除资产的标识和历史批次记录。旧服务无法理解这些标记，回退须用旧版快照。
+
+0009 提供 Alembic 正式修订，与 Go 离线迁移共用 schema.sql 的同一段 SQL。保持单二进制部署，不要求在 Mac 服务上另装 Python。

@@ -62,7 +62,9 @@ func validateManifest(m M) {
 		for _, r := range group(m, k, limit) {
 			defaults(r, M{"removed": false})
 			removed, ok := r["removed"].(bool)
-			require(ok && (!removed || covered(m)), 422)
+			// 完整授权下，明确解绑可分批提交。来源资产和集合的移除仍要求完整扫描。
+			unlink := k == "members" && m["access"] == "full" && num(m["unread"]) == 0 && num(m["failures"]) == 0
+			require(ok && (!removed || covered(m) || unlink), 422)
 			var id string
 			switch k {
 			case "assets":
@@ -114,6 +116,9 @@ func validateManifest(m M) {
 
 func planResources(tx database, batch, src string, item M) {
 	old := find(tx, "select * from asset where source=? and local_id=?", src, item["local_id"])
+	if old != nil && num(old["trashed"]) < 0 {
+		return
+	}
 	var ver int64
 	if old != nil {
 		ver = num(old["version"])
@@ -153,6 +158,11 @@ func (a *request) publishBatch(tx database, id, src string, m M) {
 		asset := key()
 		meta := M{}
 		if old != nil {
+			// 永久删除后只保留来源标识，旧批次已暂存资源时拒绝发布。
+			if num(old["trashed"]) < 0 {
+				require(find(tx, "select 1 from resource where batch=? and local_id=?", id, r["local_id"]) == nil, 409)
+				continue
+			}
 			asset = str(old["id"])
 			meta = decodeMap(str(old["metadata"]))
 		}
@@ -191,9 +201,14 @@ func (a *request) publishBatch(tx database, id, src string, m M) {
 	}
 	treeCheck(tx, src)
 	for _, r := range group(m, "members", 5000) {
-		asset := find(tx, "select id from asset where source=? and local_id=?", src, r["asset"])
+		asset := find(tx, "select id,trashed from asset where source=? and local_id=?", src, r["asset"])
 		require(asset != nil, 409)
-		member(tx, str(mapped("album", r["album"])), str(asset["id"]), position(r), r["removed"] == true)
+		if num(asset["trashed"]) < 0 {
+			continue
+		}
+		album := str(mapped("album", r["album"]))
+		member(tx, album, str(asset["id"]), position(r), r["removed"] == true)
+		exec(tx, "update collection set revision=revision+1 where id=?", album)
 	}
 }
 
@@ -217,7 +232,10 @@ func (a *request) batches() any {
 			if r == nil {
 				return M{"sequence": 0, "coverage_complete": false}
 			}
-			return report(tx, r)
+			state := report(tx, r)
+			// 只返回本设备本序列的来源标识，增量扫描可以在导出资源前跳过云端删除项。
+			state["excluded"] = query(tx, "select local_id from asset where owner=? and source=? and trashed<>0", a.owner, a.device+":"+epoch)
+			return state
 		}
 		if id == "" {
 			m := a.body

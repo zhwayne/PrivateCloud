@@ -136,9 +136,7 @@ func (a *request) preview(id string, importNode bool) any {
 			n := visible(tx, a.owner, node, "", false)
 			require(n["revision"] == rev, 412)
 			require(n["blob"] == id && n["state"] == "ready", 409)
-			asset := key()
-			exec(tx, "insert into asset(id,owner,source,local_id,kind,version,metadata) values(?,?,?,?,?,1,'{}')", asset, a.owner, "cloud:"+a.owner, asset, kind)
-			exec(tx, "insert into resource(id,asset,local_id,version,resource_key,role,name,media_type,position,size,digest,blob) values(?,?,?,1,'original',?,?,'application/octet-stream',0,?,?,?)", key(), asset, asset, kind, n["name"], n["size"], n["digest"], id)
+			asset := createMedia(tx, a.owner, kind, n["name"], n["size"], n["digest"], id)
 			return M{"id": asset}
 		})
 	})
@@ -153,4 +151,12 @@ func (s *service) registerMedia(m *http.ServeMux) {
 		}
 		return a.preview(str(n["blob"]), a.Method == "POST")
 	}, "GET nodes/{id}/preview", "POST nodes/{id}/import")
+}
+
+// 网盘导入和直接上传共用资产发布逻辑，引用已经校验的对象。
+func createMedia(tx database, owner, kind string, name, size, sum any, id string) string {
+	asset := key()
+	exec(tx, "insert into asset(id,owner,source,local_id,kind,version,metadata) values(?,?,?,?,?,1,'{}')", asset, owner, "cloud:"+owner, asset, kind)
+	exec(tx, "insert into resource(id,asset,local_id,version,resource_key,role,name,media_type,position,size,digest,blob) values(?,?,?,1,'original',?,?,'application/octet-stream',0,?,?,?)", key(), asset, asset, kind, name, size, sum, id)
+	return asset
 }

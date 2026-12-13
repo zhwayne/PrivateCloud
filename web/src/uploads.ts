@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/vue-query";
 import { api, ApiError, description } from "./api";
 
 type Remote = {
+  kind?: string;
   id: string;
   name: string;
   size: number;
@@ -16,6 +17,7 @@ type Remote = {
   state: string;
 };
 type Task = {
+  kind?: string;
   key: string;
   id?: string;
   name: string;
@@ -50,6 +52,7 @@ export const useUploads = defineStore("uploads", () => {
         tasks.value.push({
           key: crypto.randomUUID(),
           id: row.id,
+          kind: row.kind,
           name: row.name,
           size: row.size,
           parent: row.parent_id,
@@ -64,12 +67,17 @@ export const useUploads = defineStore("uploads", () => {
         });
       }
   }
-  function add(files: File[], parent: string) {
+  function add(files: File[], parent: string, media = false) {
     for (const file of files)
       tasks.value.push({
         key: crypto.randomUUID(),
         file,
         name: file.name,
+        kind: media
+          ? file.type.startsWith("video/")
+            ? "video"
+            : "photo"
+          : undefined,
         size: file.size,
         parent,
         offset: 0,
@@ -110,9 +118,14 @@ export const useUploads = defineStore("uploads", () => {
       const remote = t.id
         ? await api<Remote>("/uploads/" + t.id, "GET", undefined, {}, signal)
         : await api<Remote>(
-            "/uploads",
+            t.kind ? "/asset-uploads" : "/uploads",
             "POST",
-            { parent_id: t.parent, name: t.name, size: t.size, sha256: t.hash },
+            {
+              ...(t.kind ? { kind: t.kind } : { parent_id: t.parent }),
+              name: t.name,
+              size: t.size,
+              sha256: t.hash,
+            },
             { "Idempotency-Key": t.key },
             signal,
           );
@@ -140,7 +153,9 @@ export const useUploads = defineStore("uploads", () => {
       );
       t.phase = "已完成";
       t.file = undefined;
-      await cache.invalidateQueries({ queryKey: ["drive"] });
+      await cache.invalidateQueries({
+        queryKey: [t.kind ? "photos" : "drive"],
+      });
     } catch (e) {
       if (signal.aborted) return;
       t.phase =
@@ -180,7 +195,7 @@ export const useUploads = defineStore("uploads", () => {
     );
     t.phase = "已完成";
     t.file = undefined;
-    await cache.invalidateQueries({ queryKey: ["drive"] });
+    await cache.invalidateQueries({ queryKey: [t.kind ? "photos" : "drive"] });
   }
   function reset() {
     tasks.value.forEach(pause);

@@ -270,6 +270,7 @@ func TestUpgradeRollback(t *testing.T) {
 	up := c.start("照片", "abc")
 	c.append(up, 0, "abc", 204)
 	n := c.call("POST", up+"/complete", M{}, 200)
+	rollbackAlbums(r.db)
 	exec(r.db, "drop table account_profile")
 	exec(r.db, "drop table backup_record")
 	exec(r.db, "update alembic_version set version_num='0006'")
@@ -338,4 +339,8 @@ func TestAPIErrorEnvelope(t *testing.T) {
 	c := client{t, r.Handler(origin, ""), http.Header{}}
 	c.call("GET", "unknown", nil, 404)
 	c.call("OPTIONS", "sessions", nil, 405)
+}
+
+func rollbackAlbums(db database) {
+	exec(db, "drop table album_cover; drop index member_order; drop index asset_trash; alter table asset drop column caption; alter table asset drop column trashed")
 }

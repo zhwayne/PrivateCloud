@@ -282,7 +282,7 @@ func (a *request) purge() any {
 		require(a.Header.Get("Confirm-Deletion") == token, 412)
 		exec(tx, tree+"delete from node where id in tree", id, a.owner)
 		for _, r := range rows {
-			if k := str(r["blob"]); k != "" && exec(tx, "update blob set state='deleting' where id=? and state='ready' and not exists(select 1 from node where blob=?) and not exists(select 1 from resource where blob=?)", k, k, k) > 0 {
+			if k := str(r["blob"]); k != "" && markUnused(tx, k) {
 				removed = append(removed, k)
 			}
 		}

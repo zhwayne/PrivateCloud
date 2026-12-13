@@ -191,6 +191,27 @@ test("网盘导入、嵌套相册、收藏和移出", async ({ page }) => {
   await page.getByRole("button", { name: /旅行/ }).click();
   await page.getByRole("button", { name: /京都/ }).click();
   await page.getByLabel("查看资产").click();
+  await page.getByPlaceholder("照片说明").fill("京都的清晨");
+  await page.getByText("保存说明").click();
+  await page.getByRole("button", { name: "关闭" }).click();
+  await page.getByText("批量选择").click();
+  const tile = page.getByLabel("查看资产");
+  await tile.click();
+  await page.getByText("设为封面").click();
+  await expect(page.getByText("已选 0 项")).toBeVisible();
+  await tile.click();
+  page.once("dialog", (d) => d.accept());
+  await page.getByText("移到回收站", { exact: true }).click();
+  await expect(tile).toHaveCount(0);
+  await page.getByText("相册回收站", { exact: true }).click();
+  await tile.click();
+  await page.getByRole("button", { name: "恢复", exact: true }).click();
+  await expect(tile).toHaveCount(0);
+  await page.getByText("时间轴", { exact: true }).click();
+  await page.getByRole("button", { name: /旅行/ }).click();
+  await page.getByRole("button", { name: /京都/ }).click();
+  await tile.click();
+  await expect(page.getByPlaceholder("照片说明")).toHaveValue("京都的清晨");
   await page.getByText("移出相册").click();
   await page.getByRole("button", { name: "关闭" }).click();
   await expect(page.getByText(/在时间轴打开照片/)).toBeVisible();
@@ -372,4 +393,118 @@ test("管理员分配账号、重置密码和停用，普通用户不能管理�
   await loginMember(old);
   await expect(user.getByRole("heading", { name: "我的文件" })).toBeVisible();
   await user.close();
+});
+
+test("相册直接上传不创建网盘节点", async ({ page }) => {
+  await login(page);
+  await page.getByRole("link", { name: "云端相册" }).click();
+  const png = await page.evaluate(
+    () => document.createElement("canvas").toDataURL().split(",")[1],
+  );
+  const done = page.waitForResponse(
+    (r) => r.url().endsWith("/complete") && r.request().method() === "POST",
+  );
+  await page.locator('input[accept="image/*,video/*"]').setInputFiles({
+    name: "timeline-only.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(png, "base64"),
+  });
+  const result = await (await done).json();
+  expect(result.asset_id).toBeTruthy();
+  expect(result.node_id).toBeUndefined();
+  const row = await (
+    await page.request.get("/api/v1/assets/" + result.asset_id)
+  ).json();
+  expect(row.resources[0].name).toBe("timeline-only.png");
+  await page.getByRole("link", { name: "我的文件" }).click();
+  await expect(page.getByText("timeline-only.png")).toHaveCount(0);
+});
+
+test("相册文件夹嵌套、批量加入、封面和删除保留照片", async ({ page }) => {
+  await login(page);
+  const data = await page.evaluate(
+    () => document.createElement("canvas").toDataURL().split(",")[1],
+  );
+  await page.locator("input[type=file]").setInputFiles(
+    ["archive-a.png", "archive-b.png"].map((name) => ({
+      name,
+      mimeType: "image/png",
+      buffer: Buffer.from(data, "base64"),
+    })),
+  );
+  await expect(page.getByText(/已完成/)).toHaveCount(2);
+  await page.getByRole("link", { name: "我的文件" }).click();
+  // 网盘单次只能导入一项，导入后自动跳到时间轴。
+  for (const name of ["archive-a.png", "archive-b.png"]) {
+    await page.getByLabel("选择 " + name).check();
+    await page.getByText("加入时间轴").click();
+    await expect(page.getByRole("heading", { name: "云端相册" })).toBeVisible();
+    await page.getByRole("link", { name: "我的文件" }).click();
+  }
+  await page.getByRole("link", { name: "云端相册" }).click();
+  // 建立 归档 / 2026 两级文件夹，并在其中创建相册。
+  await page
+    .getByRole("button", { name: "新建相册文件夹", exact: true })
+    .click();
+  await page.getByPlaceholder("名称").fill("归档");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "新建相册文件夹", exact: true })
+    .click();
+  await page.getByPlaceholder("名称").fill("2026");
+  await page.getByLabel("位置").selectOption({ label: "归档" });
+  await page.getByRole("button", { name: "保存" }).click();
+  await page.getByRole("button", { name: "新建相册", exact: true }).click();
+  await page.getByPlaceholder("名称").fill("精选");
+  await page.getByRole("button", { name: "保存" }).click();
+  // 从时间轴批量加入两张照片。
+  await page.getByText("时间轴", { exact: true }).click();
+  await page.getByText("批量选择").click();
+  const tiles = page.getByLabel("查看资产");
+  await tiles.nth(0).click();
+  await tiles.nth(1).click();
+  await page
+    .getByLabel("批量目标")
+    .selectOption({ label: "归档 / 2026 / 精选" });
+  await page.getByText("批量加入").click();
+  await expect(page.getByText("已选 0 项")).toBeVisible();
+  await page.getByRole("button", { name: /归档/ }).click();
+  await page.getByRole("button", { name: /2026/ }).click();
+  await page.getByRole("button", { name: /精选/ }).click();
+  await expect(page.getByLabel("查看资产")).toHaveCount(2);
+  await expect(page.getByText(/2 项 · 0 个视频/)).toBeVisible();
+  // 批量选择状态在切换相册后保留，直接选一项设置封面并用详情校验。
+  await page.getByLabel("查看资产").first().click();
+  await page.getByText("设为封面").click();
+  const albums = await (
+    await page.request.get("/api/v1/albums?q=" + encodeURIComponent("精选"))
+  ).json();
+  const cover = await (
+    await page.request.get("/api/v1/albums/" + albums.items[0].id)
+  ).json();
+  expect(cover.cover).toBeTruthy();
+  expect(cover.byte_count).toBeGreaterThan(0);
+  // 非空文件夹给出明确处置说明，不会隐式删除相册或照片。
+  await page.getByRole("button", { name: "← 返回" }).click();
+  await expect(
+    page.locator("strong").filter({ hasText: "归档 / 2026" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "删除", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("请先移走或删除");
+  // 移出相册到顶层后，空文件夹可以删除，照片仍在时间轴。
+  await page.getByRole("button", { name: /精选/ }).click();
+  await page.getByRole("button", { name: "编辑", exact: true }).click();
+  await page.getByLabel("位置").selectOption({ label: "顶层" });
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await page.getByText("时间轴", { exact: true }).click();
+  await page.getByRole("button", { name: /归档/ }).click();
+  await page.getByRole("button", { name: /2026/ }).click();
+  page.once("dialog", (d) => d.accept());
+  await page.getByRole("button", { name: "删除", exact: true }).click();
+  await expect(page.getByRole("button", { name: /2026/ })).toHaveCount(0);
+  await page.getByText("时间轴", { exact: true }).click();
+  await page.getByRole("button", { name: /精选/ }).click();
+  await expect(page.getByLabel("查看资产")).toHaveCount(2);
 });

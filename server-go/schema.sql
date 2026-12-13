@@ -102,3 +102,12 @@ CREATE TABLE account_profile(
 CREATE UNIQUE INDEX single_admin ON account_profile(role) WHERE role='admin';
 -- 旧版只支持单账户。若旧库意外含多个主体，唯一约束让整个升级回滚。
 INSERT INTO account_profile(owner,username,name_key,role) SELECT id,'admin','admin','admin' FROM account;
+-- migration 0009
+ALTER TABLE asset ADD COLUMN trashed INTEGER NOT NULL DEFAULT 0 CHECK(trashed>=-1);
+ALTER TABLE asset ADD COLUMN caption TEXT NOT NULL DEFAULT '' CHECK(length(caption)<=2048);
+CREATE INDEX asset_trash ON asset(owner,trashed);
+CREATE TABLE album_cover(
+ album TEXT PRIMARY KEY NOT NULL, asset TEXT NOT NULL,
+ FOREIGN KEY(album,asset) REFERENCES member(album,asset) ON DELETE CASCADE
+);
+CREATE INDEX member_order ON member(album,position,asset DESC);

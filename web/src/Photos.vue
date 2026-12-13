@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   useInfiniteQuery,
   useQuery,
@@ -8,7 +8,21 @@ import {
 import { Images, Folder, Heart, Plus, X, Download } from "@lucide/vue";
 import { api, base, description, size } from "./api";
 import Media from "./Media.vue";
+import { useUploads } from "./uploads";
+import { useRouter } from "vue-router";
+const queue = useUploads(),
+  router = useRouter();
+const filePicker = ref<HTMLInputElement>();
+function uploadMedia() {
+  const files = filePicker.value?.files;
+  if (!files?.length) return;
+  queue.add(Array.from(files), "", true);
+  void router.push("/transfers");
+}
 type Collection = {
+  cover: string | null;
+  asset_count: number;
+  video_count: number;
   id: string;
   parent: string | null;
   kind: "folder" | "album";
@@ -26,6 +40,8 @@ type Resource = {
   size: number;
 };
 type Asset = {
+  caption: string;
+  trashed: number;
   id: string;
   kind: string;
   version: number;
@@ -72,13 +88,110 @@ const selected = computed(() =>
 const album = computed(() =>
   selected.value?.kind === "album" ? focus.value : "",
 );
+const mode = ref(""),
+  search = ref(""),
+  selecting = ref(false),
+  picked = ref<Asset[]>([]),
+  destination = ref("");
+const trash = computed(() => mode.value === "trash");
+watch([focus, mode, selecting], () => {
+  picked.value = [];
+  destination.value = "";
+});
+function browse(next: string) {
+  focus.value = "";
+  mode.value = next;
+  selecting.value = next === "trash";
+  search.value = "";
+}
+async function choose(item: Asset) {
+  if (!selecting.value && !trash.value) return open(item);
+  const i = picked.value.findIndex((v) => v.id === item.id);
+  if (i >= 0) picked.value.splice(i, 1);
+  else if (picked.value.length < 500) picked.value.push(item);
+  else throw Error("每次最多选择 500 项");
+}
+async function batch(action: string) {
+  const dest = editable.value.find((c) => c.id === destination.value);
+  const from = action === "add" ? dest : selected.value;
+  if (
+    action === "purge" &&
+    !confirm(
+      "永久删除选中的 " +
+        picked.value.length +
+        " 项及其全部历史版本？无法撤销。",
+    )
+  )
+    return;
+  if (
+    action === "trash" &&
+    !confirm(
+      "将选中的 " +
+        picked.value.length +
+        " 项从所有相册移到云端回收站？手机原件保留。",
+    )
+  )
+    return;
+  const pos =
+    action === "order" ? prompt("起始位置，从 0 开始", "0") : undefined;
+  if (pos === null) return;
+  await api(
+    "/photo-actions",
+    "POST",
+    {
+      action,
+      items: picked.value.map(({ id, revision }) => ({ id, revision })),
+      album: from?.id,
+      revision: from?.revision,
+      target: dest?.id,
+      target_revision: dest?.revision,
+      position: pos === undefined ? undefined : chosen(pos),
+    },
+    { "Idempotency-Key": crypto.randomUUID() },
+  );
+  picked.value = [];
+  await refresh();
+}
+async function copyAlbum() {
+  const item = selected.value!;
+  const title = prompt("独立云端副本的名称", item.title);
+  if (!title?.trim()) return;
+  const copy = await api<Collection>(
+    "/albums/" + item.id + "/copies",
+    "POST",
+    { title },
+    {
+      "If-Match": String(item.revision),
+      "Idempotency-Key": crypto.randomUUID(),
+    },
+  );
+  await refresh();
+  focus.value = copy.id;
+}
+async function automatic() {
+  await api("/albums/" + album.value + "/cover", "DELETE", undefined, {
+    "If-Match": String(selected.value!.revision),
+  });
+  await refresh();
+}
+async function caption() {
+  const p = photo.value!;
+  await api(
+    "/assets/" + p.id,
+    "PATCH",
+    { caption: p.caption },
+    { "If-Match": String(p.revision) },
+  );
+  await refresh();
+}
 const list = useInfiniteQuery({
-  queryKey: computed(() => ["photos", "assets", album.value]),
+  queryKey: computed(() => ["photos", "assets", album.value, mode.value]),
   initialPageParam: "",
   queryFn: ({ pageParam }) =>
     api<Page>(
       "/assets?" +
         new URLSearchParams({
+          ...(mode.value ? { [mode.value]: "1" } : {}),
           ...(album.value ? { album: album.value } : {}),
           ...(pageParam ? { cursor: pageParam } : {}),
         }),
@@ -115,9 +228,10 @@ function path(c: Collection) {
   return names.join(" / ");
 }
 const entries = computed(() =>
-  collections.value.filter(
-    (c) =>
-      c.parent === (selected.value?.kind === "folder" ? focus.value : null),
+  collections.value.filter((c) =>
+    search.value
+      ? c.title.toLowerCase().includes(search.value.toLowerCase())
+      : c.parent === (selected.value?.kind === "folder" ? focus.value : null),
   ),
 );
 const editable = computed(() => collections.value.filter(cloud));
@@ -204,6 +318,19 @@ async function save() {
   focus.value = row.id;
 }
 async function remove(c: Collection) {
+  // 文件夹删除不会连带删除子项。客户端先明确提示，服务端仍会以 409 兜底。
+  if (c.kind === "folder") {
+    const children = collections.value.filter((i) => i.parent === c.id).length;
+    if (children) {
+      error.value =
+        "「" +
+        c.title +
+        "」中还有 " +
+        children +
+        " 个相册或文件夹。请先移走或删除它们，照片不会被删除。";
+      return;
+    }
+  }
   if (!confirm("删除「" + c.title + "」？照片和视频仍会保留。")) return;
   await api(endpoint(c.kind) + "/" + c.id, "DELETE", undefined, {
     "If-Match": String(c.revision),
@@ -236,9 +363,40 @@ async function favorite() {
 <template>
   <section>
     <div class="toolbar">
-      <button :class="{ primary: !focus }" @click="focus = ''">时间轴</button>
-      <button @click="edit('folder')"><Folder />新建相册文件夹</button>
-      <button @click="edit('album')"><Plus />新建相册</button>
+      <button :class="{ primary: !focus && !mode }" @click="browse('')">
+        时间轴
+      </button>
+      <button
+        :class="{ primary: mode === 'favorite' }"
+        @click="browse('favorite')"
+      >
+        我的收藏
+      </button>
+      <button :class="{ primary: trash }" @click="browse('trash')">
+        相册回收站
+      </button>
+      <template v-if="!mode">
+        <input
+          v-if="!focus"
+          type="file"
+          multiple
+          accept="image/*,video/*"
+          hidden
+          ref="filePicker"
+          @change="uploadMedia"
+        />
+        <button v-if="!focus" @click="filePicker?.click()">
+          上传照片和视频
+        </button>
+        <input
+          v-if="!album"
+          v-model.trim="search"
+          placeholder="搜索相册或文件夹"
+          type="search"
+        />
+        <button @click="edit('folder')"><Folder />新建相册文件夹</button>
+        <button @click="edit('album')"><Plus />新建相册</button></template
+      >
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="tree.isError.value || list.isError.value" role="alert">
@@ -253,23 +411,116 @@ async function favorite() {
           删除
         </button></template
       >
-      <span v-else>来源只读</span>
+      <template v-else
+        ><span>来源只读</span
+        ><button v-if="album" @click="guard(copyAlbum)">
+          复制到云端
+        </button></template
+      >
     </div>
-    <div v-if="!album" class="albums">
-      <button v-for="c in entries" :key="c.id" @click="focus = c.id">
-        <component :is="c.kind === 'folder' ? Folder : Images" />{{ c.title
-        }}<small>{{
+    <div v-if="!album && !mode" class="albums">
+      <button
+        v-for="c in entries"
+        :key="c.id"
+        @click="
+          focus = c.id;
+          search = '';
+        "
+      >
+        <Media
+          v-if="c.cover"
+          :key="c.cover"
+          :path="'/assets/' + c.cover"
+        /><component v-else :is="c.kind === 'folder' ? Folder : Images" />{{
+          c.title
+        }}<small v-if="c.kind === 'album'">{{ c.asset_count }} 项</small
+        ><small>{{
           cloud(c) ? "云端" : c.removed ? "来源已移除" : "来源只读"
         }}</small>
       </button>
     </div>
     <template v-if="selected?.kind !== 'folder'">
+      <div class="toolbar">
+        <template v-if="album && selected"
+          >{{ selected.asset_count }} 项 · {{ selected.video_count }} 个视频
+          <button v-if="cloud(selected)" @click="guard(automatic)">
+            自动封面
+          </button></template
+        >
+        <button v-if="!trash" @click="selecting = !selecting">
+          {{ selecting ? "取消选择" : "批量选择" }}
+        </button>
+        <template v-if="selecting">
+          <span>已选 {{ picked.length }} 项</span>
+          <button
+            @click="picked = Array.from(timeline.values()).flat().slice(0, 500)"
+          >
+            选择前 500 项（已加载）
+          </button>
+          <button @click="picked = []">清除选择</button>
+          <template v-if="picked.length">
+            <template v-if="trash">
+              <button @click="guard(() => batch('restore'))">恢复</button>
+              <button class="danger" @click="guard(() => batch('purge'))">
+                永久删除
+              </button>
+            </template>
+            <template v-else>
+              <select v-model="destination" aria-label="批量目标">
+                <option value="">选择云端相册</option>
+                <option
+                  v-for="c in editable.filter(
+                    (i) => i.kind === 'album' && i.id !== album,
+                  )"
+                  :key="c.id"
+                  :value="c.id"
+                >
+                  {{ path(c) }}
+                </option>
+              </select>
+              <button
+                :disabled="!destination"
+                @click="guard(() => batch('add'))"
+              >
+                批量加入
+              </button>
+              <template v-if="album && selected && cloud(selected)">
+                <button
+                  :disabled="!destination"
+                  @click="guard(() => batch('move'))"
+                >
+                  移动到目标
+                </button>
+                <button @click="guard(() => batch('remove'))">
+                  移出当前相册
+                </button>
+                <button @click="guard(() => batch('order'))">调整顺序</button>
+                <button
+                  v-if="picked.length === 1"
+                  @click="guard(() => batch('cover'))"
+                >
+                  设为封面
+                </button>
+              </template>
+              <button @click="guard(() => batch('favorite'))">批量收藏</button
+              ><button @click="guard(() => batch('unfavorite'))">
+                批量取消收藏
+              </button>
+              <button class="danger" @click="guard(() => batch('trash'))">
+                移到回收站
+              </button>
+            </template></template
+          ></template
+        >
+      </div>
       <p v-if="list.isPending.value">正在读取…</p>
       <div class="empty" v-else-if="!timeline.size && !list.isError.value">
         <Images />{{
-          album
-            ? "在时间轴打开照片后加入此相册"
-            : "可从我的文件选择照片或视频加入时间轴"
+          mode
+            ? "暂无内容"
+            : album
+              ? "在时间轴打开照片后加入此相册"
+              : "可从我的文件选择照片或视频加入时间轴"
         }}
       </div>
       <template v-for="[label, items] in timeline" :key="label">
@@ -278,7 +529,10 @@ async function favorite() {
           <button
             v-for="item in items"
             :key="item.id"
-            @click="guard(() => open(item))"
+            @click="guard(() => choose(item))"
+            :aria-pressed="
+              selecting ? picked.some((v) => v.id === item.id) : undefined
+            "
             aria-label="查看资产"
           >
             <Media
@@ -363,6 +617,13 @@ async function favorite() {
         <button v-if="paired" @click="playing = !playing">
           {{ playing ? "查看静态图" : "播放 Live Photo" }}
         </button>
+        <div class="toolbar">
+          <input
+            v-model="photo.caption"
+            maxlength="2048"
+            placeholder="照片说明"
+          /><button @click="guard(caption)">保存说明</button>
+        </div>
         <p v-if="photo.removed">来源已移除，云端仍保留原件</p>
         <div class="toolbar">
           <select aria-label="目标相册" v-model="target">
@@ -417,6 +678,18 @@ async function favorite() {
   </section>
 </template>
 <style scoped>
+.albums .media {
+  width: 48px;
+  flex: none;
+}
+.grid-photos button[aria-pressed="true"] {
+  outline: 4px solid #087e76;
+  outline-offset: 1px;
+}
+.grid-photos strong {
+  padding: 20px 10px;
+  white-space: normal;
+}
 .albums {
   display: flex;
   gap: 10px;

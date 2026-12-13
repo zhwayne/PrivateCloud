@@ -7,6 +7,19 @@ final class Navigation: XCTestCase {
       throw XCTSkip("请运行 ios/verify.py")
     }
     continueAfterFailure = false
+    // iOS 17 测试宿主重装后可能再次询问权限。默认中断处理会点“不允许”。
+    #if targetEnvironment(simulator)
+      addUIInterruptionMonitor(withDescription: "隔离图库权限") { alert in
+        let allow = alert.buttons.matching(
+          NSPredicate(
+            format:
+              "label CONTAINS[c] 'Full Access' OR label CONTAINS '完全访问' OR label CONTAINS '所有照片'")
+        ).firstMatch
+        guard allow.exists else { return false }
+        allow.tap()
+        return true
+      }
+    #endif
     let app = XCUIApplication()
     app.launchArguments = ["-AppleLanguages", "(en)"]
     app.launch()
@@ -119,6 +132,27 @@ final class Navigation: XCTestCase {
     XCTAssertTrue(tile.waitForExistence(timeout: 20))
     XCTAssertFalse(tile.label.isEmpty, "照片瓦片必须有旁白标签")
     capture("photos")
+    app.buttons["选择"].firstMatch.tap()
+    tile.tap()
+    XCTAssertTrue(app.buttons["操作"].isEnabled)
+    capture("album-selection")
+    app.buttons["操作"].tap()
+    app.buttons["移到云端回收站"].firstMatch.tap()
+    app.alerts.buttons["确定"].tap()
+    XCTAssertTrue(app.buttons["相册簿"].waitForExistence(timeout: 8))
+    app.buttons["相册簿"].tap()
+    app.staticTexts["相册回收站"].tap()
+    XCTAssertTrue(tile.waitForExistence(timeout: 10))
+    tile.tap()
+    capture("album-trash")
+    app.buttons["操作"].tap()
+    app.buttons["恢复"].firstMatch.tap()
+    XCTAssertTrue(app.staticTexts["暂无照片"].waitForExistence(timeout: 8))
+    app.terminate()
+    app.launch()
+    XCTAssertTrue(app.tabBars.buttons["相册"].waitForExistence(timeout: 8))
+    app.tabBars.buttons["相册"].tap()
+    XCTAssertTrue(tile.waitForExistence(timeout: 10))
     tile.tap()
     XCTAssertTrue(app.images["照片预览"].waitForExistence(timeout: 10))
     XCTAssertGreaterThan(app.images["照片预览"].frame.height, 170)
@@ -134,6 +168,19 @@ final class Navigation: XCTestCase {
     guard let url = env["PC_ISOLATED_URL"], let password = env["PC_FIXTURE"] else {
       throw XCTSkip("请运行 ios/verify.py")
     }
+    // iOS 17 测试宿主重装后可能再次询问权限。默认中断处理会点“不允许”。
+    #if targetEnvironment(simulator)
+      addUIInterruptionMonitor(withDescription: "隔离图库权限") { alert in
+        let allow = alert.buttons.matching(
+          NSPredicate(
+            format:
+              "label CONTAINS[c] 'Full Access' OR label CONTAINS '完全访问' OR label CONTAINS '所有照片'")
+        ).firstMatch
+        guard allow.exists else { return false }
+        allow.tap()
+        return true
+      }
+    #endif
     let app = XCUIApplication()
     app.launchArguments = [
       "-AppleLanguages", "(en)",

@@ -40,7 +40,7 @@
 
 ## 本地隔离开发
 
-当前仓库只提供 Go 服务端。使用 Go 1.27.5，在仓库根目录执行以下命令。示例只创建仓库外的临时数据根。已有 0008 数据根直接使用对应的 PC_ROOT、PC_ENV、PC_IDENTITY，切勿再次初始化。旧版本升级前先阅读[恢复手册](docs/recovery.md)。
+当前仓库只提供 Go 服务端。使用 Go 1.27.5，在仓库根目录执行以下命令。示例只创建仓库外的临时数据根。已有 0009 数据根直接使用对应的 PC_ROOT、PC_ENV、PC_IDENTITY，切勿再次初始化。旧版本升级前先阅读[恢复手册](docs/recovery.md)。
 
 ```bash
 cd server-go
@@ -65,3 +65,7 @@ export PC_IDENTITY
 图片和视频预览需要 FFmpeg。已验证 Apple Silicon 的 FFmpeg 9.0，要求支持 fd、MOV、MJPEG 和 libx264。可将可执行文件放在 server-go/.tools/ffmpeg、安装至 PATH 或设置 PC_FFMPEG 为绝对路径。外部二进制不提交到 Git。
 
 网盘中选中一个受支持的文件可加入时间轴。设备来源保持只读，云端相册单独管理。完整验证运行 `bash scripts/verify-macos.sh`。查看 [macOS 部署准备](docs/macos.md)、[备份与恢复](docs/recovery.md)、[已知问题](docs/known-issues.md) 和 [任务索引](docs/tasks.md)。
+
+### 云端相册
+
+Web 可从时间轴直接上传照片或视频。手机来源相册只读，支持复制到云端。进入自建相册后，Web 使用「批量选择」，iPhone 使用「选择 → 操作」管理成员和封面。移出相册保留原件，移到云端回收站会从所有相册隐藏。永久删除包含历史版本，手机本地照片保留。旧库请先看 [0009 升级说明](docs/recovery.md)。

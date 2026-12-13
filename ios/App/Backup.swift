@@ -329,10 +329,16 @@ actor Backup {
       status.total = result.count
       prepare(result)
       var visible = Set<String>()
+      let excluded = Set(state.list("excluded").map { $0.string("local_id") })
       var skipped = 0
       for i in 0..<result.count {
         try Task.checkCancellation()
         let asset = result.object(at: i)
+        if excluded.contains(asset.localIdentifier) {
+          skipped += 1
+          set(asset.localIdentifier, .skipped, "已在云端删除，保留手机原件")
+          continue
+        }
         guard asset.mediaType == .image || (asset.mediaType == .video && policy.videos) else {
           skipped += 1
           set(asset.localIdentifier, .skipped, "未纳入所选备份范围")
@@ -588,7 +594,7 @@ actor Backup {
     guard let item = body.list("assets").first else { return }
     let id = item.string("local_id")
     var resources: [PHAssetResource]?
-    try directory(work)
+    _ = try directory(work)
     for row in item.list("resources") {
       let key = row.string("key")
       let url = work.appendingPathComponent(key)

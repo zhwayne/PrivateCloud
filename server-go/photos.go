@@ -34,6 +34,16 @@ func (a *request) timeline() any {
 	}
 	sql += "where a.owner=?"
 	args = append(args, a.owner)
+	if q.Get("trash") == "1" {
+		require(album == "", 422)
+		sql += " and a.trashed>0"
+		order = "a.trashed"
+	} else {
+		sql += " and a.trashed=0"
+	}
+	if q.Get("favorite") == "1" {
+		sql += " and a.favorite=1"
+	}
 	if c := q.Get("cursor"); c != "" {
 		last := find(a.db, "select "+order+" v"+sql+" and a.id=?", append(args, c)...)
 		require(last != nil, 409)
@@ -54,21 +64,28 @@ func (a *request) timeline() any {
 
 func (a *request) asset() any {
 	id := a.PathValue("id")
-	const get = "select * from asset where owner=? and id=?"
+	const get = "select * from asset where owner=? and id=? and trashed=0"
 	if a.Method == "PATCH" {
 		v, ok := a.body["favorite"].(bool)
-		require(ok && len(a.body) == 1, 422)
+		caption, edit := a.body["caption"].(string)
+		require((ok || edit && len([]rune(caption)) <= 2048) && len(a.body) == 1, 422)
 		return write(a.db, func(tx database) any {
 			require(one(tx, get, a.owner, id)["revision"] == a.version(), 412)
-			exec(tx, "update asset set favorite=?,revision=revision+1 where id=?", v, id)
+			if edit {
+				exec(tx, "update asset set caption=?,revision=revision+1 where id=?", caption, id)
+			} else {
+				exec(tx, "update asset set favorite=?,revision=revision+1 where id=?", v, id)
+			}
 			return assetInfo(one(tx, get, a.owner, id))
 		})
 	}
-	row := assetInfo(one(a.db, get, a.owner, id))
 	if strings.HasSuffix(a.URL.Path, "/preview") {
+		// 回收站仅提供归属校验后的预览，下载原件前必须恢复。
+		row := one(a.db, "select version from asset where owner=? and id=? and trashed>=0", a.owner, id)
 		r := one(a.db, "select r.blob from resource r join blob b on b.id=r.blob where r.asset=? and r.version=? and b.state='ready' order by case when role='photo' then 0 when media_type like 'image/%' then 1 else 2 end,position limit 1", id, row["version"])
 		return a.preview(str(r["blob"]), false)
 	}
+	row := assetInfo(one(a.db, get, a.owner, id))
 	row["resources"] = query(a.db, "select r.id,r.version,r.resource_key,r.name,r.role,r.size,r.digest sha256,r.media_type,r.position,b.state from resource r join blob b on b.id=r.blob where r.asset=? order by r.version desc,r.position", id)
 	albums := []any{}
 	for _, r := range query(a.db, "select album from member where asset=?", id) {
@@ -80,7 +97,7 @@ func (a *request) asset() any {
 
 func (a *request) resource() any {
 	// 暂存资源没有 asset 外键，必须通过已发布资产校验所有者。
-	n := one(a.db, "select r.* from resource r join asset a on a.id=r.asset where r.id=? and a.owner=?", a.PathValue("id"), a.owner)
+	n := one(a.db, "select r.* from resource r join asset a on a.id=r.asset where r.id=? and a.owner=? and a.trashed=0", a.PathValue("id"), a.owner)
 	if strings.HasSuffix(a.URL.Path, "/content") {
 		return a.download(n)
 	}
@@ -146,18 +163,39 @@ func (a *request) collections() any {
 	id, asset := a.PathValue("id"), a.PathValue("asset")
 	src := "cloud:" + a.owner
 	if a.Method == "GET" {
-		return M{"items": query(a.db, "select * from collection where owner=? and kind=? order by position,id", a.owner, kind)}
+		return a.albumList(kind, id)
 	}
 	return write(a.db, func(tx database) any {
+		if a.Method == "POST" && id != "" {
+			title := strings.TrimSpace(str(a.body["title"]))
+			require(title != "" && len([]rune(title)) <= 512, 422)
+			rev := a.version()
+			return a.once(tx, "copy-album", []any{id, rev, title}, func() any {
+				require(a.collection(tx, id, "album", false)["revision"] == rev, 412)
+				pos := nextIn(tx, "select coalesce(max(position),-1)+1 n from collection where source=? and parent is null", src)
+				copyID := key()
+				exec(tx, "insert into collection(id,owner,source,local_id,kind,title,position) values(?,?,?,?,'album',?,?)", copyID, a.owner, src, copyID, title, pos)
+				exec(tx, "insert into member select ?,m.asset,m.position from member m join asset a on a.id=m.asset where m.album=? and a.trashed=0", copyID, id)
+				return a.collection(tx, copyID, "album", true)
+			})
+		}
+		var current M
 		if id != "" {
-			require(a.collection(tx, id, kind, true)["revision"] == a.version(), 412)
+			current = a.collection(tx, id, kind, true)
+			require(current["revision"] == a.version(), 412)
+		}
+		if a.Method == "DELETE" && asset == "" && strings.HasSuffix(a.URL.Path, "/cover") {
+			exec(tx, "delete from album_cover where album=?", id)
+			exec(tx, "update collection set revision=revision+1 where id=?", id)
+			return nil
 		}
 		if asset != "" {
-			one(tx, "select id from asset where owner=? and id=?", a.owner, asset)
+			one(tx, "select id from asset where owner=? and id=? and trashed=0", a.owner, asset)
 			var pos int64
 			if a.Method == "PUT" {
 				if a.body["position"] != nil {
 					pos = position(a.body)
+					makeRoom(tx, id, pos, 1, map[string]bool{asset: true})
 				} else {
 					pos = nextIn(tx, "select coalesce(max(position),-1)+1 n from member where album=?", id)
 				}
@@ -172,9 +210,11 @@ func (a *request) collections() any {
 			return nil
 		}
 		d := a.body
+		require(d != nil, 422)
+		// v1 旧客户端用省略 parent 表示移回根目录。
 		defaults(d, M{"parent": nil})
 		require(
-			(len(d) == 2 || len(d) == 3) && str(d["title"]) != "" &&
+			(len(d) == 2 || len(d) == 3 && d["position"] != nil) && strings.TrimSpace(str(d["title"])) != "" &&
 				len([]rune(str(d["title"]))) <= 512, 422)
 		// 省略 position 时新建追加到末尾、编辑保持原位置，不能把两者都当成 0。
 		given := d["position"] != nil
@@ -186,6 +226,21 @@ func (a *request) collections() any {
 			if d["parent"] != nil {
 				a.collection(tx, str(d["parent"]), "folder", true)
 			}
+			if !given && id != "" {
+				pos = num(current["position"])
+			}
+			if id == "" && given || id != "" && (pos != num(current["position"]) || d["parent"] != current["parent"]) {
+				// 同层显式插入时顺延冲突项，修改其版本以拦截旧客户端覆盖。
+				next := pos
+				for _, row := range query(tx, "select id,position from collection where source=? and parent is ? and position>=? and id<>? order by position,id", src, d["parent"], pos, id) {
+					if num(row["position"]) > next {
+						break
+					}
+					next++
+					require(next <= maxPosition, 409)
+					exec(tx, "update collection set position=?,revision=revision+1 where id=?", next, row["id"])
+				}
+			}
 			if id == "" {
 				if !given {
 					pos = nextIn(tx,
@@ -195,9 +250,6 @@ func (a *request) collections() any {
 				id = key()
 				exec(tx, "insert into collection(id,owner,source,local_id,kind,parent,title,position) values(?,?,?,?,?,?,?,?)", id, a.owner, src, id, kind, d["parent"], d["title"], pos)
 			} else {
-				if !given {
-					pos = num(a.collection(tx, id, kind, true)["position"])
-				}
 				exec(tx, "update collection set title=?,parent=?,position=?,revision=revision+1 where id=?", d["title"], d["parent"], pos, id)
 				treeCheck(tx, src)
 			}
@@ -211,8 +263,9 @@ func (a *request) collections() any {
 }
 
 func (s *service) registerPhotos(m *http.ServeMux) {
+	s.routes(m, (*request).photoActions, "POST photo-actions")
 	s.routes(m, (*request).timeline, "GET assets")
 	s.routes(m, (*request).asset, "GET assets/{id}", "PATCH assets/{id}", "GET assets/{id}/preview")
 	s.routes(m, (*request).resource, "GET asset-resources/{id}/content", "GET asset-resources/{id}/preview")
-	s.routes(m, (*request).collections, "GET albums", "GET album-folders", "POST albums", "POST album-folders", "PATCH albums/{id}", "PATCH album-folders/{id}", "DELETE albums/{id}", "DELETE album-folders/{id}", "PUT albums/{id}/assets/{asset}", "DELETE albums/{id}/assets/{asset}")
+	s.routes(m, (*request).collections, "POST albums/{id}/copies", "GET albums/{id}", "DELETE albums/{id}/cover", "GET albums", "GET album-folders", "POST albums", "POST album-folders", "PATCH albums/{id}", "PATCH album-folders/{id}", "DELETE albums/{id}", "DELETE album-folders/{id}", "PUT albums/{id}/assets/{asset}", "DELETE albums/{id}/assets/{asset}")
 }

@@ -1,6 +1,6 @@
 """仅在新建的模拟器和临时 Go 根上运行，退出时销毁两者。"""
 from pathlib import Path
-import hashlib, json, os, plistlib, secrets, socket, subprocess, tempfile, time, urllib.request
+import hashlib, json, os, plistlib, secrets, shutil, socket, subprocess, tempfile, time, urllib.request
 
 ios = Path(__file__).resolve().parent
 server = ios.parent / "server-go"
@@ -19,9 +19,8 @@ def verify(tmp, device):
         run([*sim, "ui", device, "appearance", "dark"])
     run([*sim, "install", device, products / "Debug-iphonesimulator/PrivateCloud.app"])
     # UI 场景只验证备份与浏览链路；照片系统授权在自动化环境预先授予，人工流程另行核对。
-    for service in ("photos", "photos-add"):
-        subprocess.call([*sim, "privacy", device, "grant", service,
-                         "com.zhwayne.privatecloud.iphone"])
+    # 仅为本次创建的隔离模拟器授权，测试宿主重新安装时权限可能被重置。
+    run([*sim, "privacy", device, "grant", "photos", "com.zhwayne.privatecloud.iphone"])
     sample = tmp / "sample.jpg"
     run([server / ".tools/ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
          "testsrc2=size=640x360", "-frames:v", "1", sample])
@@ -65,6 +64,8 @@ def verify(tmp, device):
         print(result.parent, flush=True)
         targets = os.environ.get("PC_TARGETS", "CloudTests,CloudUITests").split(",")
         for target in targets:
+            if target == "CloudUITests":
+                run([*sim, "privacy", device, "grant", "photos", "com.zhwayne.privatecloud.iphone"])
             cmd = ["xcodebuild", "test-without-building", "-xctestrun", testfile, *dest,
                  "-parallel-testing-enabled", "NO", "-only-testing:" + target,
                  "-resultBundlePath", result.with_name(target + ".xcresult")]
@@ -76,6 +77,30 @@ def verify(tmp, device):
                         print(line, end="", flush=True)
                 if child.wait():
                     raise subprocess.CalledProcessError(child.returncode, cmd)
+        # 可选导出本次截图附件，供界面复查留档；不参与断言。
+        if os.environ.get("PC_SCREENS"):
+            out = Path(os.environ["PC_SCREENS"])
+            out.mkdir(parents=True, exist_ok=True)
+            suffix = os.environ.get("PC_SHOTS_SUFFIX", "")
+            for bundle in result.parent.glob("*.xcresult"):
+                stage = Path(tempfile.mkdtemp())
+                code = subprocess.call(["xcrun", "xcresulttool", "export", "attachments",
+                                 "--path", str(bundle), "--output-path", str(stage)])
+                manifest = stage / "manifest.json"
+                if code or not manifest.exists():
+                    print("截图导出失败", bundle.name, code, flush=True)
+                    shutil.rmtree(stage)
+                    continue
+                saved = 0
+                for test in json.loads(manifest.read_text()):
+                    for item in test.get("attachments", []):
+                        name = item.get("suggestedHumanReadableName", "").split("_")[0]
+                        file = stage / item.get("exportedFileName", "")
+                        if name.startswith("album-") and file.is_file():
+                            shutil.copy(file, out / (name + suffix + ".png"))
+                            saved += 1
+                print("截图导出", bundle.name, saved, flush=True)
+                shutil.rmtree(stage)
     finally:
         testfile.unlink(missing_ok=True)
         proc.terminate()

@@ -310,7 +310,7 @@ func bytes(_ n: Int) -> String {
 }
 enum CloudIcon {
   private static let assets = [
-    "folder": "folder", "folder.fill": "folder", "doc": "file",
+    "trash": "trash", "folder": "folder", "folder.fill": "folder", "doc": "file",
     "photo.stack": "gallery", "rectangle.stack": "album", "gearshape": "settings",
     "person.crop.circle": "user-circle", "externaldrive": "hard-drive",
     "arrow.up.arrow.down": "transfer-v", "rectangle.portrait.and.arrow.right": "logout",

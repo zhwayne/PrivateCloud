@@ -98,7 +98,13 @@ func (s *service) newUpload(tx database, owner string, target M, size int64, sum
 func target(row M) M { var t M; check(json.Unmarshal([]byte(str(row["target"])), &t)); return t }
 func publicUpload(row M) M {
 	t := target(row)
-	return M{"id": row["id"], "size": row["size"], "offset": row["offset"], "max_chunk_size": maxChunk, "expires_at": stamp(row["expires"]), "state": row["state"], "sha256": row["digest"], "node_id": row["result"], "parent_id": t["parent_id"], "name": t["name"]}
+	result := M{"id": row["id"], "size": row["size"], "offset": row["offset"], "max_chunk_size": maxChunk, "expires_at": stamp(row["expires"]), "state": row["state"], "sha256": row["digest"], "node_id": row["result"], "parent_id": t["parent_id"], "name": t["name"]}
+	if t["kind"] != nil {
+		result["kind"] = t["kind"]
+		result["asset_id"] = row["result"]
+		delete(result, "node_id")
+	}
+	return result
 }
 
 func (s *service) appendChunk(row M, offset int64, data []byte, sum string) int64 {
@@ -149,6 +155,8 @@ func (s *service) bind(row, t M, sum string) (result string) {
 		if t["slot"] != nil {
 			require(exec(tx, "update resource set blob=? where id=? and upload=? and digest=? and size=? and blob is null", id, t["slot"], id, sum, row["size"]) == 1, 409)
 			result = str(t["slot"])
+		} else if t["kind"] != nil {
+			result = createMedia(tx, owner, str(t["kind"]), t["name"], row["size"], sum, id)
 		} else {
 			parent := str(t["parent_id"])
 			visible(tx, owner, parent, "", true)
@@ -208,6 +216,8 @@ func (s *service) publish(row M, sum string) M {
 	field := "node_id"
 	if t["slot"] != nil {
 		field = "resource_id"
+	} else if t["kind"] != nil {
+		field = "asset_id"
 	}
 	return M{field: result, "size": size, "sha256": sum}
 }

@@ -77,3 +77,31 @@ GET /status 返回 free、total、low_space、storage_issues、backup 和 scans�
 - 登录及 GET /sessions/current 返回 owner、username、role、csrf_token。旧客户端省略 username 时仅匹配 admin。用户名去除首尾空白后为 1–64 个字符，不含控制字符，按 NFC 和大小写折叠判重。新密码为 12–256 个字符，不能全为空格。
 - GET /admin/users 返回 items，条目只含 id、username、role、enabled。POST /admin/users 提交 username、password 创建普通用户。PATCH /admin/users/{id} 单独提交 enabled 或 password 启停或重置普通用户。仅管理员的浏览器会话可用，写入检查 Origin 和 CSRF。管理权限不授予跨用户业务读取能力。
 - PUT /account/password 提交 current_password 和 password 修改本人密码。改密、重置或停用账号会原子撤销该用户所有会话及刷新令牌，启用不会恢复旧凭证。
+
+## 云端相册扩展 · v1.2.0
+
+沿用 /api/v1、登录态、Web CSRF、设备 Bearer 与统一错误。下列新增 POST 均要求 Idempotency-Key。集合和单项 PATCH、DELETE 及复制用 If-Match。批量命令使用请求体中的版本。
+
+|接口|语义|
+|---|---|
+|POST /asset-uploads|传 name、size、kind（photo 或 video）、可选 sha256，复用 uploads/{id} 的分块与 complete。完成返回 asset_id。手机多资源继续走 backup-batches。|
+|GET /albums、/album-folders|可选 q 子串搜索。GET /albums/{id} 返回详情，asset_count 含视频，video_count 仅独立视频，byte_count 为当前版本原件总字节数，cover 是可空资产 ID。文件夹详情不统计成员。|
+|POST /albums/{id}/copies|传 title，复制可见成员及顺序到独立的根相册，支持只读来源。|
+|DELETE /albums/{id}/cover|恢复自动封面，204。|
+|PATCH /albums/{id}、/album-folders/{id}|传 title、parent 与可选 position。parent 必须是云端文件夹或 null；相册不能作为父级。移动后按目标同层位置顺延冲突项。任何父链环返回 409。|
+|DELETE /album-folders/{id}|仅允许空文件夹。仍有子文件夹或相册时返回 409，客户端须先移走或删除子项；任何情况都不删除照片资产。|
+|GET /assets|trash=1 查回收站，不可与 album 同用。favorite=1 筛选收藏。trashed 为 Unix 秒，正常为 0。回收站只允许预览，原件需先恢复。|
+|PATCH /assets/{id}|单次提交 favorite 布尔值或 caption 字符串，说明最多 2048 个字符，空串清除。|
+|GET /backup-state|已有批次时附 excluded 数组，每项含本来源应跳过的 local_id。完整授权下可以分批明确解绑来源成员，来源资产或集合的移除仍要求覆盖完整。|
+
+POST /photo-actions 原子执行，传 action 和 items（1–500 项，每项含唯一 id 与 revision），返回 count。与网盘的逐项结果不同，任一失败整批回滚。重复使用同一键与相同内容返回原结果，同键异参 409，版本过期 412 需刷新。
+
+- favorite、unfavorite、trash、restore、purge 作用于资产。trash 从所有相册视图隐藏并保留成员和顺序，restore 重新显示尚存关联。purge 仅接受回收站资产，清除所有版本和资源，并推进所有曾包含该资产的相册版本。仍被网盘、未发布批次、历史版本或其他资产引用的物理对象保留。
+- add、remove、order、cover 需要 album 和相册 revision。add 跳过已有成员，remove 仅解绑，order 另传从 0 起的 position，cover 只接受一个当前成员。
+- move 还需要 target 和 target_revision。目标已有成员时保留其原位置，源相册解除关联。示意请求如下。
+
+业务元数据只允许收藏和说明（caption）。拍摄时间、定位、原始文件名、资源角色和摘要来自设备清单，保持只读，后续备份可更新来源字段；说明不会写回原件，也不随来源批次被覆盖。需要校正拍摄时间等来源字段时暂不提供隐式改写，避免破坏来源映射。
+
+```json
+{"action":"move","album":"a","revision":4,"target":"b","target_revision":7,"items":[{"id":"photo","revision":3}]}
+```

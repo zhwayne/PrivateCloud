@@ -10,7 +10,7 @@ PC_KEEP=1 python3 ios/verify.py   # 保留模拟器用于排查，需手动清�
 swift format lint -r ios/App ios/Tests ios/UITests
 ```
 
-`PC_TARGETS` 限定测试目标，`PC_ONLY` 只跑单个用例；两者都只筛选，不减少隔离服务准备。自动化 UI 场景在安装后用 `simctl privacy grant photos` 预先授予照片权限，系统授权弹窗流程仍需人工核对。
+`PC_TARGETS` 限定测试目标，`PC_ONLY` 只跑单个用例；两者都只筛选，不减少隔离服务准备。`PC_SCREENS` 指定目录时导出 `album-*` 截图附件，`PC_SHOTS_SUFFIX` 可加 `-dark` 等后缀；导出只用于留档，不参与断言。自动化 UI 场景在安装后用 `simctl privacy grant photos` 预先授予照片权限，系统授权弹窗流程仍需人工核对。
 
 Xcode 单独运行未注入隔离参数时跳过联调与 UI 场景。脚本顺序执行 CloudTests 及 CloudUITests，前者建立嵌套来源夹具，后者校验跨设备读取、启动恢复和合成照片。截图在 [ios-screens](ios-screens/)。
 
@@ -48,3 +48,10 @@ Xcode 单独运行未注入隔离参数时跳过联调与 UI 场景。脚本顺�
 - A7 的本地日期分组与视频时长格式由 XCTest 验证；视频封面不生成，网格显示播放标识、时长与「封面暂不可用」。分页往返和快速反向滚动未做压力测试。
 - A5 的相册结构改用真实 PhotoKit 验证：新建文件夹「隔离-旅程-*」与其下两个相册，把 3 张合成照片按 3/1 分配（其中一张同时在两处），随后调整顺序、把成员在相册间移动、把相册移入新建的二级文件夹并切换收藏，每步比对 `memberChanges` 输出与收集到的层级、位置。相册顺序变化不影响资产指纹。用例不删除相册或照片：实测系统会对删除弹确认（「允许删除 2 个相册和 2 个文件夹」），自动化无法应答，故仅还原收藏状态；模拟器随脚本销毁，残留相册不进入提交资料。
 - A9 的最大辅助字号截图见 [settings-large-text](ios-screens/settings-large-text.png)、[backup-large-text](ios-screens/backup-large-text.png)。该字号首轮截图暴露分组标题裁切与说明文字单行截断，已改为按文字实际高度计算标题、行高自动并允许多行说明，复跑通过。旁白仅在标签与提示层面验证，实际朗读顺序、减少动态和增强对比度未核对。
+
+## 2026-12-13 云端相册管理
+
+- iPhone 17 / iOS 27.3 隔离服务：16 项 XCTest 与 2 项 XCUITest 通过。CloudTests 新增独立副本、封面指定与幂等重放、成员移出后数量归零；UI 用例新增相册批量选择、「移到云端回收站」、回收站恢复及重启后重新打开相册。
+- 截图：[选择状态](ios-screens/album-selection.png)、[回收站](ios-screens/album-trash.png)。两者为新建模拟器上的合成图库，浅色；未单独生成深色版本。
+- 选择态用 4 点描边和旁白 selected 特征表达，操作入口为导航栏「操作」菜单；回收站进入后自动进入选择态，只提供恢复与永久删除。相册创建的弹窗、文件夹移动和搜索仍只由代码路径与 Go 契约覆盖，未加入自动化 UI 步骤。
+- 真机、最大字号、VoiceOver 实际朗读和设备上的多相册并发修改仍未验证。

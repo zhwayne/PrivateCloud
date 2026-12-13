@@ -54,6 +54,15 @@ func TestAccountBoundaries(t *testing.T) {
 	user := client{t, admin.h, http.Header{"Origin": {origin}}}
 	user.call("POST", "sessions", member, 200)
 	user.call("GET", path, nil, 403)
+	admin.headers.Set("Idempotency-Key", key())
+	album := str(admin.call("POST", "albums", M{"title": "管理员相册"}, 200)["id"])
+	user.call("GET", "albums/"+album, nil, 404)
+	user.headers.Set("If-Match", "1")
+	user.headers.Set("Idempotency-Key", key())
+	user.call("POST", "albums/"+album+"/copies", M{"title": "副本"}, 404)
+	user.call("POST", "photo-actions", M{"action": "add", "album": album, "revision": 1, "items": []M{{"id": "a", "revision": 1}}}, 404)
+	user.headers.Del("If-Match")
+	user.headers.Del("Idempotency-Key")
 	user.call("POST", path, member, 403)
 	user.call("PATCH", edit, M{"enabled": true}, 403)
 	user.call("GET", "nodes/"+str(admin.call("GET", "nodes", nil, 200)["root_id"]), nil, 404)
@@ -97,6 +106,7 @@ func TestLegacyAdministrator(t *testing.T) {
 	r, path, sig := newRoot(t)
 	admin := login(t, r)
 	owner := admin.call("GET", "nodes", nil, 200)["root_id"]
+	rollbackAlbums(r.db)
 	exec(r.db, "drop table account_profile")
 	exec(r.db, "update alembic_version set version_num='0007'")
 	check(r.Close())

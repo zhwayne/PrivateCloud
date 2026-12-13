@@ -55,7 +55,7 @@ func Initialize(path, env string) (string, error) {
 		return "", e
 	}
 	defer tx.Rollback()
-	if _, e = tx.Exec(schema + "\nINSERT INTO alembic_version VALUES ('0008');"); e != nil {
+	if _, e = tx.Exec(schema + "\nINSERT INTO alembic_version VALUES ('0009');"); e != nil {
 		return "", e
 	}
 	if _, e = tx.Exec("insert into volume values(?)", sig); e != nil {
@@ -98,9 +98,10 @@ func Migrate(path, signature string) error {
 	}
 	defer r.Close()
 	_, e = protect(func() any {
-		// 为旧单账户库保留独立的升级前数据库副本，迁移事务只增加档案表。
-		if one(r.db, "select version_num from alembic_version")["version_num"] == "0007" {
-			backup := filepath.Join(path, "db", "before-0008-"+key()+".sqlite")
+		// 为可审计的旧库保留升级前副本。
+		if v := str(one(r.db, "select version_num from alembic_version")["version_num"]); v == "0007" || v == "0008" {
+			next := map[string]string{"0007": "0008", "0008": "0009"}[v]
+			backup := filepath.Join(path, "db", "before-"+next+"-"+key()+".sqlite")
 			r.snapshot(backup)
 			old := openSnapshot(backup, true)
 			defer old.Close()
@@ -110,7 +111,7 @@ func Migrate(path, signature string) error {
 		}
 		return write(r.db, func(tx database) any {
 			version := str(one(tx, "select version_num from alembic_version")["version_num"])
-			require(len(version) == 4 && strings.HasPrefix(version, "000") && version >= "0001" && version <= "0008", 409)
+			require(len(version) == 4 && strings.HasPrefix(version, "000") && version >= "0001" && version <= "0009", 409)
 			for _, step := range strings.Split(schema, "-- migration ")[1:] {
 				next, ddl, _ := strings.Cut(step, "\n")
 				if next > version {

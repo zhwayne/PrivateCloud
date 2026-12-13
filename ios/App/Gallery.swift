@@ -177,7 +177,7 @@ final class Tile: UICollectionViewCell {
   func configure(_ item: JSON, video: Bool) {
     itemID = item.string("id")
     let taken = Gallery.day(item.string("taken")).1
-    let favorite = (item["metadata"] as? JSON)?.int("favorite") == 1
+    let favorite = item.int("favorite") == 1
     if video {
       let seconds = (item["metadata"] as? JSON)?.double("duration") ?? 0
       let length = Gallery.duration(seconds)
@@ -265,18 +265,127 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     collectionView.prefetchDataSource = self
     collectionView.refreshControl = UIRefreshControl()
     collectionView.refreshControl?.addTarget(self, action: #selector(refresh), for: .valueChanged)
-    if album.isEmpty {
+    controls()
+  }
+  private var selecting = false
+  private var chosen = [JSON]()
+  var info = JSON(), filter = ""
+  private func controls() {
+    let trash = filter == "trash"
+    let editable = info.string("source").hasPrefix("cloud:")
+    var actions = [UIAction]()
+    func add(_ title: String, _ icon: String, _ name: String) {
+      actions.append(action(title, icon) { [weak self] in self?.applyBatch(name) })
+    }
+    if selecting {
+      navigationItem.prompt = "已选 \(chosen.count) 项"
+      if trash {
+        add("恢复", "arrow.uturn.backward", "restore")
+        add("永久删除", "trash", "purge")
+      } else {
+        add("加入相册", "plus", "add")
+        if editable {
+          add("移动到其他相册", "folder", "move")
+          add("移出当前相册", "minus.circle", "remove")
+          add("调整顺序", "arrow.up.arrow.down", "order")
+          if chosen.count == 1 { add("设为封面", "photo", "cover") }
+        }
+        add("收藏", "heart", "favorite")
+        add("取消收藏", "heart.slash", "unfavorite")
+        add("移到云端回收站", "trash", "trash")
+      }
+      let menu = UIBarButtonItem(title: "操作", menu: UIMenu(children: actions))
+      menu.isEnabled = !chosen.isEmpty
       navigationItem.rightBarButtonItems = [
         UIBarButtonItem(
-          title: "相册簿",
-          primaryAction: UIAction { [weak self] _ in if let self { self.push(Albums(self.hub)) } }),
+          title: "取消", primaryAction: UIAction { [weak self] _ in self?.toggleSelection() }), menu,
+      ]
+    } else {
+      navigationItem.prompt =
+        album.isEmpty
+        ? nil
+        : "\(info.int("asset_count")) 项 · \(info.int("video_count")) 个视频 · \(bytes(info.int("byte_count")))"
+      var buttons = [
         UIBarButtonItem(
+          title: "选择", primaryAction: UIAction { [weak self] _ in self?.toggleSelection() })
+      ]
+      if editable {
+        buttons.append(
+          UIBarButtonItem(
+            title: "自动封面",
+            primaryAction: UIAction { [weak self] _ in
+              guard let self else { return }
+              self.performCloud {
+                try await self.hub.cloud.api(
+                  "albums/" + self.album + "/cover", "DELETE", revision: self.info.int("revision"))
+                self.refresh()
+              }
+            }))
+      }
+      if album.isEmpty && filter.isEmpty {
+        let backup = UIBarButtonItem(
           image: UIImage(named: "CloudUpload"),
           primaryAction: UIAction { [weak self] _ in
             if let self { self.push(BackupPanel(self.hub)) }
-          }),
-      ]
-      navigationItem.rightBarButtonItems?.last?.accessibilityLabel = "照片备份"
+          })
+        backup.accessibilityLabel = "照片备份"
+        buttons.insert(
+          UIBarButtonItem(
+            title: "相册簿",
+            primaryAction: UIAction { [weak self] _ in if let self { self.push(Albums(self.hub)) } }
+          ), at: 0)
+        buttons.append(backup)
+      }
+      navigationItem.rightBarButtonItems = buttons
+    }
+  }
+  private func toggleSelection() {
+    selecting.toggle()
+    chosen = []
+    controls()
+    collectionView.reloadData()
+  }
+  private func applyBatch(_ name: String) {
+    var body: JSON = [
+      "action": name,
+      "items": chosen.map { ["id": $0.string("id"), "revision": $0.int("revision")] as JSON },
+    ]
+    if !album.isEmpty {
+      body["album"] = album
+      body["revision"] = info.int("revision")
+    }
+    let submit: (JSON) -> Void = { [weak self] request in
+      guard let self else { return }
+      self.performCloud {
+        try await self.hub.cloud.api("photo-actions", "POST", request)
+        self.refresh()
+      }
+    }
+    switch name {
+    case "add", "move":
+      let picker = Albums(hub)
+      picker.pick = { [weak self] dest in
+        self?.dismiss(animated: true)
+        let target = name == "move"
+        body[target ? "target" : "album"] = dest.string("id")
+        body[target ? "target_revision" : "revision"] = dest.int("revision")
+        submit(body)
+      }
+      present(UINavigationController(rootViewController: picker), animated: true)
+    case "order":
+      ask("输入起始位置，从 0 开始", value: "0") { [weak self] value in
+        guard let pos = Int(value), pos >= 0 else {
+          self?.report("位置应为非负整数")
+          return
+        }
+        body["position"] = pos
+        submit(body)
+      }
+    case "trash", "purge":
+      ask(name == "trash" ? "从所有云端相册移到回收站？手机原件保留" : "永久删除所选原件及所有历史版本？无法撤销", destructive: true) {
+        _ in submit(body)
+      }
+    default: submit(body)
     }
   }
   override func viewWillAppear(_ animated: Bool) {
@@ -308,9 +417,21 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         }
       }
       do {
-        let result = try await hub.cloud.api("assets?limit=90&album=" + album + "&cursor=" + token)
+        if token.isEmpty && !album.isEmpty {
+          let detail = try await hub.cloud.api("albums/" + album)
+          try Task.checkCancellation()
+          info = detail
+        }
+        let suffix = filter.isEmpty ? "" : "&" + filter + "=1"
+        let result = try await hub.cloud.api(
+          "assets?limit=90&album=" + album + "&cursor=" + token + suffix)
         try Task.checkCancellation()
-        if token.isEmpty { sections = [] }
+        if token.isEmpty {
+          sections = []
+          chosen = []
+          selecting = filter == "trash"
+          controls()
+        }
         cursor = result.string("next_cursor")
         for row in result.list() {
           let day = album.isEmpty ? Gallery.day(row.string("taken")) : ("album", "相册内容")
@@ -345,6 +466,11 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     let item = sections[p.section].items[p.item]
     let video = item.string("kind") == "video"
     cell.configure(item, video: video)
+    let marked = chosen.contains { $0.string("id") == item.string("id") }
+    cell.layer.borderWidth = marked ? 4 : 0
+    cell.layer.borderColor = UIColor.systemIndigo.cgColor
+    cell.accessibilityTraits = marked ? [.button, .selected] : .button
+    if selecting { cell.accessibilityHint = "点按切换选择" }
     let id = item.string("id")
     if !video {
       cell.task = Task { [thumbs, weak cell] in
@@ -373,16 +499,76 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     }
   }
   override func collectionView(_ collectionView: UICollectionView, didSelectItemAt p: IndexPath) {
+    if selecting || filter == "trash" {
+      selecting = true
+      let item = sections[p.section].items[p.item]
+      if let i = chosen.firstIndex(where: { $0.string("id") == item.string("id") }) {
+        chosen.remove(at: i)
+      } else if chosen.count < 500 {
+        chosen.append(item)
+      } else {
+        report("每次最多选择 500 项")
+        return
+      }
+      controls()
+      collectionView.reloadItems(at: [p])
+      return
+    }
     let page = PhotoDetail(hub)
     page.item = sections[p.section].items[p.item]
     push(page)
   }
 }
-final class Albums: List {
+final class Albums: List, UISearchResultsUpdating {
+  private var catalog = [JSON]()
+  private var covers = [IndexPath: String]()
+  override func tableView(_ tableView: UITableView, cellForRowAt path: IndexPath) -> UITableViewCell
+  {
+    let cell = super.tableView(tableView, cellForRowAt: path)
+    if let id = covers[path] {
+      Task { [weak self, weak cell] in
+        guard let self, let image = try? await self.hub.thumbnails.load(["id": id], pixels: 96),
+          let cell, tableView.indexPath(for: cell) == path, self.covers[path] == id,
+          var content = cell.contentConfiguration as? UIListContentConfiguration
+        else { return }
+        content.image = image.withRenderingMode(.alwaysOriginal)
+        content.imageProperties.maximumSize = CGSize(width: 36, height: 36)
+        content.imageProperties.cornerRadius = 5
+        cell.contentConfiguration = content
+      }
+    }
+    return cell
+  }
+  private func copyAlbum(_ item: JSON) {
+    ask("创建独立的云端副本", value: item.string("title")) { [weak self] title in
+      guard let self else { return }
+      self.performCloud {
+        try await self.hub.cloud.api(
+          "albums/" + item.string("id") + "/copies", "POST", ["title": title],
+          revision: item.int("revision"))
+        self.report("副本已保存到云端相册根目录")
+        self.refresh()
+      }
+    }
+  }
+  func updateSearchResults(for searchController: UISearchController) { render() }
+  private func system(_ filter: String, _ title: String) {
+    let page = Gallery(hub)
+    page.filter = filter
+    page.title = title
+    push(page)
+  }
   var parentID = "", source = "", pick: ((JSON) -> Void)?, foldersOnly = false
   override func viewDidLoad() {
     super.viewDidLoad()
     if title == nil { title = "相册簿" }
+    if parentID.isEmpty {
+      let search = UISearchController(searchResultsController: nil)
+      search.searchResultsUpdater = self
+      search.obscuresBackgroundDuringPresentation = false
+      search.searchBar.placeholder = "搜索相册或文件夹"
+      navigationItem.searchController = search
+    }
     if pick == nil && (parentID.isEmpty || source.hasPrefix("cloud:")) {
       navigationItem.rightBarButtonItem = UIBarButtonItem(
         image: UIImage(systemName: "plus"),
@@ -395,70 +581,111 @@ final class Albums: List {
   override func refresh() {
     super.refresh()
     performCloud { [self] in
-      var rows = [(String, [Row])]()
-      if self.foldersOnly {
-        rows.append(
-          (
-            "",
-            [
-              Row("移到这里", "arrow.down.to.line") { [weak self] in
-                self?.pick?(["id": self?.parentID ?? ""])
-              }
-            ]
-          ))
-      }
       let folders = try await self.hub.cloud.api("album-folders").list()
       let albums = try await self.hub.cloud.api("albums").list()
-      for owner in [true, false] {
-        let items = (folders + albums).filter {
-          $0.string("source").hasPrefix("cloud:") == owner && $0.string("parent") == self.parentID
-            && (!self.foldersOnly || $0.string("kind") == "folder") && (owner || self.pick == nil)
-        }.sorted {
-          // 位置相同是常态（历史数据、并发新建）；再用标题兜底，避免每次刷新顺序变化。
-          if $0.int("position") != $1.int("position") {
-            return $0.int("position") < $1.int("position")
-          }
-          return $0.string("title") < $1.string("title")
+      self.catalog = folders + albums
+      self.render()
+    }
+  }
+  private func render() {
+    let term = navigationItem.searchController?.searchBar.text ?? ""
+    var rows = [(String, [Row])]()
+    if parentID.isEmpty && pick == nil && term.isEmpty {
+      rows.append(
+        (
+          "系统",
+          [
+            Row("我的收藏", "heart") { [weak self] in self?.system("favorite", "我的收藏") },
+            Row("相册回收站", "trash") { [weak self] in self?.system("trash", "相册回收站") },
+          ]
+        ))
+    }
+    if self.foldersOnly {
+      rows.append(
+        (
+          "",
+          [
+            Row("移到这里", "arrow.down.to.line") { [weak self] in
+              self?.pick?(["id": self?.parentID ?? ""])
+            }
+          ]
+        ))
+    }
+    covers.removeAll()
+    for owner in [true, false] {
+      let items = catalog.filter {
+        $0.string("source").hasPrefix("cloud:") == owner
+          && (term.isEmpty
+            ? $0.string("parent") == self.parentID
+            : $0.string("title").localizedCaseInsensitiveContains(term))
+          && (!self.foldersOnly || $0.string("kind") == "folder") && (owner || self.pick == nil)
+      }.sorted {
+        // 位置相同是常态（历史数据、并发新建）；再用标题兜底，避免每次刷新顺序变化。
+        if $0.int("position") != $1.int("position") {
+          return $0.int("position") < $1.int("position")
         }
-        if items.isEmpty { continue }
-        rows.append(
-          (
-            owner ? "云端" : "手机备份 · 只读",
-            items.map { item in
-              let folder = item.string("kind") == "folder"
-              let menu =
-                owner && self.pick == nil
+        return $0.string("title") < $1.string("title")
+      }
+      if items.isEmpty { continue }
+      for (index, item) in items.enumerated() {
+        covers[IndexPath(row: index, section: rows.count)] = item["cover"] as? String
+      }
+      rows.append(
+        (
+          owner ? "云端" : "手机备份 · 只读",
+          items.map { item in
+            let folder = item.string("kind") == "folder"
+            let menu =
+              owner && self.pick == nil
+              ? UIMenu(children: [
+                action("重命名", "pencil") { [weak self] in self?.edit(item, folder) },
+                action("调整顺序", "arrow.up.arrow.down") { [weak self] in
+                  self?.ask("输入位置，从 0 开始", value: String(item.int("position"))) { value in
+                    guard let pos = Int(value), pos >= 0 else {
+                      self?.report("位置应为非负整数")
+                      return
+                    }
+                    var copy = item
+                    copy["position"] = pos
+                    self?.save(copy, folder, item.string("title"), item.string("parent"))
+                  }
+                },
+                action("移动", "folder") { [weak self] in self?.move(item, folder) },
+                action("删除", "trash") { [weak self] in self?.remove(item, folder) },
+              ])
+              : (!folder && self.pick == nil
                 ? UIMenu(children: [
-                  action("重命名", "pencil") { [weak self] in self?.edit(item, folder) },
-                  action("移动", "folder") { [weak self] in self?.move(item, folder) },
-                  action("删除", "trash") { [weak self] in self?.remove(item, folder) },
-                ]) : nil
-              return Row(item.string("title"), folder ? "folder" : "rectangle.stack", menu: menu) {
-                [weak self] in
-                guard let self else { return }
-                if folder {
-                  let next = Albums(self.hub)
-                  next.title = item.string("title")
-                  next.parentID = item.string("id")
-                  next.source = item.string("source")
-                  next.pick = self.pick
-                  next.foldersOnly = self.foldersOnly
-                  self.push(next)
-                } else if let pick = self.pick {
-                  pick(item)
-                } else {
-                  let next = Gallery(self.hub)
-                  next.title = item.string("title")
-                  next.album = item.string("id")
-                  self.push(next)
-                }
+                  action("复制到云端", "doc.on.doc") { [weak self] in self?.copyAlbum(item) }
+                ]) : nil)
+            return Row(
+              item.string("title"), folder ? "folder" : "rectangle.stack",
+              folder ? "" : "\(item.int("asset_count")) 项", menu: menu
+            ) {
+              [weak self] in
+              guard let self else { return }
+              if folder {
+                let next = Albums(self.hub)
+                next.title = item.string("title")
+                next.parentID = item.string("id")
+                next.source = item.string("source")
+                next.pick = self.pick
+                next.foldersOnly = self.foldersOnly
+                self.push(next)
+              } else if let pick = self.pick {
+                pick(item)
+              } else {
+                let next = Gallery(self.hub)
+                next.title = item.string("title")
+                next.album = item.string("id")
+                next.info = item
+                self.push(next)
               }
             }
-          ))
-      }
-      self.groups = rows
-      self.empty(rows.isEmpty ? "暂无相册" : nil, "rectangle.stack")
+          }
+        ))
     }
+    self.groups = rows
+    self.empty(rows.isEmpty ? "暂无相册" : nil, "rectangle.stack")
   }
   func move(_ item: JSON, _ folder: Bool) {
     let picker = Albums(hub)
@@ -471,7 +698,7 @@ final class Albums: List {
   }
   func edit(_ item: JSON?, _ folder: Bool) {
     ask(item == nil ? "输入名称" : "重命名", value: item?.string("title") ?? "") { name in
-      self.save(item, folder, name, self.parentID)
+      self.save(item, folder, name, item?.string("parent") ?? self.parentID)
     }
   }
   func save(_ item: JSON?, _ folder: Bool, _ name: String, _ parentID: String) {
@@ -487,6 +714,11 @@ final class Albums: List {
     }
   }
   func remove(_ item: JSON, _ folder: Bool) {
+    // 文件夹删除不会连带删除子项，先给出明确处置说明，服务端以 409 兜底。
+    if folder, catalog.contains(where: { $0.string("parent") == item.string("id") }) {
+      report("请先移走或删除其中的相册和文件夹。照片不会被删除。")
+      return
+    }
     ask("删除「" + item.string("title") + "」？原件将保留", destructive: true) { _ in
       self.performCloud {
         try await self.hub.cloud.api(
@@ -606,6 +838,18 @@ final class PhotoDetail: List {
           }
         }, Row("管理所属相册", "rectangle.stack.badge.plus") { [weak self] in self?.membership() },
       ]
+      rows.append(
+        Row("编辑说明", "pencil", data.string("caption")) { [weak self] in
+          self?.ask("照片说明", value: data.string("caption")) { caption in
+            guard let self else { return }
+            self.performCloud {
+              try await self.hub.cloud.api(
+                "assets/" + data.string("id"), "PATCH", ["caption": caption],
+                revision: data.int("revision"))
+              self.refresh()
+            }
+          }
+        })
       let all = data.list("resources")
       let current = all.filter { $0.int("version") == data.int("version") }
       if data.string("kind") == "live" {

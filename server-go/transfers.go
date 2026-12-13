@@ -24,6 +24,13 @@ func (a *request) uploads() any {
 	size := num(a.body["size"])
 	sum := a.body["sha256"]
 	id := write(a.db, func(tx database) any {
+		if strings.HasSuffix(a.URL.Path, "/asset-uploads") {
+			kind := str(a.body["kind"])
+			require((kind == "video" || kind == "photo") && size > 0, 422)
+			return a.once(tx, "asset-upload", a.body, func() any {
+				return a.newUpload(tx, a.owner, M{"name": name, "kind": kind, "device": nullable(a.device)}, size, sum)
+			})
+		}
 		return a.once(tx, "upload", M{"name": name, "parent_id": parent, "size": size, "sha256": sum}, func() any {
 			visible(tx, a.owner, parent, "", true)
 			return a.newUpload(tx, a.owner, M{"name": name, "parent_id": parent, "device": nullable(a.device)}, size, sum)
@@ -73,7 +80,7 @@ func (a *request) transfer() any {
 		return nil
 	}
 	if strings.HasSuffix(a.URL.Path, "/retarget") {
-		require(row["state"] == "conflict" && t["slot"] == nil, 409)
+		require(row["state"] == "conflict" && t["slot"] == nil && t["kind"] == nil, 409)
 		nameOK(str(a.body["name"]))
 		visible(a.db, a.owner, str(a.body["parent_id"]), "", true)
 		t["name"] = a.body["name"]
@@ -151,7 +158,7 @@ func (a *request) download(n M) any {
 }
 
 func (s *service) registerStorage(m *http.ServeMux) {
-	s.routes(m, (*request).uploads, "GET uploads", "POST uploads")
+	s.routes(m, (*request).uploads, "GET uploads", "POST uploads", "POST asset-uploads")
 	s.routes(m, (*request).transfer, "GET uploads/{id}", "PATCH uploads/{id}", "DELETE uploads/{id}", "POST uploads/{id}/complete", "POST uploads/{id}/retarget")
 	s.routes(m, func(a *request) any { return a.download(visible(a.db, a.owner, a.PathValue("id"), "", false)) }, "GET nodes/{id}/content")
 }

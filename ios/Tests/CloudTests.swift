@@ -267,6 +267,23 @@ final class CloudTests: XCTestCase {
     let detail = try await cloud.api("assets/" + published.string("id"))
     XCTAssertEqual(detail.list("resources").count, 1)
     XCTAssertEqual((detail["albums"] as? [String])?.count, 2)
+    let independent = try await cloud.api(
+      "albums/" + moved.string("id") + "/copies", "POST", ["title": "独立副本"],
+      revision: moved.int("revision"))
+    let copyID = independent.string("id")
+    let item: JSON = ["id": published.string("id"), "revision": published.int("revision")]
+    let cover: JSON = ["action": "cover", "album": copyID, "revision": 1, "items": [item]]
+    let coverKey = UUID().uuidString
+    for _ in 0..<2 { try await cloud.api("photo-actions", "POST", cover, key: coverKey) }
+    let copied = try await cloud.api("albums/" + copyID)
+    XCTAssertEqual(copied.string("cover"), published.string("id"))
+    XCTAssertEqual(copied.int("revision"), 2)
+    try await cloud.api(
+      "photo-actions", "POST",
+      ["action": "remove", "album": copyID, "revision": 2, "items": [item]])
+    let empty = try await cloud.api("albums/" + copyID)
+    XCTAssertEqual(empty.int("asset_count"), 0)
+    try await cloud.api("albums/" + copyID, "DELETE", revision: empty.int("revision"))
     // 这里只测逻辑配对与角色保留，合成字节不证明系统能解码 Live Photo / RAW。
     for (kind, roles) in [
       ("live", ["photo", "pairedVideo"]), ("raw", ["photo", "resource4", "adjustmentData"]),
