@@ -52,6 +52,7 @@ final class Settings: List {
   }
 }
 final class BackupPanel: List {
+  var refreshOptions = false
   var polling: Task<Void, Never>?
   override func viewDidAppear(_ animated: Bool) {
     super.viewDidAppear(animated)
@@ -65,16 +66,19 @@ final class BackupPanel: List {
         let p = await hub.backup.policy
         let auth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         // 不在手指按下时重建整张表，也不为相同的状态重复触发旁白焦点变化。
-        if tableView.isTracking || (s == lastStatus && p == lastPolicy && auth == lastAuth) {
+        if tableView.isTracking
+          || (!refreshOptions && s == lastStatus && p == lastPolicy && auth == lastAuth)
+        {
           try? await Task.sleep(for: .milliseconds(450))
           continue
         }
+        refreshOptions = false
         lastStatus = s
         lastPolicy = p
         lastAuth = auth
         var rows = [
           Row(
-            s.message, "icloud",
+            s.message, "icloud.and.arrow.up",
             "本轮已处理 \(s.processed) / \(s.total) · 最近完成 " + (s.last?.formatted() ?? "暂无"))
         ]
         rows.append(
@@ -90,27 +94,28 @@ final class BackupPanel: List {
             }
           })
         rows += s.failures.prefix(20).map { Row($0, "exclamationmark.triangle") }
-        let options: [(String, WritableKeyPath<Policy, Bool>)] = [
-          ("自动备份", \.automatic), ("仅 Wi-Fi", \.wifi), ("包含视频", \.videos),
-          ("允许下载 iCloud 原件", \.icloud),
+        let options: [(String, String, WritableKeyPath<Policy, Bool>)] = [
+          ("自动备份", "arrow.triangle.2.circlepath", \.automatic), ("仅 Wi-Fi", "wifi", \.wifi),
+          ("包含视频", "video", \.videos),
+          ("允许下载 iCloud 原件", "icloud.and.arrow.down", \.icloud),
         ]
         groups = [
           ("当前状态", rows),
           (
-            "备份选项",
-            options.map { name, key in
+            s.active ? "备份选项 · 暂停后可修改" : "备份选项",
+            options.map { name, icon, key in
               Row(
-                name, p[keyPath: key] ? "checkmark.circle.fill" : "circle",
-                key == \Policy.icloud && p.wifi ? "仅 Wi-Fi 时请先在系统照片中下载原件" : ""
+                name, icon,
+                key == \Policy.icloud && p.wifi ? "仅 Wi-Fi 时请先在系统照片中下载原件" : "",
+                toggle: p[keyPath: key], enabled: !s.active
               ) { [weak self] in
                 guard let self else { return }
                 self.performCloud {
-                  var updated = p
-                  updated[keyPath: key].toggle()
-                  if updated.automatic {
+                  defer { self.refreshOptions = true }
+                  if key == \Policy.automatic && !p.automatic {
                     _ = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
                   }
-                  try await self.hub.backup.configure(updated)
+                  try await self.hub.backup.toggle(key)
                 }
               }
             }

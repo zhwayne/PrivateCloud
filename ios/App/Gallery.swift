@@ -46,6 +46,9 @@ actor Thumbnails {
   }
 }
 final class Tile: UICollectionViewCell {
+  override var isHighlighted: Bool {
+    didSet { image.alpha = isHighlighted ? 0.65 : 1 }
+  }
   let image = UIImageView()
   var task: Task<Void, Never>?
   override init(frame: CGRect) {

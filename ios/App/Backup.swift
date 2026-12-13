@@ -65,7 +65,10 @@ actor Backup {
     try JSONSerialization.data(withJSONObject: data, options: .sortedKeys).write(
       to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
   }
-  func configure(_ value: Policy) throws {
+  // 在同一次 actor 调用里只修改当前开关，避免相邻操作覆盖彼此。
+  func toggle(_ key: WritableKeyPath<Policy, Bool>) throws {
+    var value = policy
+    value[keyPath: key].toggle()
     guard runner == nil else { throw Problem("请先暂停备份") }
     try JSONEncoder().encode(value).write(to: settings, options: .atomic)
     policy = value

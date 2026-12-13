@@ -105,7 +105,9 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
       vc.title = title
       let nav = UINavigationController(rootViewController: vc)
       nav.navigationBar.prefersLargeTitles = true
-      nav.tabBarItem = UITabBarItem(title: title, image: UIImage(systemName: symbol), tag: 0)
+      nav.tabBarItem = UITabBarItem(
+        title: title, image: CloudIcon.image(symbol),
+        selectedImage: CloudIcon.image(symbol, selected: true))
       return nav
     }
     window?.rootViewController = tabs
@@ -176,6 +178,7 @@ final class Login: UIViewController {
       field.autocorrectionType = .no
       field.backgroundColor = .secondarySystemGroupedBackground
       field.layer.cornerRadius = 12
+      field.layer.cornerCurve = .continuous
       field.font = .preferredFont(forTextStyle: .body)
       field.adjustsFontForContentSizeCategory = true
       field.leftView = UIView(frame: CGRect(x: 0, y: 0, width: 16, height: 1))
@@ -187,6 +190,12 @@ final class Login: UIViewController {
       field.attributedPlaceholder = NSAttributedString(
         string: name, attributes: [.foregroundColor: UIColor.secondaryLabel])
     }
+    for (field, next) in [(address, user), (user, password)] {
+      field.returnKeyType = .next
+      field.addAction(
+        UIAction { [weak next] _ in next?.becomeFirstResponder() }, for: .editingDidEndOnExit)
+    }
+    password.returnKeyType = .go
     address.keyboardType = .URL
     address.text = UserDefaults.standard.string(forKey: "server")
     user.textContentType = .username
@@ -250,25 +259,48 @@ extension UIViewController {
   func empty(_ text: String?, _ icon: String = "tray") {
     var c = UIContentUnavailableConfiguration.empty()
     c.text = text
-    c.image = UIImage(systemName: icon)
+    c.image = CloudIcon.image(icon)
     contentUnavailableConfiguration = text == nil ? nil : c
   }
 }
 func bytes(_ n: Int) -> String {
   ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file)
 }
+enum CloudIcon {
+  private static let assets = [
+    "folder": "folder", "folder.fill": "folder", "doc": "file",
+    "photo.stack": "gallery", "rectangle.stack": "album", "gearshape": "settings",
+    "person.crop.circle": "user-circle", "externaldrive": "hard-drive",
+    "arrow.up.arrow.down": "transfer-v", "rectangle.portrait.and.arrow.right": "logout",
+  ]
+  static func image(_ symbol: String, selected: Bool = false) -> UIImage? {
+    if symbol == "icloud.and.arrow.up" { return UIImage(named: "CloudUpload") }
+    if let name = assets[symbol],
+      let image = UIImage(
+        named: name + (selected || symbol == "folder.fill" ? "Filled" : "Outline"))
+    {
+      return image
+    }
+    return UIImage(systemName: symbol)
+  }
+}
 struct Row {
   let name: String, icon: String, detail: String
   var menu: UIMenu?
+  var toggle: Bool?
+  var enabled: Bool
   let action: () -> Void
   init(
-    _ name: String, _ icon: String, _ detail: String = "", menu: UIMenu? = nil,
+    _ name: String, _ icon: String, _ detail: String = "", menu: UIMenu? = nil, toggle: Bool? = nil,
+    enabled: Bool = true,
     action: @escaping () -> Void = {}
   ) {
     self.name = name
     self.icon = icon
     self.detail = detail
     self.menu = menu
+    self.toggle = toggle
+    self.enabled = enabled
     self.action = action
   }
 }
@@ -303,13 +335,35 @@ class List: UITableViewController {
       ?? UITableViewCell(style: .subtitle, reuseIdentifier: "item")
     var content = c.defaultContentConfiguration()
     content.text = row.name
-    content.image = UIImage(systemName: row.icon)
+    content.image = CloudIcon.image(row.icon)
+    content.imageProperties.reservedLayoutSize = CGSize(width: 26, height: 26)
+    content.imageProperties.tintColor = .systemIndigo
+    content.directionalLayoutMargins.top = 12
+    content.directionalLayoutMargins.bottom = 12
+    let logout = row.icon == "rectangle.portrait.and.arrow.right"
+    if logout {
+      content.imageProperties.tintColor = .systemRed
+      content.textProperties.color = .systemRed
+    }
     content.secondaryText = row.detail.isEmpty ? nil : row.detail
     content.secondaryTextProperties.color = .secondaryLabel
-    content.textProperties.numberOfLines = 2
+    content.textProperties.numberOfLines =
+      traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? 0 : 2
     c.contentConfiguration = content
     c.accessoryView = nil
-    if let menu = row.menu {
+    c.accessoryType =
+      ["icloud.and.arrow.up", "arrow.up.arrow.down"].contains(row.icon) && self is Settings
+      ? .disclosureIndicator : .none
+    c.selectionStyle = row.toggle == nil ? .default : .none
+    if let value = row.toggle {
+      let control = UISwitch()
+      control.accessibilityLabel = row.name
+      control.isOn = value
+      control.onTintColor = .systemIndigo
+      control.isEnabled = row.enabled
+      control.addAction(UIAction { _ in row.action() }, for: .valueChanged)
+      c.accessoryView = control
+    } else if let menu = row.menu {
       let b = UIButton(type: .system)
       b.frame = CGRect(x: 0, y: 0, width: 44, height: 44)
       b.setImage(UIImage(systemName: "ellipsis.circle"), for: .normal)
@@ -322,11 +376,12 @@ class List: UITableViewController {
   }
   override func tableView(_ tableView: UITableView, didSelectRowAt p: IndexPath) {
     tableView.deselectRow(at: p, animated: true)
-    groups[p.section].1[p.row].action()
+    let row = groups[p.section].1[p.row]
+    if row.toggle == nil { row.action() }
   }
 }
 func action(_ text: String, _ icon: String, _ work: @escaping () -> Void) -> UIAction {
-  UIAction(title: text, image: UIImage(systemName: icon)) { _ in work() }
+  UIAction(title: text, image: CloudIcon.image(icon)) { _ in work() }
 }
 final class Preview: QLPreviewController, QLPreviewControllerDataSource {
   var file: URL!

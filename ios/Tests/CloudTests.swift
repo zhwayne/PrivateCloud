@@ -4,6 +4,21 @@ import XCTest
 @testable import PrivateCloud
 
 final class CloudTests: XCTestCase {
+  @MainActor func testInterfaceAssets() throws {
+    for symbol in ["folder", "photo.stack", "gearshape"] {
+      for selected in [false, true] {
+        let icon = try XCTUnwrap(CloudIcon.image(symbol, selected: selected))
+        XCTAssertFalse(icon.isSymbolImage)
+        XCTAssertEqual(icon.size, CGSize(width: 24, height: 24))
+      }
+    }
+    let tile = Tile(frame: .zero)
+    tile.isHighlighted = true
+    XCTAssertLessThan(tile.image.alpha, 1)
+    tile.isHighlighted = false
+    XCTAssertEqual(tile.image.alpha, 1)
+  }
+
   func testAddress() throws {
     XCTAssertEqual(try Cloud.address("https://cloud.local:8443").port, 8443)
     for invalid in [

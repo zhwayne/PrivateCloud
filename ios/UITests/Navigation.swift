@@ -43,8 +43,11 @@ final class Navigation: XCTestCase {
     app.staticTexts["照片备份"].tap()
     XCTAssertTrue(app.staticTexts["待扫描"].waitForExistence(timeout: 5))
     capture("backup")
-    app.staticTexts["仅 Wi-Fi"].tap()
+    let wifi = app.switches["仅 Wi-Fi"].firstMatch
+    XCTAssertEqual(wifi.value as? String, "1")
+    wifi.tap()
     try await Task.sleep(for: .seconds(1.3))
+    XCTAssertEqual(wifi.value as? String, "0")
     app.staticTexts["开始或继续"].tap()
     let spring = XCUIApplication(bundleIdentifier: "com.apple.springboard")
     let full = spring.buttons.matching(
