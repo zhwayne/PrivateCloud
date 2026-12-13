@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Banner, Button, Empty, Skeleton, Toast } from "@douyinfe/semi-ui";
+import {
+  Banner,
+  Button,
+  Empty,
+  Modal,
+  Skeleton,
+  Toast,
+} from "@douyinfe/semi-ui";
 import { IconSearch } from "@douyinfe/semi-icons";
 import { describe } from "@/api/client";
 import * as drive from "@/api/drive";
@@ -15,6 +22,7 @@ import { FileIcon, isTimelineImportable } from "@/features/files/FileIcon";
 import { PreviewDialog } from "@/features/files/PreviewDialog";
 import { PhotoViewer } from "@/features/photos/PhotoViewer";
 import { AssetThumb } from "@/features/photos/AssetThumb";
+import { browserDownload, startDownload } from "@/stores/transfers";
 import styles from "./SearchPage.module.css";
 
 type Tab = "files" | "photos";
@@ -27,6 +35,8 @@ export function SearchPage() {
   const [tab, setTab] = useState<Tab>("files");
   const [preview, setPreview] = useState<Node | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [fileSelected, setFileSelected] = useState<Set<string>>(new Set());
+  const [busy, setBusy] = useState(false);
   const query = useDebounced(input.trim(), 260);
 
   useEffect(() => {
@@ -66,6 +76,76 @@ export function SearchPage() {
     [photos.data],
   );
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const selectedNodes = useMemo(
+    () => fileItems.filter((node) => fileSelected.has(node.id)),
+    [fileItems, fileSelected],
+  );
+
+  useEffect(() => {
+    setFileSelected(new Set());
+  }, [query]);
+
+  const toggleFile = (id: string) => {
+    setFileSelected((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const downloadSelected = async () => {
+    if (selectedNodes.length === 0) return;
+    if (selectedNodes.length > 10_000) {
+      Toast.warning("一次最多下载 10000 项，请缩小搜索范围");
+      return;
+    }
+    const single = selectedNodes.length === 1 && selectedNodes[0]!.kind === "file";
+    const url = single
+      ? drive.contentUrl(selectedNodes[0]!.id)
+      : drive.exportUrl(selectedNodes.map((node) => node.id));
+    const name = single
+      ? selectedNodes[0]!.name
+      : `PrivateCloud-搜索-${new Date().toISOString().slice(0, 10)}.zip`;
+    const result = await startDownload(url, name, single ? selectedNodes[0]!.size ?? 0 : 0);
+    if (result === "unsupported") {
+      browserDownload(url, name);
+      Toast.info("浏览器将直接下载，无法在传输面板显示进度");
+    }
+  };
+
+  const trashSelected = () => {
+    if (selectedNodes.length === 0) return;
+    Modal.confirm({
+      title: `将 ${selectedNodes.length} 项移到回收站？`,
+      content: "结果可能来自不同目录；文件夹会连同内容一起移入回收站，仍可恢复。",
+      okText: "移到回收站",
+      cancelText: "取消",
+      okButtonProps: { type: "danger" },
+      onOk: async () => {
+        setBusy(true);
+        try {
+          const result = await drive.batchNodes(
+            selectedNodes.map((node) => ({
+              node: node.id,
+              revision: node.revision,
+              action: "trash" as const,
+            })),
+          );
+          const ok = result.items.filter((item) => item.status === 200).length;
+          const failed = result.items.length - ok;
+          if (failed > 0) Toast.warning(`已移入回收站 ${ok} 项，${failed} 项失败`);
+          else Toast.success(`已将 ${ok} 项移到回收站`);
+          setFileSelected(new Set());
+          void files.refetch();
+        } catch (error) {
+          Toast.error(describe(error));
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
+  };
 
   const loadMore = () => {
     if (tab === "files" && files.hasNextPage && !files.isFetchingNextPage) {
@@ -102,6 +182,50 @@ export function SearchPage() {
   return (
     <div className={styles.page}>
       <PageHeader
+        actions={
+          tab === "files" && fileItems.length > 0 ? (
+            <div className={styles.selectionActions}>
+              <span className={styles.selectedCount}>
+                {fileSelected.size > 0
+                  ? `已选 ${fileSelected.size} 项`
+                  : "选择已加载结果"}
+              </span>
+              <Button
+                theme="borderless"
+                size="small"
+                disabled={fileItems.length === 0}
+                onClick={() =>
+                  setFileSelected(
+                    new Set(
+                      fileSelected.size === fileItems.length
+                        ? []
+                        : fileItems.map((node) => node.id),
+                    ),
+                  )
+                }
+              >
+                {fileSelected.size === fileItems.length ? "取消全选" : "全选已加载"}
+              </Button>
+              <Button
+                theme="borderless"
+                size="small"
+                disabled={selectedNodes.length === 0}
+                onClick={() => void downloadSelected()}
+              >
+                下载
+              </Button>
+              <Button
+                theme="borderless"
+                type="danger"
+                size="small"
+                disabled={selectedNodes.length === 0 || busy}
+                onClick={trashSelected}
+              >
+                移到回收站
+              </Button>
+            </div>
+          ) : undefined
+        }
         left={
           <div className={styles.searchBox}>
             <IconSearch className={styles.searchIcon} />
@@ -201,31 +325,36 @@ export function SearchPage() {
                 <div
                   key={node.id}
                   className={styles.fileRow}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => openNode(node)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") openNode(node);
-                  }}
+                  data-selected={fileSelected.has(node.id)}
                 >
-                  <FileIcon name={node.name} kind={node.kind} size="sm" />
-                  <span className={styles.fileName} title={node.name}>
-                    {node.name}
-                  </span>
-                  <span className={styles.fileMeta}>
-                    {node.kind === "folder" ? "文件夹" : formatBytes(node.size)}
-                  </span>
-                  <span className={styles.fileTime}>
-                    {formatSmartTime(node.created_at)}
-                  </span>
+                  <input
+                    type="checkbox"
+                    className={styles.checkbox}
+                    checked={fileSelected.has(node.id)}
+                    onChange={() => toggleFile(node.id)}
+                    aria-label={`选择 ${node.name}`}
+                  />
+                  <button
+                    type="button"
+                    className={styles.fileOpen}
+                    onClick={() => openNode(node)}
+                  >
+                    <FileIcon name={node.name} kind={node.kind} size="sm" />
+                    <span className={styles.fileName} title={node.name}>
+                      {node.name}
+                    </span>
+                    <span className={styles.fileMeta}>
+                      {node.kind === "folder" ? "文件夹" : formatBytes(node.size)}
+                    </span>
+                    <span className={styles.fileTime}>
+                      {formatSmartTime(node.created_at)}
+                    </span>
+                  </button>
                   {node.kind === "file" && isTimelineImportable(node.name) ? (
                     <button
                       type="button"
                       className={styles.rowAction}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        void importToTimeline(node);
-                      }}
+                      onClick={() => void importToTimeline(node)}
                     >
                       加入时间轴
                     </button>

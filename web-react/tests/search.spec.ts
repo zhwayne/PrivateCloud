@@ -1,0 +1,34 @@
+import { expect, test } from "@playwright/test";
+import { enter } from "./support";
+
+test("搜索结果批量选择与移到回收站", async ({ page }) => {
+  await enter(page);
+  const suffix = Date.now().toString(36);
+  const prefix = `搜索批量-${suffix}`;
+  for (const part of ["甲", "乙"]) {
+    await page.locator('input[type="file"]').first().setInputFiles({
+      name: `${prefix}-${part}.txt`,
+      mimeType: "text/plain",
+      buffer: Buffer.from("搜索结果内容\n".repeat(20)),
+    });
+    await expect(
+      page.locator("[data-row-index]").filter({ hasText: `${prefix}-${part}.txt` }),
+    ).toBeVisible({ timeout: 30_000 });
+  }
+
+  await page.goto("/search");
+  await page.getByLabel("搜索文件和照片").fill(prefix);
+  const boxes = page.getByRole("checkbox", { name: /选择 搜索批量/ });
+  await expect(boxes).toHaveCount(2, { timeout: 15_000 });
+  await boxes.nth(0).click();
+  await boxes.nth(1).click();
+  await expect(page.getByText("已选 2 项")).toBeVisible();
+  await page.getByRole("button", { name: "移到回收站" }).first().click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "移到回收站" })
+    .click();
+  await expect(page.getByText("没有找到匹配的文件")).toBeVisible({
+    timeout: 20_000,
+  });
+});

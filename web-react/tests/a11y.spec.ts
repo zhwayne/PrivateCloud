@@ -50,7 +50,7 @@ test("主要页面无 serious/critical 无障碍违规", async ({ page }) => {
     "/settings/account",
     "/settings/storage",
     "/settings/users",
-    "/search",
+    "/search?q=无障碍说明",
   ];
   const issues: unknown[] = [];
   for (const route of routes) {
