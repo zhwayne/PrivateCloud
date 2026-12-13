@@ -974,6 +974,7 @@ export function FilesPage() {
               <span className={styles.colSize}>大小</span>
             </div>
             <div
+              aria-label="文件列表"
               style={{
                 height: listVirtualizer.getTotalSize(),
                 position: "relative",
@@ -1009,7 +1010,8 @@ export function FilesPage() {
                     >
                       <div
                         className={styles.rowInner}
-                        role="row"
+                        role="button"
+                        aria-pressed={selected.has(node.id)}
                         tabIndex={
                           focusIndex === null
                             ? virtualRow.index === 0
@@ -1020,7 +1022,6 @@ export function FilesPage() {
                               : -1
                         }
                         data-row-index={virtualRow.index}
-                        aria-selected={selected.has(node.id)}
                         onFocus={() => setFocusIndex(virtualRow.index)}
                         draggable
                         data-drop={dropTarget === node.id}
@@ -1037,7 +1038,10 @@ export function FilesPage() {
                         }
                         onDoubleClick={() => openNode(node)}
                         onKeyDown={(event) => {
-                          if (event.key === "Enter") openNode(node);
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            openNode(node);
+                          }
                           if (event.key === " ") {
                             event.preventDefault();
                             toggleCheck(node);
@@ -1065,15 +1069,12 @@ export function FilesPage() {
                         <span
                           className={styles.checkbox}
                           data-checked={selected.has(node.id)}
-                          role="checkbox"
-                          aria-checked={selected.has(node.id)}
-                          tabIndex={-1}
+                          aria-hidden
                           onClick={(event) => {
                             event.stopPropagation();
                             toggleCheck(node);
                           }}
-                        >
-                        </span>
+                        />
                         <span className={styles.nameCell}>
                           {node.kind === "file" && isPreviewableImage(node.name) ? (
                             <img
@@ -1175,8 +1176,7 @@ export function FilesPage() {
                           <span
                             className={styles.checkboxTile}
                             data-checked={selected.has(node.id)}
-                            role="checkbox"
-                            aria-checked={selected.has(node.id)}
+                            aria-hidden
                             onClick={(event) => {
                               event.stopPropagation();
                               toggleCheck(node);

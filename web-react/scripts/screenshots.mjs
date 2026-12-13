@@ -343,7 +343,7 @@ try {
   await page.waitForTimeout(900);
   await shot("09-photos.png");
 
-  await page.locator('[role="option"]').first().click();
+  await page.locator('[data-photo-tile]').first().click();
   await page.waitForTimeout(700);
   await shot("10-viewer.png");
   await page.keyboard.press("i");
@@ -353,8 +353,8 @@ try {
   await page.waitForTimeout(500);
 
   await page.getByRole("button", { name: "选择", exact: true }).click();
-  await page.locator('[role="option"]').nth(0).click();
-  await page.locator('[role="option"]').nth(1).click();
+  await page.locator('[data-photo-tile]').nth(0).click();
+  await page.locator('[data-photo-tile]').nth(1).click();
   await page.waitForTimeout(500);
   await shot("12-photos-selected.png");
   await page.keyboard.press("Escape");
@@ -489,8 +489,8 @@ try {
     buffer: Buffer.from("下载任务截图内容\n".repeat(120)),
   });
   await page.getByText(downloadName, { exact: true }).waitFor({ timeout: 20000 });
-  const downloadRow = page.getByRole("row", { name: new RegExp(downloadName) });
-  await downloadRow.getByRole("checkbox").click();
+  const downloadRow = page.locator("[data-row-index]").filter({ hasText: downloadName });
+  await downloadRow.click();
   await page.getByRole("button", { name: /下载$/ }).first().click();
   await page.waitForTimeout(1400);
   await shot("32-download-task.png");

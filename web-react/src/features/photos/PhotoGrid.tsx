@@ -137,8 +137,9 @@ function PhotoTile({
     <div
       className={styles.tile}
       style={{ width: size, height: size }}
-      role="option"
-      aria-selected={selected}
+      role="button"
+      aria-pressed={selected}
+      data-photo-tile
       aria-label={asset.caption || asset.id}
       tabIndex={tabIndex}
       data-selected={selected}
@@ -405,9 +406,8 @@ export function PhotoGrid({
     <div
       className={styles.canvas}
       style={{ height: virtualizer.getTotalSize() + PADDING }}
-      role="listbox"
+      role="group"
       aria-label="照片列表"
-      aria-multiselectable="true"
       onKeyDown={moveFocus}
       onFocusCapture={(event) => {
         const id = (event.target as HTMLElement).closest<HTMLElement>(

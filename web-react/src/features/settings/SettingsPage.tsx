@@ -308,7 +308,12 @@ function StorageTab() {
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>磁盘</h2>
         <div className={styles.storageRow}>
-          <Progress percent={Math.round(ratio * 100)} showInfo={false} stroke="var(--pc-accent)" />
+          <Progress
+            percent={Math.round(ratio * 100)}
+            showInfo={false}
+            stroke="var(--pc-accent)"
+            aria-label="磁盘使用率"
+          />
           <span className={styles.storageText}>
             已用 {formatBytes(used)} / 共 {formatBytes(data.total)}
           </span>

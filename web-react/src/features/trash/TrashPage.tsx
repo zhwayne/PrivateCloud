@@ -547,6 +547,7 @@ export function TrashPage() {
                         }}
                         role="checkbox"
                         aria-checked={selected.has(node.id)}
+                        aria-label={`选择 ${node.name}`}
                       />
                       <FileIcon name={node.name} kind={node.kind} size="sm" />
                       <span className={styles.name} title={node.name}>

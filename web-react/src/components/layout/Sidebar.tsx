@@ -102,8 +102,8 @@ function AccountMenu() {
 
   return (
     <Dropdown trigger="click" position="topLeft" render={menu}>
-      <button type="button" className={styles.account} aria-label="账户菜单">
-        <span className={styles.avatar}>
+      <button type="button" className={styles.account} data-testid="account-menu">
+        <span className={styles.avatar} aria-hidden>
           {session.username.slice(0, 1) || "?"}
         </span>
         <span className={styles.accountText}>
@@ -163,7 +163,6 @@ export function Sidebar({ open, onClose }: Props) {
             navigate("/search");
             onClose();
           }}
-          aria-label="打开搜索"
         >
           <IconSearch />
           <span className={styles.searchLabel}>搜索</span>

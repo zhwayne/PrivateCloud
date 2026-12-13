@@ -1,40 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-
-const PASSWORD = "isolated-test-password";
-async function photoCount(page: Page): Promise<number> {
-  return page.evaluate(async () => {
-    const selection = encodeURIComponent(JSON.stringify({ all: true }));
-    const response = await fetch(
-      "/api/v1/photo-selection?precise=1&sel=" + selection,
-    );
-    return (await response.json()).count as number;
-  });
-}
-
-const PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-  "base64",
-);
-
-/** 隔离根首次进入时创建管理员，之后按测试密码登录。 */
-async function enter(page: Page) {
-  await page.goto("/");
-  await page.waitForTimeout(500);
-  if (page.url().includes("/setup")) {
-    await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
-    await page.getByLabel("确认密码").fill(PASSWORD);
-    await page.getByRole("button", { name: "创建管理员" }).click();
-    await page.waitForURL("**/login");
-  }
-  if (page.url().includes("/login")) {
-    await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
-    await page.getByRole("button", { name: "登录" }).click();
-  }
-  await page.waitForURL("**/files", { timeout: 20_000 });
-}
+import { enter, photoCount, PNG } from "./support";
 
 test("文件：新建、重命名、移入回收站", async ({ page }) => {
   await enter(page);
@@ -107,7 +75,7 @@ test("照片：上传后进入选择模式并显示数量", async ({ page }) => 
   await page.waitForTimeout(800);
 
   await page.getByRole("button", { name: "选择", exact: true }).click();
-  await page.locator('[role="option"]').first().click();
+  await page.locator('[data-photo-tile]').first().click();
   await expect(page.getByText("已选 1 项")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByText(/已选 1 项/)).toHaveCount(0);
@@ -130,7 +98,7 @@ test("照片网格方向键移动焦点并可用空格选择", async ({ page }) 
     .toBeGreaterThanOrEqual(2);
   await page.reload();
   await page.waitForTimeout(800);
-  const tiles = page.locator('[role="option"]');
+  const tiles = page.locator('[data-photo-tile]');
   await tiles.first().focus();
   await page.keyboard.press("ArrowRight");
   await expect(tiles.nth(1)).toBeFocused();
@@ -170,8 +138,8 @@ test("下载任务写入流并在面板显示完成", async ({ page }) => {
   await expect(page.getByText(name, { exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  const row = page.getByRole("row", { name: new RegExp(name) });
-  await row.getByRole("checkbox").click();
+  const row = page.locator("[data-row-index]").filter({ hasText: name });
+  await row.click();
   await expect(page.getByText("已选 1 项")).toBeVisible();
   await page.getByRole("button", { name: /下载$/ }).first().click();
   await expect
@@ -229,13 +197,13 @@ test("读取失败显示错误与重试而不是空库", async ({ page }) => {
 test("文件列表方向键移动焦点与选择", async ({ page }) => {
   await enter(page);
   await page.goto("/files");
-  const rows = page.getByRole("row");
+  const rows = page.locator('[data-row-index]');
   await expect(rows.first()).toBeVisible();
   await rows.first().click();
   await page.keyboard.press("ArrowDown");
-  await expect(rows.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(rows.nth(1)).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("ArrowUp");
-  await expect(rows.first()).toHaveAttribute("aria-selected", "true");
+  await expect(rows.first()).toHaveAttribute("aria-pressed", "true");
 });
 
 test("会话失效回到登录页", async ({ page }) => {
@@ -264,10 +232,10 @@ test("全局搜索与深浅色切换", async ({ page }) => {
   await input.fill("设计");
   await expect(page).toHaveURL(/q=/);
 
-  await page.getByLabel("账户菜单").click();
+  await page.getByTestId("account-menu").click();
   await page.getByRole("menuitem", { name: "深色" }).click();
   await expect(page.locator("body")).toHaveAttribute("theme-mode", "dark");
-  await page.getByLabel("账户菜单").click();
+  await page.getByTestId("account-menu").click();
   await page.getByRole("menuitem", { name: "浅色" }).click();
   await expect(page.locator("body")).toHaveAttribute("theme-mode", "light");
 });
