@@ -1,0 +1,447 @@
+import { useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Banner, Button, Dropdown, Empty, Modal, Skeleton, Toast } from "@douyinfe/semi-ui";
+import {
+  IconArrowLeft,
+  IconDelete,
+  IconDownload,
+  IconHeartStroked,
+  IconImage,
+  IconMore,
+  IconUndo,
+} from "@douyinfe/semi-icons";
+import { describe } from "@/api/client";
+import {
+  copyAlbum as copyAlbumApi,
+  deleteCollection,
+  getCollection,
+  listAlbumFolders,
+  listAssets,
+  patchCollection,
+  photoActions,
+} from "@/api/photos";
+import { queryKeys } from "@/app/queryKeys";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { usePrefs } from "@/stores/prefs";
+import { formatBytes, formatCount } from "@/lib/format";
+import { PhotoGrid } from "@/features/photos/PhotoGrid";
+import { PhotoViewer } from "@/features/photos/PhotoViewer";
+import { InputDialog } from "@/components/ui/InputDialog";
+import { MoveCollectionDialog } from "./CollectionDialogs";
+import { usePhotoSelection } from "@/features/photos/usePhotoSelection";
+import styles from "./AlbumPage.module.css";
+
+const DENSITIES = [120, 160, 200, 248];
+
+export function AlbumPage() {
+  const { albumId = "" } = useParams();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const densityIndex = usePrefs((state) => state.photoDensity);
+  const density = DENSITIES[densityIndex] ?? 160;
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [dialog, setDialog] = useState<"rename" | "move" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const album = useQuery({
+    queryKey: queryKeys.collection("album", albumId),
+    queryFn: () => getCollection("album", albumId),
+    enabled: Boolean(albumId),
+  });
+  const folders = useQuery({
+    queryKey: queryKeys.albumFolders,
+    queryFn: listAlbumFolders,
+    staleTime: 60_000,
+  });
+
+  const scope = useMemo(() => ({ album: albumId }), [albumId]);
+  const selection = usePhotoSelection(scope, albumId);
+
+  const list = useInfiniteQuery({
+    queryKey: [...queryKeys.assets(scope), "album"],
+    queryFn: ({ pageParam }) =>
+      listAssets(scope, { cursor: pageParam, limit: 200 }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+
+  const assets = useMemo(
+    () => list.data?.pages.flatMap((page) => page.items) ?? [],
+    [list.data],
+  );
+  const selectedAssets = useMemo(
+    () => assets.filter((asset) => selection.has(asset)),
+    [assets, selection.model],
+  );
+  const single = selection.count === 1 && selectedAssets.length === 1
+    ? selectedAssets[0]
+    : null;
+  const collection = album.data;
+  const readOnly = Boolean(collection && !collection.source.startsWith("cloud:"));
+
+  const refresh = () => {
+    void client.invalidateQueries({ queryKey: ["assets"] });
+    void client.invalidateQueries({ queryKey: ["albums"] });
+    void client.invalidateQueries({ queryKey: ["collection"] });
+  };
+
+  const act = async (action: Parameters<typeof selection.execute>[0], verb: string) => {
+    try {
+      const result = await selection.execute(action);
+      Toast.success(`${verb} ${result.count} 项`);
+      refresh();
+    } catch (cause) {
+      Toast.error(describe(cause));
+    }
+  };
+
+  const setCover = async () => {
+    if (!single || !collection) return;
+    try {
+      await photoActions({
+        action: "cover",
+        album: collection.id,
+        revision: collection.revision,
+        items: [{ id: single.id, revision: single.revision }],
+      });
+      Toast.success("已设为相册封面");
+      refresh();
+      selection.reset();
+    } catch (cause) {
+      Toast.error(describe(cause));
+    }
+  };
+
+  const rename = async (title: string) => {
+    if (!collection) return;
+    setBusy(true);
+    setError("");
+    try {
+      await patchCollection(
+        "album",
+        collection.id,
+        { title, parent: collection.parent },
+        collection.revision,
+      );
+      Toast.success("已重命名");
+      setDialog(null);
+      refresh();
+    } catch (cause) {
+      setError(describe(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const move = async (parent: string | null) => {
+    if (!collection) return;
+    setBusy(true);
+    setError("");
+    try {
+      await patchCollection(
+        "album",
+        collection.id,
+        { title: collection.title, parent },
+        collection.revision,
+      );
+      Toast.success("已移动");
+      setDialog(null);
+      refresh();
+    } catch (cause) {
+      setError(describe(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const removeAlbum = () => {
+    if (!collection) return;
+    Modal.confirm({
+      title: `删除相册「${collection.title}」？`,
+      content: "只清除相册和成员关系，照片仍保留在图库中。",
+      okText: "删除相册",
+      cancelText: "取消",
+      okButtonProps: { type: "danger" },
+      onOk: async () => {
+        try {
+          await deleteCollection("album", collection.id, collection.revision);
+          Toast.success("已删除相册");
+          navigate("/albums");
+        } catch (cause) {
+          Toast.error(describe(cause));
+        }
+      },
+    });
+  };
+
+  const copyAlbum = async () => {
+    if (!collection) return;
+    try {
+      await copyAlbumApi(
+        collection.id,
+        `${collection.title} 副本`,
+        collection.revision,
+      );
+      Toast.success("已复制到根目录");
+      refresh();
+    } catch (cause) {
+      Toast.error(describe(cause));
+    }
+  };
+
+  const moreMenu = (
+    <Dropdown.Menu>
+      {!readOnly ? (
+        <Dropdown.Item
+          icon={<IconImage />}
+          disabled={!single}
+          onClick={() => void setCover()}
+        >
+          设为封面
+        </Dropdown.Item>
+      ) : null}
+      <Dropdown.Item onClick={() => void act("archive", "已归档")}>归档</Dropdown.Item>
+      <Dropdown.Item onClick={() => void act("unarchive", "已取消归档")}>
+        取消归档
+      </Dropdown.Item>
+      <Dropdown.Divider />
+      <Dropdown.Item onClick={() => selection.reset()}>清除选择</Dropdown.Item>
+    </Dropdown.Menu>
+  );
+
+  const selectionActions = (
+    <div className={styles.actions}>
+      <Button
+        icon={<IconDownload />}
+        disabled={(selection.count ?? 0) === 0}
+        onClick={() => selection.exportSelection()}
+      >
+        <span className={styles.actionText}>下载</span>
+      </Button>
+      <Button
+        icon={<IconHeartStroked />}
+        aria-label="收藏"
+        title="收藏"
+        disabled={(selection.count ?? 0) === 0}
+        onClick={() => void act("favorite", "已收藏")}
+      />
+      {!readOnly ? (
+        <Button
+          icon={<IconUndo />}
+          disabled={(selection.count ?? 0) === 0}
+          onClick={() => void act("remove", "已移出相册")}
+        >
+          <span className={styles.actionText}>移出相册</span>
+        </Button>
+      ) : null}
+      <Button
+        type="danger"
+        icon={<IconDelete />}
+        disabled={(selection.count ?? 0) === 0}
+        onClick={() =>
+          Modal.confirm({
+            title: "将所选照片移到回收站？",
+            content: "照片会从时间轴与所有相册视图中隐藏，可以随时恢复。",
+            okText: "移到回收站",
+            cancelText: "取消",
+            okButtonProps: { type: "danger" },
+            onOk: () => act("trash", "已移到回收站"),
+          })
+        }
+      >
+        <span className={styles.actionText}>删除</span>
+      </Button>
+      <Dropdown trigger="click" position="bottomRight" render={moreMenu}>
+        <Button icon={<IconMore />} aria-label="更多操作" />
+      </Dropdown>
+    </div>
+  );
+
+  const browseActions = (
+    <div className={styles.actions}>
+      <Button onClick={() => selection.setSelecting(true)}>选择</Button>
+      {!readOnly ? (
+        <Dropdown
+          trigger="click"
+          position="bottomRight"
+          render={
+            <Dropdown.Menu>
+              <Dropdown.Item onClick={() => setDialog("rename")}>
+                重命名
+              </Dropdown.Item>
+              <Dropdown.Item onClick={() => setDialog("move")}>
+                移动到…
+              </Dropdown.Item>
+              <Dropdown.Item onClick={() => void copyAlbum()}>
+                复制相册
+              </Dropdown.Item>
+              <Dropdown.Divider />
+              <Dropdown.Item type="danger" onClick={removeAlbum}>
+                删除相册
+              </Dropdown.Item>
+            </Dropdown.Menu>
+          }
+        >
+          <Button icon={<IconMore />} aria-label="相册操作" />
+        </Dropdown>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <div className={styles.page}>
+      <PageHeader
+        left={
+          selection.selecting ? (
+            <div className={styles.selectionInfo}>
+              <span className={styles.selectionCount}>
+                {selection.count === null ? "已选 …" : `已选 ${selection.count} 项`}
+              </span>
+              <button
+                type="button"
+                className={styles.clear}
+                onClick={() => selection.reset()}
+              >
+                取消选择
+              </button>
+            </div>
+          ) : (
+            <div className={styles.titleRow}>
+              <Link to="/albums" className={styles.back} aria-label="返回相册">
+                <IconArrowLeft />
+              </Link>
+              <div className={styles.titleBlock}>
+                <h1 className={styles.title} title={collection?.title}>
+                  {collection?.title ?? "相册"}
+                </h1>
+                <span className={styles.subtitle}>
+                  {collection
+                    ? [
+                        formatCount(collection.asset_count),
+                        collection.video_count > 0
+                          ? `${collection.video_count} 个视频`
+                          : "",
+                        collection.byte_count
+                          ? formatBytes(collection.byte_count)
+                          : "",
+                        readOnly ? "来源相册只读" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : "…"}
+                </span>
+              </div>
+            </div>
+          )
+        }
+        actions={selection.selecting ? selectionActions : browseActions}
+      />
+
+      <div
+        className={styles.body}
+        ref={scrollRef}
+      >
+        {album.isError ? (
+          <div className={styles.state}>
+            <Banner
+              type="danger"
+              description={describe(album.error)}
+              closeIcon={null}
+            />
+            <Button onClick={() => void album.refetch()}>重试</Button>
+          </div>
+        ) : list.isError ? (
+          <div className={styles.state}>
+            <Banner
+              type="danger"
+              description={describe(list.error)}
+              closeIcon={null}
+            />
+            <Button onClick={() => void list.refetch()}>重试</Button>
+          </div>
+        ) : list.isPending ? (
+          <div className={styles.skeleton}>
+            {Array.from({ length: 12 }).map((_, index) => (
+              <Skeleton.Image
+                key={index}
+                style={{ width: density, height: density, borderRadius: 4 }}
+              />
+            ))}
+          </div>
+        ) : assets.length === 0 ? (
+          <div className={styles.state}>
+            <Empty
+              title="相册里还没有照片"
+              description="在时间轴中选择照片，然后添加到这个相册。"
+            >
+              <Link to="/photos">
+                <Button theme="solid" type="primary" icon={<IconImage />}>
+                  去时间轴挑选
+                </Button>
+              </Link>
+            </Empty>
+          </div>
+        ) : (
+          <PhotoGrid
+            assets={assets}
+            density={density}
+            grouping="none"
+            selecting={selection.selecting}
+            isSelected={(asset) => selection.has(asset)}
+            onOpen={(asset) => {
+              const index = assets.findIndex((item) => item.id === asset.id);
+              if (index >= 0) setViewerIndex(index);
+            }}
+            onToggle={(asset, event) => selection.toggle(asset, event)}
+            onSelectDay={selection.selectDay}
+            onSelectDayAssets={selection.selectDayAssets}
+            scrollRef={scrollRef}
+            hasMore={list.hasNextPage}
+            onLoadMore={() => {
+              if (list.hasNextPage && !list.isFetchingNextPage) {
+                void list.fetchNextPage();
+              }
+            }}
+          />
+        )}
+      </div>
+
+      {viewerIndex !== null && assets[viewerIndex] ? (
+        <PhotoViewer
+          assets={assets}
+          index={viewerIndex}
+          trashMode={false}
+          onIndexChange={setViewerIndex}
+          onClose={() => setViewerIndex(null)}
+        />
+      ) : null}
+
+      <InputDialog
+        visible={dialog === "rename"}
+        title="重命名相册"
+        label="名称"
+        initialValue={collection?.title ?? ""}
+        confirmText="保存"
+        busy={busy}
+        error={error}
+        onSubmit={(title) => void rename(title)}
+        onCancel={() => setDialog(null)}
+      />
+
+      <MoveCollectionDialog
+        visible={dialog === "move"}
+        title={`移动「${collection?.title ?? ""}」`}
+        folders={(folders.data?.items ?? []).filter((item) =>
+          item.source.startsWith("cloud:"),
+        )}
+        currentParent={collection?.parent ?? null}
+        busy={busy}
+        onCancel={() => setDialog(null)}
+        onMove={(parent) => void move(parent)}
+      />
+    </div>
+  );
+}

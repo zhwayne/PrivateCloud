@@ -95,8 +95,6 @@ async function run(key: string) {
   const controller = new AbortController();
   const signal = controller.signal;
   patchTask(key, { controller, phase: "hashing", error: "", speed: 0 });
-  let windowStart = Date.now();
-  let windowBytes = 0;
 
   try {
     const file = task.file;
@@ -135,8 +133,15 @@ async function run(key: string) {
     signal.throwIfAborted();
 
     let offset = remote.offset;
+    // 大文件用服务端上限，减少请求数；小文件用 1 MiB 分块，让进度与速度更连续。
+    const chunkSize = Math.min(
+      remote.max_chunk_size,
+      task.size > 64 * 1024 * 1024 ? 4 * 1024 * 1024 : 1024 * 1024,
+    );
+    let windowStart = Date.now();
+    let windowBytes = 0;
     while (offset < task.size) {
-      const chunk = file.slice(offset, offset + remote.max_chunk_size);
+      const chunk = file.slice(offset, offset + chunkSize);
       const chunkHash = await hashBlob(chunk, signal);
       await transfersApi.appendChunk(remote.id, offset, chunk, chunkHash, signal);
       offset += chunk.size;

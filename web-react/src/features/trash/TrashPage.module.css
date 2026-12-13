@@ -1,0 +1,241 @@
+.page {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.titleBlock {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.title {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  color: var(--pc-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.selectionInfo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.selectionCount {
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.clear {
+  padding: 3px 6px;
+  border-radius: 5px;
+  color: var(--pc-text-2);
+  font-size: 12.5px;
+}
+
+.clear:hover {
+  background: var(--pc-hover);
+  color: var(--pc-text);
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--pc-line);
+  border-radius: 7px;
+  background: var(--pc-surface);
+}
+
+.tab {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 5px;
+  color: var(--pc-text-3);
+  font-size: 12px;
+  line-height: 26px;
+}
+
+.tab:hover {
+  color: var(--pc-text);
+  text-decoration: none;
+}
+
+.tab[data-active="true"] {
+  background: var(--pc-surface-2);
+  color: var(--pc-text);
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  overflow: auto;
+}
+
+.state {
+  display: flex;
+  min-height: 360px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 40px 24px;
+}
+
+.skeleton {
+  padding: 18px 24px;
+  opacity: 0.7;
+}
+
+.row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 44px;
+  padding: 0 8px;
+}
+
+.rowInner {
+  display: grid;
+  height: 44px;
+  grid-template-columns: 26px 24px minmax(0, 1fr) 150px 100px;
+  gap: 8px;
+  align-items: center;
+  padding: 0 8px 0 6px;
+  border-radius: var(--pc-radius-sm);
+  cursor: default;
+  user-select: none;
+}
+
+.row:hover .rowInner {
+  background: var(--pc-hover);
+}
+
+.row[data-selected="true"] .rowInner,
+.row[data-selected="true"] .rowInner:hover {
+  background: var(--pc-accent-soft);
+}
+
+.checkbox {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--pc-line-strong);
+  border-radius: 4px;
+}
+
+.row:hover .checkbox,
+.checkbox[data-checked="true"] {
+  opacity: 1;
+}
+
+.row:not(:hover) .checkbox:not([data-checked="true"]) {
+  opacity: 0;
+}
+
+.checkbox[data-checked="true"] {
+  border-color: var(--pc-accent);
+  background: var(--pc-accent);
+}
+
+.checkbox[data-checked="true"]::after {
+  width: 8px;
+  height: 4px;
+  border-bottom: 1.6px solid #fff;
+  border-left: 1.6px solid #fff;
+  content: "";
+  transform: translateY(-1px) rotate(-45deg);
+}
+
+.name {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.deleted,
+.size {
+  overflow: hidden;
+  color: var(--pc-text-3);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.loadingRow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: 100%;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  color: var(--pc-text-3);
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .deleted {
+    display: none;
+  }
+
+  .rowInner {
+    grid-template-columns: 26px 24px minmax(0, 1fr) 84px;
+  }
+}
+
+.listHead {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  display: grid;
+  height: 32px;
+  grid-template-columns: minmax(0, 1fr) 150px 100px;
+  gap: 8px;
+  align-items: center;
+  padding: 0 20px 0 80px;
+  border-bottom: 1px solid var(--pc-line);
+  background: var(--pc-page);
+  color: var(--pc-text-3);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.listHead span:nth-child(2),
+.listHead span:nth-child(3) {
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .listHead {
+    grid-template-columns: minmax(0, 1fr) 84px;
+    padding-left: 80px;
+  }
+
+  .listHead span:nth-child(2) {
+    display: none;
+  }
+}

@@ -2,11 +2,12 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Button, Input, Modal, Skeleton } from "@douyinfe/semi-ui";
 import { IconPlus, IconSearch } from "@douyinfe/semi-icons";
-import { assetPreviewUrl, listAlbums } from "@/api/photos";
+import { listAlbums } from "@/api/photos";
 import type { Collection } from "@/api/types";
 import { queryKeys } from "@/app/queryKeys";
 import { formatCount } from "@/lib/format";
 import styles from "./AlbumPickerDialog.module.css";
+import { AssetThumb } from "./AssetThumb";
 
 type Props = {
   visible: boolean;
@@ -104,7 +105,7 @@ export function AlbumPickerDialog({
             >
               <span className={styles.cover}>
                 {album.cover ? (
-                  <img src={assetPreviewUrl(album.cover, 320)} alt="" loading="lazy" />
+                  <AssetThumb assetId={album.cover} size={320} />
                 ) : (
                   <span className={styles.coverEmpty} />
                 )}

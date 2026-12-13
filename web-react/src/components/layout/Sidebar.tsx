@@ -1,10 +1,12 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   IconChevronLeft,
   IconChevronRight,
   IconExit,
   IconMoon,
+  IconSearch,
+  IconSetting,
   IconSun,
   IconSunStroked,
 } from "@douyinfe/semi-icons";
@@ -15,6 +17,7 @@ import { queryKeys } from "@/app/queryKeys";
 import { usePrefs, type ThemeMode } from "@/stores/prefs";
 import { useLogout, useSession } from "@/features/auth/session";
 import { navGroups } from "./nav";
+import { useTransfers } from "@/stores/transfers";
 import styles from "./Sidebar.module.css";
 
 function StorageMeter() {
@@ -122,6 +125,13 @@ type Props = {
 export function Sidebar({ open, onClose }: Props) {
   const collapsed = usePrefs((state) => state.sidebarCollapsed);
   const toggle = usePrefs((state) => state.toggleSidebar);
+  const navigate = useNavigate();
+  const activeTransfers = useTransfers(
+    (state) =>
+      state.tasks.filter(
+        (task) => task.phase !== "done" && task.phase !== "failed",
+      ).length,
+  );
 
   return (
     <>
@@ -148,6 +158,20 @@ export function Sidebar({ open, onClose }: Props) {
           </button>
         </div>
 
+        <button
+          type="button"
+          className={styles.search}
+          onClick={() => {
+            navigate("/search");
+            onClose();
+          }}
+          aria-label="打开搜索"
+        >
+          <IconSearch />
+          <span className={styles.searchLabel}>搜索</span>
+          <kbd className={styles.kbd}>⌘K</kbd>
+        </button>
+
         <nav className={styles.nav} aria-label="主导航">
           {navGroups.map((group) => (
             <div key={group.title} className={styles.group}>
@@ -167,8 +191,8 @@ export function Sidebar({ open, onClose }: Props) {
                 >
                   <span className={styles.icon}>{item.icon}</span>
                   <span className={styles.label}>{item.label}</span>
-                  {item.badge ? (
-                    <span className={styles.badge}>{item.badge}</span>
+                  {item.badgeKey === "transfers" && activeTransfers > 0 ? (
+                    <span className={styles.badge}>{activeTransfers}</span>
                   ) : null}
                 </NavLink>
               ))}
@@ -177,6 +201,21 @@ export function Sidebar({ open, onClose }: Props) {
         </nav>
 
         <div className={styles.bottom}>
+          <NavLink
+            to="/settings"
+            title="设置"
+            onClick={onClose}
+            className={({ isActive }) =>
+              [styles.item, isActive ? styles.active : ""]
+                .filter(Boolean)
+                .join(" ")
+            }
+          >
+            <span className={styles.icon}>
+              <IconSetting />
+            </span>
+            <span className={styles.label}>设置</span>
+          </NavLink>
           <StorageMeter />
           <AccountMenu />
         </div>

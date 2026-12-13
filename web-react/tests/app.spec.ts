@@ -1,0 +1,87 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const PASSWORD = "isolated-test-password";
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64",
+);
+
+/** 隔离根首次进入时创建管理员，之后按测试密码登录。 */
+async function enter(page: Page) {
+  await page.goto("/");
+  await page.waitForTimeout(500);
+  if (page.url().includes("/setup")) {
+    await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
+    await page.getByLabel("确认密码").fill(PASSWORD);
+    await page.getByRole("button", { name: "创建管理员" }).click();
+    await page.waitForURL("**/login");
+  }
+  if (page.url().includes("/login")) {
+    await page.getByLabel("密码", { exact: true }).fill(PASSWORD);
+    await page.getByRole("button", { name: "登录" }).click();
+  }
+  await page.waitForURL("**/files", { timeout: 20_000 });
+}
+
+test("文件：新建、重命名、移入回收站", async ({ page }) => {
+  await enter(page);
+  const suffix = Date.now().toString(36);
+  const name = `回归目录-${suffix}`;
+  const renamed = `${name}-改名`;
+
+  await page.getByRole("button", { name: "新建文件夹" }).click();
+  await page.getByLabel("名称").fill(name);
+  await page.getByRole("button", { name: "创建" }).click();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+
+  await page.getByText(name, { exact: true }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "重命名" }).click();
+  const field = page.getByLabel("新名称");
+  await field.fill(renamed);
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText(renamed, { exact: true })).toBeVisible();
+
+  await page.getByText(renamed, { exact: true }).click();
+  await page.getByRole("button", { name: /删除$/ }).click();
+  await page.getByRole("button", { name: "移到回收站" }).click();
+  await expect(page.getByText(renamed, { exact: true })).toHaveCount(0);
+});
+
+test("照片：上传后进入选择模式并显示数量", async ({ page }) => {
+  await enter(page);
+  await page.goto("/photos");
+  await page.waitForTimeout(800);
+  const before = await page.locator('[role="option"]').count();
+
+  await page.locator('input[type="file"]').setInputFiles({
+    name: `回归照片-${Date.now().toString(36)}.png`,
+    mimeType: "image/png",
+    buffer: PNG,
+  });
+  await expect(page.locator('[role="option"]')).toHaveCount(before + 1, {
+    timeout: 30_000,
+  });
+
+  await page.getByRole("button", { name: "选择", exact: true }).click();
+  await page.locator('[role="option"]').first().click();
+  await expect(page.getByText("已选 1 项")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(/已选 1 项/)).toHaveCount(0);
+});
+
+test("全局搜索与深浅色切换", async ({ page }) => {
+  await enter(page);
+  await page.keyboard.press("Meta+k");
+  await page.waitForURL("**/search");
+  const input = page.getByRole("textbox", { name: "搜索文件和照片" });
+  await expect(input).toBeFocused();
+  await input.fill("设计");
+  await expect(page).toHaveURL(/q=/);
+
+  await page.getByLabel("账户菜单").click();
+  await page.getByRole("menuitem", { name: "深色" }).click();
+  await expect(page.locator("body")).toHaveAttribute("theme-mode", "dark");
+  await page.getByLabel("账户菜单").click();
+  await page.getByRole("menuitem", { name: "浅色" }).click();
+  await expect(page.locator("body")).toHaveAttribute("theme-mode", "light");
+});

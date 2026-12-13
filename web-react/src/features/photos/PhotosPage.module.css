@@ -121,3 +121,31 @@
     display: none;
   }
 }
+
+.trashTabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--pc-line);
+  border-radius: 7px;
+  background: var(--pc-surface);
+}
+
+.trashTab {
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 5px;
+  color: var(--pc-text-3);
+  font-size: 12px;
+  line-height: 24px;
+}
+
+.trashTab:hover {
+  color: var(--pc-text);
+  text-decoration: none;
+}
+
+.trashTab[data-active="true"] {
+  background: var(--pc-surface-2);
+  color: var(--pc-text);
+}

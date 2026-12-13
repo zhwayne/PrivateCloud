@@ -141,10 +141,14 @@ function PhotoTile({
       }}
     >
       {broken ? (
-        <span className={styles.broken}>
-          {isVideo ? <IconVideo /> : <IconImage />}
-          <em>预览不可用</em>
-        </span>
+        attempt >= 3 ? (
+          <span className={styles.broken}>
+            {isVideo ? <IconVideo /> : <IconImage />}
+            <em>预览不可用</em>
+          </span>
+        ) : (
+          <span className={styles.loading} aria-label="正在生成预览" />
+        )
       ) : (
         <img
           className={styles.image}

@@ -358,7 +358,7 @@ export function FilesPage() {
           下载{multi ? ` ${targets.length} 项` : ""}
         </Dropdown.Item>
         <Dropdown.Item
-          disabled={multi || node.kind !== "file"}
+          disabled={multi}
           onClick={() => {
             setDialogError("");
             setDialog({ type: "rename", node });

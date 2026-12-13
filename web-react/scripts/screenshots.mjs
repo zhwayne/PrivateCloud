@@ -134,6 +134,15 @@ try {
   await page.waitForURL("**/files", { timeout: 15000 });
   await refreshCsrf();
 
+  // 清理上一轮遗留的未完成上传会话，避免恢复出来的失败任务干扰截图。
+  const staleUploads = await api("GET", "/api/v1/uploads");
+  for (const upload of staleUploads.items) {
+    await api("DELETE", `/api/v1/uploads/${upload.id}`).catch(() => {});
+  }
+  await page.reload();
+  await page.waitForTimeout(500);
+  await refreshCsrf();
+
   // 只使用合成内容：文字说明文件与渐变色块，不包含任何个人照片。
   const root = await api("GET", "/api/v1/nodes");
   const rootId = root.root_id;
@@ -219,6 +228,70 @@ try {
     });
   }
 
+  // 合成相册：一个根相册带封面，一个嵌套文件夹中的相册，一个空相册。
+  const albumsNow = await api("GET", "/api/v1/albums");
+  const cloudAlbum = (title) =>
+    albumsNow.items.find(
+      (item) => item.title === title && item.source.startsWith("cloud:"),
+    );
+  const foldersNow = await api("GET", "/api/v1/album-folders");
+  let travelFolder = foldersNow.items.find(
+    (item) => item.title === "旅行" && item.source.startsWith("cloud:"),
+  );
+  if (!travelFolder) {
+    travelFolder = await api("POST", "/api/v1/album-folders", {
+      title: "旅行",
+      parent: null,
+    });
+  }
+  const photos = (await api("GET", "/api/v1/assets?limit=12")).items;
+
+  let coast = cloudAlbum("海岸旅行");
+  if (!coast) {
+    coast = await api("POST", "/api/v1/albums", { title: "海岸旅行", parent: null });
+    await api("POST", "/api/v1/photo-actions", {
+      action: "add",
+      album: coast.id,
+      revision: coast.revision,
+      items: photos.slice(0, 5).map((asset) => ({
+        id: asset.id,
+        revision: asset.revision,
+      })),
+    });
+  }
+  const coastDetail = await api("GET", `/api/v1/albums/${coast.id}`);
+  if (!coastDetail.cover) {
+    await api("POST", "/api/v1/photo-actions", {
+      action: "cover",
+      album: coast.id,
+      revision: coastDetail.revision,
+      items: photos.slice(0, 1).map((asset) => ({
+        id: asset.id,
+        revision: asset.revision,
+      })),
+    });
+  }
+
+  let city = cloudAlbum("城市夜色");
+  if (!city) {
+    city = await api("POST", "/api/v1/albums", {
+      title: "城市夜色",
+      parent: travelFolder.id,
+    });
+    await api("POST", "/api/v1/photo-actions", {
+      action: "add",
+      album: city.id,
+      revision: city.revision,
+      items: photos.slice(5, 8).map((asset) => ({
+        id: asset.id,
+        revision: asset.revision,
+      })),
+    });
+  }
+  if (!cloudAlbum("家庭")) {
+    await api("POST", "/api/v1/albums", { title: "家庭", parent: null });
+  }
+
   await page.reload();
   await page.waitForSelector("text=设计说明.md", { timeout: 15000 });
   await shot("03-files-list.png");
@@ -260,6 +333,45 @@ try {
   await shot("12-photos-selected.png");
   await page.keyboard.press("Escape");
 
+  await page.goto(BASE + "/albums");
+  await page.waitForTimeout(900);
+  await shot("15-albums.png");
+  await page.getByText("海岸旅行").first().click();
+  await page.waitForTimeout(900);
+  await shot("16-album-detail.png");
+
+  // 限速上传，截取传输面板与任务页的真实进度。
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 60,
+    downloadThroughput: -1,
+    uploadThroughput: 1024 * 1024,
+  });
+  await page.goto(BASE + "/files");
+  await page.waitForTimeout(700);
+  await page.locator('input[type="file"]').first().setInputFiles({
+    name: "大文件测试.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.alloc(6 * 1024 * 1024, 7),
+  });
+  await page.waitForTimeout(1800);
+  await shot("17-transfer-dock.png");
+  await page.getByRole("link", { name: "传输" }).click();
+  await page.waitForTimeout(900);
+  await shot("18-transfers.png");
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 0,
+    downloadThroughput: -1,
+    uploadThroughput: -1,
+  });
+  // 截图流程结束前清掉未完成会话，后续页面刷新不会恢复出失败任务。
+  const leftoverUploads = await api("GET", "/api/v1/uploads");
+  for (const upload of leftoverUploads.items) {
+    await api("DELETE", `/api/v1/uploads/${upload.id}`).catch(() => {});
+  }
+
   await page.evaluate(() => {
     const raw = localStorage.getItem("pc.prefs");
     const parsed = raw ? JSON.parse(raw) : { state: {}, version: 1 };
@@ -286,6 +398,59 @@ try {
   await page.goto(BASE + "/photos");
   await page.waitForTimeout(900);
   await shot("14-photos-mobile.png");
+
+  // 回收站与设置：最后做破坏性准备，避免影响前面的文件与照片截图。
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const rootNow = await api("GET", `/api/v1/nodes?parent_id=${rootId}`);
+  const trashTargets = rootNow.items.filter((item) =>
+    ["季度计划.txt", "收件箱"].includes(item.name),
+  );
+  if (trashTargets.length > 0) {
+    await api("POST", "/api/v1/node-actions", {
+      items: trashTargets.map((node) => ({
+        node: node.id,
+        revision: node.revision,
+        action: "trash",
+      })),
+    });
+  }
+  await page.goto(BASE + "/trash");
+  await page.waitForTimeout(900);
+  await shot("19-trash.png");
+  await page.getByText("季度计划.txt").first().click();
+  await page.waitForTimeout(300);
+  await shot("20-trash-selected.png");
+
+  await page.goto(BASE + "/settings/account");
+  await page.waitForTimeout(800);
+  await shot("21-settings-account.png");
+  await page.goto(BASE + "/settings/storage");
+  await page.waitForTimeout(800);
+  await shot("22-settings-storage.png");
+  await page.goto(BASE + "/settings/users");
+  await page.waitForTimeout(800);
+  await shot("23-settings-users.png");
+
+  await page.goto(BASE + "/search");
+  await page.waitForTimeout(500);
+  await page.getByRole("textbox", { name: "搜索文件和照片" }).fill("设计");
+  await page.waitForTimeout(900);
+  await shot("25-search-files.png");
+  await page.getByRole("tab", { name: /照片/ }).click();
+  await page.getByRole("textbox", { name: "搜索文件和照片" }).fill("封面");
+  await page.waitForTimeout(3200);
+  await shot("26-search-photos.png");
+
+  const trashAsset = photos[2];
+  if (trashAsset) {
+    await api("POST", "/api/v1/photo-actions", {
+      action: "trash",
+      items: [{ id: trashAsset.id, revision: trashAsset.revision }],
+    });
+  }
+  await page.goto(BASE + "/photos/trash");
+  await page.waitForTimeout(900);
+  await shot("24-photos-trash.png");
 
   console.log("console errors:", errors.length);
   for (const message of errors.slice(0, 10)) console.log("-", message);

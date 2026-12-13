@@ -1,0 +1,94 @@
+.row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--pc-radius-sm);
+}
+
+.row:hover {
+  background: var(--pc-hover);
+}
+
+.head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--pc-duration-fast) var(--pc-ease);
+}
+
+.row:hover .actions,
+.actions:focus-within {
+  opacity: 1;
+}
+
+.iconButton {
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: var(--pc-text-3);
+  font-size: 14px;
+}
+
+.iconButton:hover {
+  background: var(--pc-active);
+  color: var(--pc-text);
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pc-text-3);
+  font-size: 11px;
+}
+
+.dot {
+  opacity: 0.6;
+}
+
+.eta {
+  margin-left: auto;
+}
+
+.error {
+  margin: 0;
+  color: var(--pc-danger);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.row[data-phase="done"] .meta {
+  color: var(--pc-success);
+}
+
+.row[data-phase="failed"] .meta,
+.row[data-phase="conflict"] .meta,
+.row[data-phase="missing"] .meta {
+  color: var(--pc-danger);
+}
+
+.row[data-compact="true"] .actions {
+  opacity: 1;
+}

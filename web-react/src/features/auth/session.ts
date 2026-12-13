@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   clearSession as clearClientSession,
   setSession as setClientSession,
+  syncSession,
   ApiError,
 } from "@/api/client";
 import * as accounts from "@/api/accounts";
@@ -11,9 +12,16 @@ import { queryKeys } from "@/app/queryKeys";
 /** 未登录返回 null 而不是异常，登录页与守卫因此不需要区分错误类型。 */
 async function fetchSession(): Promise<Session | null> {
   try {
-    return await accounts.currentSession();
+    const session = await accounts.currentSession();
+    // 页面刷新后从 Cookie 恢复会话时同样要恢复 CSRF，否则写请求会被服务端拒绝。
+    syncSession(session.csrf_token);
+    return session;
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) return null;
+    if (error instanceof ApiError && error.status === 401) {
+      // 未登录不是异常轮换：只清空令牌，避免中断同批启动请求。
+      syncSession("");
+      return null;
+    }
     throw error;
   }
 }

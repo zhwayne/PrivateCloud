@@ -2,6 +2,12 @@ import { createBrowserRouter, Navigate } from "react-router-dom";
 import { AppShell } from "@/components/layout/AppShell";
 import { FilesPage } from "@/features/files/FilesPage";
 import { PhotosPage } from "@/features/photos/PhotosPage";
+import { TransfersPage } from "@/features/transfers/TransfersPage";
+import { AlbumsPage } from "@/features/albums/AlbumsPage";
+import { AlbumPage } from "@/features/albums/AlbumPage";
+import { TrashPage } from "@/features/trash/TrashPage";
+import { SettingsPage } from "@/features/settings/SettingsPage";
+import { SearchPage } from "@/features/search/SearchPage";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { SetupPage } from "@/features/auth/SetupPage";
 import { NotFoundPage } from "@/features/NotFoundPage";
@@ -44,6 +50,13 @@ export const router = createBrowserRouter([
       { path: "photos/archive", element: <PhotosPage mode="archive" /> },
       { path: "photos/hidden", element: <PhotosPage mode="hidden" /> },
       { path: "photos/trash", element: <PhotosPage mode="trash" /> },
+      { path: "albums", element: <AlbumsPage /> },
+      { path: "albums/:albumId", element: <AlbumPage /> },
+      { path: "trash", element: <TrashPage /> },
+      { path: "transfers", element: <TransfersPage /> },
+      { path: "search", element: <SearchPage /> },
+      { path: "settings", element: <SettingsPage /> },
+      { path: "settings/:tab", element: <SettingsPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

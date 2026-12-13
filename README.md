@@ -20,7 +20,7 @@
 | 产品 | 技术 |
 | --- | --- |
 | macOS 服务端 | Go 1.27.5、net/http、database/sql、modernc.org/sqlite、普通文件系统、独立 FFmpeg |
-| Web | Vue 3、TypeScript、Vite、Vue Router、Pinia、TanStack Query、Tailwind CSS、Vitest、Playwright |
+| Web | React 19、TypeScript、Vite、Semi Design、React Router、TanStack Query、Vitest、Playwright（旧 Vue 工程迁移期保留在 `web/`） |
 | iPhone | Swift、UIKit、Swift Concurrency、URLSession、BGTaskScheduler、PhotoKit、Keychain、CryptoKit |
 
 ## iPhone 开发版
@@ -59,7 +59,11 @@ export PC_IDENTITY
 
 ## Web 网盘与相册
 
-在仓库根进入 web，使用 Node.js 26 和 npm 11 执行 `npm ci`、`npm test`、`npm run build`。再按上面步骤启动服务，浏览器打开 [本机网盘](http://127.0.0.1:8000)。前端产物由 Go 服务同源托管。服务启动前需先构建。Web 端到端测试在 web 执行 `npm run e2e`，要求本机 Chrome、独立 FFmpeg 和可用的回环端口 18763。测试会自行创建并清理临时根。
+Web 端正按[重构任务书](docs/web-react-rebuild.md)迁移到 React + Semi Design。新工程在 `web-react/`，旧 Vue 工程 `web/` 只作业务参考与回退，**不要继续给 Vue 增加功能**；切换部署后删除。设计、进度与未验项见 [Web 设计系统](docs/web-react-design.md)、[任务索引](docs/tasks.md)和[阶段记录](docs/reviews/web-react-rebuild/README.md)。
+
+新工程使用 Node.js 26 和 npm 11。在 `web-react/` 执行 `npm ci`、`npm test`、`npm run build`；本地开发执行 `npm run dev`，默认把 `/api` 代理到隔离服务端 `127.0.0.1:18763`（`PC_DEV_API` 可覆盖，禁止误连日常实例）。浏览器回归在 `web-react/` 执行 `npm run e2e`，要求本机 Chrome 与回环端口 18763/5173，测试自行建立管理员并用合成数据操作临时根。截图走查用 `node scripts/screenshots.mjs`，只允许指向隔离根。
+
+当前本机容器与 [本机网盘](http://127.0.0.1:8000) 仍托管旧工程构建产物；切换 React 部署需重新构建镜像并按部署规则核验。切换前不得声称本机已在运行新版页面。
 
 
 图片和视频预览需要 FFmpeg。已验证 Apple Silicon 的 FFmpeg 9.0，要求支持 fd、MOV、MJPEG 和 libx264。可将可执行文件放在 server-go/.tools/ffmpeg、安装至 PATH 或设置 PC_FFMPEG 为绝对路径。外部二进制不提交到 Git。
@@ -70,4 +74,4 @@ export PC_IDENTITY
 
 Web 可从时间轴直接上传照片或视频。手机来源相册只读，支持复制到云端。进入自建相册后，Web 使用「批量选择」，iPhone 使用「选择 → 操作」管理成员和封面。移出相册保留原件，移到云端回收站会从所有相册隐藏。永久删除包含历史版本，手机本地照片保留。旧库请先看 [0010 升级说明](docs/recovery.md)。
 
-图库整理见[工作流验收](docs/reviews/photo-workflows.md)。Web 可在时间轴用文件名、说明、日期、媒体类型和额外条件查找，批量选择时 Shift 连选。iPhone 在图库左上角筛选，在相册簿打开已归档或已隐藏。隐藏只控制展示，不加密原件。使用新版前先迁移旧库并更新客户端。
+图库整理见[工作流验收](docs/reviews/photo-workflows.md)。新版 Web 在照片页用类型、来源、日期和收藏筛选，支持全选与跨页范围选择、日期跳转、批量入册、归档与回收；旧 Vue 版本的行为仅作参考。iPhone 在图库左上角筛选，在相册簿打开已归档或已隐藏。隐藏只控制展示，不加密原件。使用新版前先迁移旧库并更新客户端。

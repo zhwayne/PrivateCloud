@@ -39,7 +39,7 @@ type Props = {
   trashMode: boolean;
   onIndexChange: (index: number) => void;
   onClose: () => void;
-  onAddToAlbum: (asset: Asset) => void;
+  onAddToAlbum?: (asset: Asset) => void;
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -542,7 +542,7 @@ export function PhotoViewer({
             >
               <IconHeartStroked />
             </button>
-            {!trashMode ? (
+            {!trashMode && onAddToAlbum ? (
               <button
                 type="button"
                 className={styles.iconButton}

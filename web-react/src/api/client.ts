@@ -24,6 +24,14 @@ export function clearSession() {
   epoch = new AbortController();
 }
 
+/**
+ * 从已有 Cookie 恢复会话时只同步 CSRF 令牌。
+ * 不能调用 setSession：轮换代次会中断启动阶段同批发出的请求。
+ */
+export function syncSession(csrf: string) {
+  csrfToken = csrf;
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,

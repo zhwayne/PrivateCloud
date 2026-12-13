@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   Banner,
@@ -580,6 +581,23 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
           )
         }
         actions={selection.selecting ? selectionActions : browseActions}
+        toolbar={
+          mode === "trash" ? (
+            <div className={styles.trashTabs} role="tablist" aria-label="回收站类型">
+              <Link to="/trash" className={styles.trashTab} role="tab">
+                文件
+              </Link>
+              <Link
+                to="/photos/trash"
+                className={styles.trashTab}
+                data-active="true"
+                role="tab"
+              >
+                照片
+              </Link>
+            </div>
+          ) : undefined
+        }
       />
 
       <div className={styles.body} ref={scrollRef} onScroll={onScroll}>

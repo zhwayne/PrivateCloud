@@ -69,6 +69,41 @@
   color: var(--pc-text);
 }
 
+.search {
+  display: flex;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 0 10px 4px;
+  padding: 0 9px;
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-radius-sm);
+  background: var(--pc-surface);
+  color: var(--pc-text-3);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.search:hover {
+  border-color: var(--pc-line-strong);
+  color: var(--pc-text);
+}
+
+.searchLabel {
+  flex: 1;
+}
+
+.kbd {
+  padding: 0 4px;
+  border: 1px solid var(--pc-line);
+  border-radius: 4px;
+  color: var(--pc-text-3);
+  font-family: var(--pc-font);
+  font-size: 10px;
+  line-height: 16px;
+}
+
 .nav {
   display: flex;
   min-height: 0;
@@ -262,6 +297,8 @@
 
 .sidebar[data-collapsed="true"] .name,
 .sidebar[data-collapsed="true"] .label,
+.sidebar[data-collapsed="true"] .searchLabel,
+.sidebar[data-collapsed="true"] .kbd,
 .sidebar[data-collapsed="true"] .groupTitle,
 .sidebar[data-collapsed="true"] .storage,
 .sidebar[data-collapsed="true"] .accountText,
@@ -280,6 +317,12 @@
 
 .sidebar[data-collapsed="true"] .collapse {
   display: none;
+}
+
+.sidebar[data-collapsed="true"] .search {
+  justify-content: center;
+  margin: 0 8px 4px;
+  padding: 0;
 }
 
 .sidebar[data-collapsed="true"] .item {
