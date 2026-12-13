@@ -911,6 +911,7 @@ export function FilesPage() {
       <div
         className={styles.body}
         ref={scrollRef}
+        data-testid="file-scroll"
         onDragEnter={(event) => {
           if (!event.dataTransfer.types.includes("Files")) return;
           event.preventDefault();
