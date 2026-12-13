@@ -31,7 +31,7 @@ final class Navigation: XCTestCase {
     capture("files")
     app.tabBars.buttons["相册"].tap()
     XCTAssertTrue(app.buttons["相册簿"].waitForExistence(timeout: 5))
-    capture("photos")
+
     app.buttons["相册簿"].tap()
     XCTAssertTrue(app.staticTexts["旅行"].waitForExistence(timeout: 5))
     capture("albums")
@@ -98,5 +98,16 @@ final class Navigation: XCTestCase {
     app.terminate()
     app.launch()
     XCTAssertTrue(app.tabBars.buttons["文件"].waitForExistence(timeout: 8))
+    app.tabBars.buttons["相册"].tap()
+    let tile = app.descendants(matching: .any)["loaded-photo"].firstMatch
+    XCTAssertTrue(tile.waitForExistence(timeout: 20))
+    capture("photos")
+    tile.tap()
+    XCTAssertTrue(app.images["照片预览"].waitForExistence(timeout: 10))
+    XCTAssertGreaterThan(app.images["照片预览"].frame.height, 170)
+    XCTAssertTrue(app.images["照片预览"].isHittable)
+    capture("detail")
+    app.staticTexts["收藏"].tap()
+    XCTAssertTrue(app.staticTexts["取消收藏"].waitForExistence(timeout: 5))
   }
 }

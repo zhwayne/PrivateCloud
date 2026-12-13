@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		152CABC263CEDB0087F044A7 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC3CA9D8A7CC133B0F3E6821 /* App.swift */; };
 		159BA6342183266D69007097 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = ACC515279110C0720203C1C0 /* Assets.xcassets */; };
+		19F650141B1A62C7F89FB620 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 2F65ED3231A6E4C75AD1272B /* AppIcon.icon */; };
 		27CE4D6397F367F0DBF3BF10 /* Transfer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D0D01C5C8B6B1CF28D2C31A /* Transfer.swift */; };
 		31EEF6D50D8378D264FDE4CC /* Reicon-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 2AF315A3EA2DB9398DDEB91A /* Reicon-LICENSE.txt */; };
 		5B0FD02A716A3442BB41547B /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51590CED300BD829BE772A81 /* Settings.swift */; };
@@ -41,6 +42,7 @@
 		118938EC7C2416E11E7D7F5A /* Backup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Backup.swift; sourceTree = "<group>"; };
 		24942BBEC5A36AA1E44B331E /* Drive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Drive.swift; sourceTree = "<group>"; };
 		2AF315A3EA2DB9398DDEB91A /* Reicon-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "Reicon-LICENSE.txt"; sourceTree = "<group>"; };
+		2F65ED3231A6E4C75AD1272B /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		3B57E62C8626BD5917B1585B /* PrivateCloud.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PrivateCloud.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3C9486D9C8C1BC7CBC5383AF /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		3D0D01C5C8B6B1CF28D2C31A /* Transfer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Transfer.swift; sourceTree = "<group>"; };
@@ -96,6 +98,7 @@
 			isa = PBXGroup;
 			children = (
 				DC3CA9D8A7CC133B0F3E6821 /* App.swift */,
+				2F65ED3231A6E4C75AD1272B /* AppIcon.icon */,
 				ACC515279110C0720203C1C0 /* Assets.xcassets */,
 				118938EC7C2416E11E7D7F5A /* Backup.swift */,
 				A6010F4D89BD534F013C6E68 /* Cloud.swift */,
@@ -206,6 +209,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				19F650141B1A62C7F89FB620 /* AppIcon.icon in Resources */,
 				159BA6342183266D69007097 /* Assets.xcassets in Resources */,
 				31EEF6D50D8378D264FDE4CC /* Reicon-LICENSE.txt in Resources */,
 			);
@@ -436,7 +440,7 @@
 		F0234179A2D9A96535C69285 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -452,7 +456,7 @@
 		F3F71AEE2A3CC7FD5CACD3A8 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				INFOPLIST_FILE = App/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (

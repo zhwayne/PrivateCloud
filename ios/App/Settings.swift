@@ -26,7 +26,8 @@ final class Settings: List {
             self.ask("退出后重新登录会登记新设备，无法接续此来源。继续？", destructive: true) { _ in
               self.performCloud {
                 try await self.hub.cloud.api("sessions/current", "DELETE")
-                NotificationCenter.default.post(name: .expired, object: a.device)
+                NotificationCenter.default.post(
+                  name: .expired, object: a.device, userInfo: ["logout": true])
               }
             }
           }
@@ -56,9 +57,21 @@ final class BackupPanel: List {
     super.viewDidAppear(animated)
     title = "照片备份"
     polling = Task { [self] in
+      var lastStatus: BackupStatus?
+      var lastPolicy: Policy?
+      var lastAuth: PHAuthorizationStatus?
       while !Task.isCancelled {
         let s = await hub.backup.status
         let p = await hub.backup.policy
+        let auth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        // 不在手指按下时重建整张表，也不为相同的状态重复触发旁白焦点变化。
+        if tableView.isTracking || (s == lastStatus && p == lastPolicy && auth == lastAuth) {
+          try? await Task.sleep(for: .milliseconds(450))
+          continue
+        }
+        lastStatus = s
+        lastPolicy = p
+        lastAuth = auth
         var rows = [
           Row(
             s.message, "icloud",
@@ -105,8 +118,15 @@ final class BackupPanel: List {
           (
             "系统决定后台运行时间",
             [
-              Row("图库访问权限", "hand.raised", "在系统设置中管理") {
-                UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+              Row(
+                "图库访问权限", "hand.raised",
+                auth == .notDetermined
+                  ? "首次开始备份时请求授权" : auth == .authorized ? "已允许完全访问" : "在系统设置中管理"
+              ) { [weak self] in
+                guard auth != .notDetermined else { return }
+                self?.ask("前往系统设置管理照片权限？") { _ in
+                  UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+                }
               }
             ]
           ),

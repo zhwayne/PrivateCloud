@@ -97,7 +97,7 @@ extension Cloud {
     }
   }
 }
-struct Job: Codable, Identifiable {
+struct Job: Codable, Identifiable, Equatable {
   var id = UUID().uuidString
   var name: String, parent: String? = nil, path: String? = nil, size: Int, sum: String
   var offset = 0, state = "等待中", remote: String?, key = UUID().uuidString
@@ -113,13 +113,16 @@ actor Transfers {
   var jobs: [Job] = []
   private var running: Task<Void, Never>?
   private var current: String?
+  var isRunning: Bool { current != nil }
   init(_ api: Cloud, _ root: URL) throws {
     self.api = api
     self.root = try directory(root)
     let url = root.appendingPathComponent("queue.json")
     if FileManager.default.fileExists(atPath: url.path) {
       jobs = try JSONDecoder().decode([Job].self, from: Data(contentsOf: url))
-      for i in jobs.indices where jobs[i].state == "传输中" { jobs[i].state = "等待中" }
+      for i in jobs.indices where ["传输中", "等待网络重试"].contains(jobs[i].state) {
+        jobs[i].state = "等待中"
+      }
     }
   }
   func save() throws {
@@ -135,6 +138,9 @@ actor Transfers {
     var j = Job(name: url.lastPathComponent, parent: parent, size: 0, sum: "")
     let local = j.url(root)
     try FileManager.default.copyItem(at: url, to: local)
+    try FileManager.default.setAttributes(
+      [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+      ofItemAtPath: local.path)
     j.size = try local.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
     jobs.append(j)
     try save()
@@ -175,44 +181,75 @@ actor Transfers {
   private func update(_ id: String, _ value: Int) {
     if let i = jobs.firstIndex(where: { $0.id == id }) { jobs[i].offset = value }
   }
-  private func run(_ j: Job) async {
+  private func run(_ initial: Job) async {
     defer {
       current = nil
       running = nil
       start()
     }
+    for attempt in 0...2 {
+      guard !Task.isCancelled, let job = jobs.first(where: { $0.id == initial.id }) else { return }
+      do {
+        try await transfer(job)
+        return
+      } catch {
+        guard !Task.isCancelled, let index = jobs.firstIndex(where: { $0.id == job.id }) else {
+          return
+        }
+        let code = (error as? Problem)?.status ?? 0
+        let temporary = error is URLError || [500, 502, 503, 504].contains(code)
+        if temporary && attempt < 2 {
+          jobs[index].state = "等待网络重试"
+          do { try await Task.sleep(for: .seconds(2 << attempt)) } catch { return }
+          guard !Task.isCancelled, let i = jobs.firstIndex(where: { $0.id == job.id }) else {
+            return
+          }
+          jobs[i].state = "传输中"
+        } else {
+          jobs[index].state = error.localizedDescription
+          do { try save() } catch { jobs[index].state = error.localizedDescription }
+          return
+        }
+      }
+    }
+  }
+  private func transfer(_ j: Job) async throws {
     let local = j.url(root)
     let progress: ProgressBlock = { [weak self] n in await self?.update(j.id, n) }
-    do {
-      if let path = j.path {
-        try await api.download(path, to: local, size: j.size, sum: j.sum, progress: progress)
-      } else if let parent = j.parent {
-        let hash = try checksum(local)
-        let data: JSON = ["parent_id": parent, "name": j.name, "size": j.size, "sha256": hash]
-        var upload = try await api.api("uploads", "POST", data, key: j.key)
-        guard let i = jobs.firstIndex(where: { $0.id == j.id }) else { return }
-        if upload.string("state") == "expired" || upload.string("state") == "cancelled" {
-          jobs[i].key = UUID().uuidString
-          try save()
-          upload = try await api.api("uploads", "POST", data, key: jobs[i].key)
+    if let path = j.path {
+      try await api.download(path, to: local, size: j.size, sum: j.sum, progress: progress)
+    } else if let parent = j.parent {
+      let hasher = Task.detached(priority: .utility) { try checksum(local) }
+      let hash = try await withTaskCancellationHandler(
+        operation: { try await hasher.value }, onCancel: { hasher.cancel() })
+      try Task.checkCancellation()
+      let data: JSON = ["parent_id": parent, "name": j.name, "size": j.size, "sha256": hash]
+      var upload: JSON
+      do {
+        if let remote = j.remote {
+          upload = try await api.api("uploads/" + remote)
+        } else {
+          upload = try await api.api("uploads", "POST", data, key: j.key)
         }
-        try Task.checkCancellation()
-        guard let index = jobs.firstIndex(where: { $0.id == j.id }) else { return }
-        jobs[index].remote = try upload.required("id")
+      } catch let e as Problem where e.status == 410 { upload = ["state": "expired"] }
+      guard let i = jobs.firstIndex(where: { $0.id == j.id }) else { return }
+      if upload.string("state") == "expired" || upload.string("state") == "cancelled" {
+        jobs[i].remote = nil
+        jobs[i].key = UUID().uuidString
         try save()
-        _ = try await api.upload(local, session: upload, sum: hash, progress: progress)
+        upload = try await api.api("uploads", "POST", data, key: jobs[i].key)
       }
       try Task.checkCancellation()
-      if let i = jobs.firstIndex(where: { $0.id == j.id }) {
-        jobs[i].state = "已完成"
-        try save()
-        if j.parent != nil { try? FileManager.default.removeItem(at: local) }
-      }
-    } catch {
-      if !Task.isCancelled, let i = jobs.firstIndex(where: { $0.id == j.id }) {
-        jobs[i].state = error.localizedDescription
-        do { try save() } catch { jobs[i].state = error.localizedDescription }
-      }
+      guard let index = jobs.firstIndex(where: { $0.id == j.id }) else { return }
+      jobs[index].remote = try upload.required("id")
+      try save()
+      _ = try await api.upload(local, session: upload, sum: hash, progress: progress)
+    }
+    try Task.checkCancellation()
+    if let i = jobs.firstIndex(where: { $0.id == j.id }) {
+      jobs[i].state = "已完成"
+      try save()
+      if j.parent != nil { try? FileManager.default.removeItem(at: local) }
     }
   }
 }

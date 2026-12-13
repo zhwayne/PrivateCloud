@@ -11,9 +11,9 @@ sim = ["xcrun", "simctl"]
 
 def verify(tmp, device):
     dest = ["-destination", "platform=iOS Simulator,id=" + device]
-    products = ios / "DerivedData/Build/Products"
+    products = tmp / "DerivedData/Build/Products"
     run(["xcodebuild", "-quiet", "-project", "PrivateCloud.xcodeproj", "-scheme",
-         "PrivateCloud", "-derivedDataPath", "DerivedData", *dest, "build-for-testing"], cwd=ios)
+         "PrivateCloud", "-derivedDataPath", tmp / "DerivedData", *dest, "build-for-testing"], cwd=ios)
     run([*sim, "bootstatus", device, "-b"])
     if os.environ.get("PC_DARK"):
         run([*sim, "ui", device, "appearance", "dark"])
@@ -21,7 +21,11 @@ def verify(tmp, device):
     sample = tmp / "sample.jpg"
     run([server / ".tools/ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
          "testsrc2=size=640x360", "-frames:v", "1", sample])
-    run([*sim, "addmedia", device, sample], timeout=150)
+    # 用合成测试图覆盖首屏，避免将模拟器自带样张放入视觉回归资料。
+    for i in range(15):
+        run([server / ".tools/ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i",
+             "gradients=size=480x480:n=3:seed=" + str(i + 1), "-frames:v", "1", tmp / f"image{i}.jpg"])
+    run([*sim, "addmedia", device, *sorted(tmp.glob("*.jpg"))], timeout=150)
     binary = tmp / "cloud"
     run(["go", "build", "-o", binary, "./cmd/cloud"], cwd=server)
     with socket.socket() as sock:
@@ -81,4 +85,3 @@ if __name__ == "__main__":
         finally:
             subprocess.call([*sim, "shutdown", device])
             run([*sim, "delete", device])
-

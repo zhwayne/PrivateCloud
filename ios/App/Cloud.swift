@@ -152,6 +152,32 @@ actor Cloud {
       throw e
     }
   }
+  func moviePreview(_ id: String) async throws -> URL {
+    for _ in 0..<50 {
+      try Task.checkCancellation()
+      let old = account
+      guard !closed else { throw CancellationError() }
+      var request = URLRequest(
+        url: old.base.appendingPathComponent("api/v1/assets/" + id + "/preview"))
+      request.setValue("Bearer " + old.access, forHTTPHeaderField: "Authorization")
+      let (file, response) = try await Self.session.download(for: request)
+      defer { try? FileManager.default.removeItem(at: file) }
+      guard !closed, let r = response as? HTTPURLResponse else { throw CancellationError() }
+      if r.statusCode == 401 {
+        try await renew(old)
+        continue
+      }
+      if r.statusCode == 202 {
+        try await Task.sleep(for: .seconds(1))
+        continue
+      }
+      guard r.statusCode == 200, r.mimeType == "video/mp4" else { throw Problem("该视频无法生成预览") }
+      let local = URL.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mp4")
+      try FileManager.default.moveItem(at: file, to: local)
+      return local
+    }
+    throw Problem("视频仍在处理")
+  }
   func close() {
     closed = true
     renewal?.cancel()

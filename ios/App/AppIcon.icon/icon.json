@@ -1,0 +1,14 @@
+{
+  "fill": { "solid": "extended-srgb:0.27059,0.24314,0.85490,1.00000" },
+  "groups": [
+    {
+      "layers": [
+        { "image-name": "cloud.svg", "name": "Cloud Upload" }
+      ],
+      "name": "PrivateCloud",
+      "shadow": { "kind": "neutral", "opacity": 0.2 },
+      "translucency": { "enabled": true, "value": 0.5 }
+    }
+  ],
+  "supported-platforms": { "squares": ["iOS"] }
+}

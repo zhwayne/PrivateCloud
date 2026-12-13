@@ -5,10 +5,10 @@ import Photos
 import UIKit
 import UniformTypeIdentifiers
 
-struct Policy: Codable {
+struct Policy: Codable, Equatable {
   var automatic = false, wifi = true, videos = true, icloud = false
 }
-struct BackupStatus {
+struct BackupStatus: Equatable {
   var failures = [String]()
   var message = "待扫描", total = 0, processed = 0, last: Date?, active = false
 }
@@ -19,14 +19,7 @@ actor Backup {
       let work = Task { @MainActor in
         do {
           guard let a = try Account.load() else { throw CancellationError() }
-          let hub: Hub
-          if let current = UIApplication.shared.connectedScenes.compactMap({
-            ($0.delegate as? Scene)?.hub
-          }).first {
-            hub = current
-          } else {
-            hub = try Hub(a)
-          }
+          let hub = try Hub.shared(a)
           let success = await hub.backup.automatic()
           task.setTaskCompleted(success: success)
         } catch { task.setTaskCompleted(success: false) }
@@ -35,6 +28,7 @@ actor Backup {
     }
   }
   private let cloud: Cloud, root: URL, pending: URL, work: URL, settings: URL
+  private var pauseFlag: URL { root.appendingPathComponent("paused") }
   private var index: JSON
   private let epoch: String
   private var runner: Task<Void, Never>?
@@ -56,6 +50,9 @@ actor Backup {
     epoch = try data.required("epoch")
     if let time = data["last"] as? Double { status.last = Date(timeIntervalSince1970: time) }
     if FileManager.default.fileExists(atPath: pending.path) { status.message = "待恢复上传" }
+    if FileManager.default.fileExists(atPath: base.appendingPathComponent("paused").path) {
+      status.message = "已暂停"
+    }
   }
   static func read(_ url: URL) throws -> JSON? {
     guard FileManager.default.fileExists(atPath: url.path) else { return nil }
@@ -76,14 +73,16 @@ actor Backup {
   }
   func schedule() throws {
     BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier)
-    guard policy.automatic else { return }
+    guard policy.automatic, !FileManager.default.fileExists(atPath: pauseFlag.path) else { return }
     let request = BGProcessingTaskRequest(identifier: Self.identifier)
     request.requiresNetworkConnectivity = true
     request.earliestBeginDate = Date(timeIntervalSinceNow: 3600)
     try BGTaskScheduler.shared.submit(request)
   }
   @discardableResult func automatic() async -> Bool {
-    guard policy.automatic else { return true }
+    guard policy.automatic, !FileManager.default.fileExists(atPath: pauseFlag.path) else {
+      return true
+    }
     do { try schedule() } catch { status.message = "后台调度不可用，前台仍可备份" }
     guard !ProcessInfo.processInfo.isLowPowerModeEnabled else {
       status.message = "等待退出低电量模式"
@@ -91,9 +90,25 @@ actor Backup {
     }
     return await start()
   }
-  func pause() { runner?.cancel() }
+  func pause() {
+    runner?.cancel()
+    do {
+      try Data().write(to: pauseFlag, options: .atomic)
+      try schedule()
+      status.message = "已暂停"
+    } catch { status.message = error.localizedDescription }
+  }
   @discardableResult func start() async -> Bool {
     guard runner == nil else { return false }
+    if FileManager.default.fileExists(atPath: pauseFlag.path) {
+      do {
+        try FileManager.default.removeItem(at: pauseFlag)
+        try schedule()
+      } catch {
+        status.message = error.localizedDescription
+        return false
+      }
+    }
     status.failures = []
     status.active = true
     status.processed = 0
@@ -103,7 +118,8 @@ actor Backup {
     await withTaskCancellationHandler(operation: { await task.value }, onCancel: { task.cancel() })
     runner = nil
     status.active = false
-    return status.message == "已备份"
+    return status.message == "已备份" || status.message.hasPrefix("权限受限")
+      || status.message.hasPrefix("已备份所选范围")
   }
   func network() async throws {
     let monitor = NWPathMonitor()
@@ -123,11 +139,26 @@ actor Backup {
     do {
       let auth = PHPhotoLibrary.authorizationStatus(for: .readWrite)
       guard auth == .authorized || auth == .limited else { throw Problem("请允许访问照片图库") }
+      try Task.checkCancellation()
       try await network()
       status.message = "正在核对服务器"
       let ledger = root.appendingPathComponent("index.json")
       try write(index, ledger)
-      if let journal = try Self.read(pending) { try await retry(journal) }
+      if let journal = try Self.read(pending) {
+        // 限制为部分照片或关闭视频后，不能继续发送不再授权的本地暂存件。
+        if let body = journal["body"] as? JSON, let asset = body.list("assets").first {
+          guard policy.videos || asset.string("kind") != "video" else {
+            throw Problem("待恢复批次含视频，请启用视频备份后继续")
+          }
+          if auth == .limited,
+            PHAsset.fetchAssets(withLocalIdentifiers: [asset.string("local_id")], options: nil)
+              .count == 0
+          {
+            throw Problem("待上传照片已不在授权范围")
+          }
+        }
+        try await retry(journal)
+      }
       let state = try await cloud.api("backup-state?epoch=" + epoch, cellular: !policy.wifi)
       guard state.int("sequence") == index.int("sequence") else {
         throw Problem("本地与服务器序号不一致，已停止写入")
@@ -357,6 +388,9 @@ actor Backup {
       }
     }
   }
+  private func progress(_ name: String, _ offset: Int, _ size: Int) {
+    status.message = "正在上传 " + name + " · " + bytes(offset) + " / " + bytes(size)
+  }
   // 清单先持久化，所有槽位完整发布后才能移动本地检查点。
   func publish(_ journal: JSON) async throws {
     guard let body = journal["body"] as? JSON, body.string("epoch") == epoch else {
@@ -380,8 +414,13 @@ actor Backup {
       let file = work.appendingPathComponent(key)
       let upload = try await cloud.api(
         path + "/slots/" + slot.string("id"), "POST", [:], cellular: !policy.wifi)
+      let name = resource.string("name")
+      let size = resource.int("size")
       _ = try await cloud.upload(
-        file, session: upload, sum: resource.string("sha256"), cellular: !policy.wifi)
+        file, session: upload, sum: resource.string("sha256"), cellular: !policy.wifi
+      ) { [weak self] offset in
+        await self?.progress(name, offset, size)
+      }
     }
     status.message = "正在校验"
     let final = try await cloud.api(path + "/complete", "POST", [:], cellular: !policy.wifi)

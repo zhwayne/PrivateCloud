@@ -72,6 +72,10 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
     setEditing(false, animated: true)
     controls()
   }
+  // 编辑时只有和 entries 一一对应的数据行可选，分页和清除搜索始终在末尾。
+  override func tableView(_ tableView: UITableView, willSelectRowAt p: IndexPath) -> IndexPath? {
+    isEditing && !entries.indices.contains(p.row) ? nil : p
+  }
   override func tableView(_ tableView: UITableView, didDeselectRowAt p: IndexPath) {
     if isEditing, p.row < entries.count { selected.remove(entries[p.row].string("id")) }
   }
@@ -136,16 +140,16 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
           rows.append(Row("加载更多", "chevron.down") { [weak self] in self?.loadPage() })
         }
         if !query.isEmpty {
-          rows.insert(
+          rows.append(
             Row("清除搜索 · " + query, "xmark.circle") { [weak self] in
               self?.query = ""
               self?.navigationItem.searchController?.searchBar.text = nil
               self?.refresh()
-            }, at: 0)
+            })
         }
         groups = [("", rows)]
         empty(rows.isEmpty ? (trash ? "回收站为空" : "文件夹为空") : nil, "folder")
-        if destination == nil { controls() }
+        if destination == nil { if isEditing { finish() } else { controls() } }
       } catch { if !Task.isCancelled { report(error.localizedDescription) } }
     }
   }
@@ -175,7 +179,16 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
   func operations(_ item: JSON?) -> [UIAction] {
     var actions = [UIAction]()
     if let item, !trash {
+      if item.string("kind") == "file" {
+        actions.append(
+          action("加入云端相册时间轴", "photo.badge.plus") { [weak self] in self?.importAsset(item) })
+      }
       actions.append(action("重命名", "pencil") { [weak self] in self?.edit(item) })
+    }
+    if trash, let item {
+      let purge = action("永久删除", "trash.slash") { [weak self] in self?.confirmDeletion(item) }
+      purge.attributes = .destructive
+      actions.append(purge)
     }
     let ops =
       trash
@@ -207,6 +220,41 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
         })
     }
     return actions
+  }
+  private func importAsset(_ item: JSON) {
+    performCloud {
+      let key = UUID().uuidString
+      for _ in 0..<50 {
+        let result = try await self.hub.cloud.api(
+          "nodes/" + item.string("id") + "/import", "POST", [:], revision: item.int("revision"),
+          key: key)
+        if result["pending"] as? Bool != true {
+          self.report("已加入相册时间轴")
+          return
+        }
+        try await Task.sleep(for: .seconds(1))
+      }
+      throw Problem("预览仍在生成，请稍后再试")
+    }
+  }
+  private func confirmDeletion(_ item: JSON) {
+    performCloud {
+      let path = "trash/" + item.string("id")
+      let revision = item.int("revision")
+      let scope = try await self.hub.cloud.api(path + "/scope", revision: revision)
+      let confirmation = try scope.required("confirmation")
+      self.ask(
+        "永久删除「" + item.string("name") + "」及其内容，共 " + String(scope.int("count")) + " 项？此操作无法撤销。",
+        destructive: true
+      ) { _ in
+        self.performCloud {
+          _ = try await self.hub.cloud.send(
+            path, "DELETE",
+            headers: ["If-Match": String(revision), "Confirm-Deletion": confirmation])
+          self.refresh()
+        }
+      }
+    }
   }
   func batch(_ op: String, _ items: [JSON], _ target: String? = nil) {
     let list = items.map { item -> JSON in

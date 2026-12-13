@@ -1,3 +1,4 @@
+import AVKit
 import ImageIO
 import PhotosUI
 import UIKit
@@ -10,9 +11,9 @@ actor Thumbnails {
     self.cloud = cloud
     cache.totalCostLimit = 48 * 1024 * 1024
   }
-  func load(_ item: JSON) async throws -> UIImage {
+  func load(_ item: JSON, pixels: Int = 420) async throws -> UIImage {
     let id = item.string("id")
-    let key = id + "-" + String(item.int("version"))
+    let key = id + "-" + String(item.int("version")) + "-" + String(pixels)
     if let image = cache.object(forKey: key as NSString) { return image }
     if let task = tasks[key] { return try await task.value }
     let task = Task<UIImage, Error> {
@@ -28,7 +29,7 @@ actor Thumbnails {
             src, 0,
             [
               kCGImageSourceCreateThumbnailFromImageAlways: true,
-              kCGImageSourceThumbnailMaxPixelSize: 420,
+              kCGImageSourceThumbnailMaxPixelSize: pixels,
               kCGImageSourceCreateThumbnailWithTransform: true,
               kCGImageSourceShouldCacheImmediately: true,
             ] as CFDictionary)
@@ -61,6 +62,7 @@ final class Tile: UICollectionViewCell {
   override func prepareForReuse() {
     super.prepareForReuse()
     task?.cancel()
+    accessibilityIdentifier = nil
     image.image = nil
   }
 }
@@ -82,7 +84,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   var loading: Task<Void, Never>?
   init(_ hub: Hub) {
     self.hub = hub
-    thumbs = Thumbnails(hub.cloud)
+    thumbs = hub.thumbnails
     let layout = UICollectionViewFlowLayout()
     layout.minimumLineSpacing = 2
     layout.minimumInteritemSpacing = 2
@@ -115,7 +117,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   }
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
-    refresh()
+    if sections.reduce(0, { $0 + $1.1.count }) <= 90 { refresh() }
   }
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
@@ -184,6 +186,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         if let image = try? await thumbs.load(item), !Task.isCancelled {
           cell?.image.contentMode = .scaleAspectFill
           cell?.image.image = image
+          cell?.accessibilityIdentifier = "loaded-photo"
         }
       }
     }
@@ -319,6 +322,95 @@ final class Albums: List {
 }
 final class PhotoDetail: List {
   var item = JSON()
+  private let canvas = UIImageView()
+  private var mediaTask: Task<Void, Never>?
+  private var player: AVPlayerViewController?
+  private var movie: URL?
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    navigationItem.largeTitleDisplayMode = .never
+    canvas.frame = CGRect(
+      x: 0, y: 0, width: view.bounds.width,
+      height: min(view.bounds.height * 0.42, view.bounds.width))
+    canvas.contentMode = .scaleAspectFit
+    canvas.backgroundColor = .secondarySystemGroupedBackground
+    canvas.isAccessibilityElement = true
+    canvas.accessibilityLabel = "正在加载预览"
+    tableView.tableHeaderView = canvas
+    let spinner = UIActivityIndicatorView(style: .medium)
+    spinner.autoresizingMask = [
+      .flexibleLeftMargin, .flexibleRightMargin, .flexibleTopMargin, .flexibleBottomMargin,
+    ]
+    spinner.center = CGPoint(x: canvas.bounds.midX, y: canvas.bounds.midY)
+    canvas.addSubview(spinner)
+    spinner.startAnimating()
+    mediaTask = Task { [weak self, hub, item] in
+      defer { spinner.stopAnimating() }
+      do {
+        if item.string("kind") == "video" {
+          let file = try await hub.cloud.moviePreview(item.string("id"))
+          guard let self, !Task.isCancelled else {
+            try? FileManager.default.removeItem(at: file)
+            return
+          }
+          self.movie = file
+          let control = AVPlayerViewController()
+          self.player = control
+          control.player = AVPlayer(url: file)
+          self.addChild(control)
+          control.view.frame = self.canvas.bounds
+          control.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+          self.canvas.isAccessibilityElement = false
+          self.canvas.isUserInteractionEnabled = true
+          self.canvas.addSubview(control.view)
+          control.didMove(toParent: self)
+        } else {
+          let image = try await hub.thumbnails.load(item, pixels: 1600)
+          guard let self, !Task.isCancelled else { return }
+          self.canvas.image = image
+          self.canvas.accessibilityLabel = "照片预览"
+          self.canvas.isUserInteractionEnabled = true
+          self.canvas.addGestureRecognizer(
+            UITapGestureRecognizer(target: self, action: #selector(self.zoom)))
+        }
+      } catch {
+        guard let self, !Task.isCancelled else { return }
+        self.canvas.accessibilityLabel = "预览不可用"
+        let c = UILabel(frame: self.canvas.bounds)
+        c.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        c.textAlignment = .center
+        c.textColor = .secondaryLabel
+        c.numberOfLines = 0
+        c.text = "预览不可用，可在下方下载原件"
+        self.canvas.addSubview(c)
+      }
+    }
+  }
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    // 首次 viewDidLoad 时表视图可能还没有最终尺寸，表头不会自动重算高度。
+    let width = tableView.bounds.width
+    let height = max(180, min(tableView.bounds.height * 0.44, width))
+    if width > 0, abs(canvas.frame.height - height) > 0.5 {
+      canvas.frame = CGRect(x: 0, y: 0, width: width, height: height)
+      tableView.tableHeaderView = canvas
+    }
+  }
+  @objc private func zoom() {
+    guard let image = canvas.image else { return }
+    let viewer = ZoomPhoto()
+    viewer.photo.image = image
+    present(viewer, animated: true)
+  }
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    player?.player?.pause()
+  }
+  deinit {
+    mediaTask?.cancel()
+    if let movie { try? FileManager.default.removeItem(at: movie) }
+  }
+
   override func refresh() {
     super.refresh()
     performCloud { [self] in
@@ -347,8 +439,9 @@ final class PhotoDetail: List {
         Row("恢复至系统照片", "square.and.arrow.down") { [weak self] in
           self?.ask("将这项原件添加到系统图库？") { _ in self?.originals(current, true) }
         })
+      let date = ISO8601DateFormatter().date(from: data.string("taken"))
       self.groups = [
-        (data.string("taken"), rows),
+        (date?.formatted(date: .abbreviated, time: .shortened) ?? "日期未知", rows),
         (
           "原始资源 · 点击下载和预览",
           all.map { r in
@@ -437,5 +530,37 @@ final class PhotoDetail: List {
         view.startPlayback(with: .full)
       }
     }
+  }
+}
+
+final class ZoomPhoto: UIViewController, UIScrollViewDelegate {
+  let photo = UIImageView()
+  private let scroll = UIScrollView()
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = .black
+    scroll.frame = view.bounds
+    scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    scroll.delegate = self
+    scroll.maximumZoomScale = 5
+    photo.frame = scroll.bounds
+    photo.contentMode = .scaleAspectFit
+    view.addSubview(scroll)
+    scroll.addSubview(photo)
+    let tap = UITapGestureRecognizer(target: self, action: #selector(toggle(_:)))
+    tap.numberOfTapsRequired = 2
+    scroll.addGestureRecognizer(tap)
+  }
+  func viewForZooming(in scrollView: UIScrollView) -> UIView? { photo }
+  @objc private func toggle(_ tap: UITapGestureRecognizer) {
+    if scroll.zoomScale > 1 {
+      scroll.setZoomScale(1, animated: !UIAccessibility.isReduceMotionEnabled)
+      return
+    }
+    let pt = tap.location(in: photo)
+    let size = CGSize(width: scroll.bounds.width / 3, height: scroll.bounds.height / 3)
+    scroll.zoom(
+      to: CGRect(origin: CGPoint(x: pt.x - size.width / 2, y: pt.y - size.height / 2), size: size),
+      animated: !UIAccessibility.isReduceMotionEnabled)
   }
 }

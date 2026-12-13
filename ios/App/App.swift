@@ -13,15 +13,29 @@ import UIKit
   }
 }
 @MainActor final class Hub {
+  // BGProcessing 唤醒和前台恢复必须共享同一个令牌轮换器和备份写入者。
+  static weak var active: Hub?
+  static func shared(_ account: Account) throws -> Hub {
+    if let active, active.account.device == account.device, active.account.base == account.base,
+      active.account.user == account.user
+    {
+      return active
+    }
+    let hub = try Hub(account)
+    active = hub
+    return hub
+  }
+  let thumbnails: Thumbnails
   let cloud: Cloud, account: Account, queue: Transfers, backup: Backup
-  init(_ a: Account) throws {
+  private init(_ a: Account) throws {
     account = a
     cloud = Cloud(a)
+    thumbnails = Thumbnails(cloud)
     let root = URL.applicationSupportDirectory.appendingPathComponent(
-      SHA256.hash(data: Data(a.device.utf8)).hex)
+      SHA256.hash(data: try JSONEncoder().encode([a.base.absoluteString, a.user, a.device])).hex)
     queue = try Transfers(cloud, root)
     backup = try Backup(cloud, root)
-    Task { await queue.start() }
+
   }
 }
 final class Scene: UIResponder, UIWindowSceneDelegate {
@@ -42,6 +56,32 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
   func sceneDidBecomeActive(_ scene: UIScene) {
     if let hub { Task { await hub.backup.automatic() } }
   }
+  private var backgroundID = UIBackgroundTaskIdentifier.invalid
+  private func finishBackground() {
+    if backgroundID != .invalid {
+      UIApplication.shared.endBackgroundTask(backgroundID)
+      backgroundID = .invalid
+    }
+  }
+  func sceneDidEnterBackground(_ scene: UIScene) {
+    guard let hub, backgroundID == .invalid else { return }
+    backgroundID = UIApplication.shared.beginBackgroundTask(withName: "提交正在传输的资源") { [weak self] in
+      self?.finishBackground()
+    }
+    let id = backgroundID
+    Task {
+      while backgroundID == id && id != .invalid {
+        let busy = await hub.backup.status.active
+        let transferring = await hub.queue.isRunning
+        if !busy && !transferring {
+          finishBackground()
+          return
+        }
+        try? await Task.sleep(for: .seconds(1))
+      }
+    }
+  }
+  func sceneWillEnterForeground(_ scene: UIScene) { finishBackground() }
   func login(_ reason: String = "") {
     hub = nil
     let vc = Login()
@@ -54,8 +94,9 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
       login()
       return
     }
-    let h = try Hub(a)
+    let h = try Hub.shared(a)
     hub = h
+    Task { await h.queue.start() }
     let tabs = UITabBarController()
     tabs.viewControllers = [
       (Drive(h) as UIViewController, "文件", "folder"), (Gallery(h), "相册", "photo.stack"),
@@ -77,7 +118,7 @@ final class Scene: UIResponder, UIWindowSceneDelegate {
       await hub.cloud.close()
       do {
         try Account.clear()
-        login("登录已失效，请重新连接")
+        login(notification.userInfo?["logout"] as? Bool == true ? "" : "登录已失效，请重新连接")
       } catch { login(error.localizedDescription) }
     }
   }
@@ -301,8 +342,14 @@ final class Jobs: List {
     super.viewDidAppear(animated)
     title = "传输任务"
     polling = Task { [self] in
+      var previous: [Job]?
       while !Task.isCancelled {
         let jobs = await hub.queue.jobs
+        if previous == jobs || tableView.isTracking {
+          try? await Task.sleep(for: .milliseconds(450))
+          continue
+        }
+        previous = jobs
         empty(jobs.isEmpty ? "暂无传输任务" : nil)
         groups = [
           (
@@ -336,6 +383,13 @@ final class Jobs: List {
   func options(_ j: Job) {
     let a = UIAlertController(title: j.name, message: j.state, preferredStyle: .actionSheet)
     if j.done && j.path != nil {
+      a.addAction(
+        UIAlertAction(title: "系统分享", style: .default) { _ in
+          self.present(
+            UIActivityViewController(
+              activityItems: [j.url(self.hub.queue.root)], applicationActivities: nil),
+            animated: true)
+        })
       a.addAction(UIAlertAction(title: "预览与分享", style: .default) { _ in self.open(j) })
       a.addAction(
         UIAlertAction(title: "存储到文件", style: .default) { _ in
@@ -344,7 +398,7 @@ final class Jobs: List {
               forExporting: [j.url(self.hub.queue.root)], asCopy: true), animated: true)
         })
     }
-    let pause = ["等待中", "传输中"].contains(j.state)
+    let pause = ["等待中", "传输中", "等待网络重试"].contains(j.state)
     for option in j.done ? ["移除"] : [pause ? "暂停" : "继续或重试", "取消传输"] {
       a.addAction(
         UIAlertAction(title: option, style: option == "取消传输" ? .destructive : .default) { _ in
@@ -352,7 +406,11 @@ final class Jobs: List {
             let remove = ["移除", "取消传输"].contains(option)
             if remove, !j.done, let id = j.remote {
               try await self.hub.queue.change(j.id, "已暂停")
-              try await self.hub.cloud.api("uploads/" + id, "DELETE")
+              do { try await self.hub.cloud.api("uploads/" + id, "DELETE") } catch let e as Problem
+                where e.status == 410
+              {
+                // 已过期的服务端会话无需再次取消，可以移除本地副本。
+              }
             }
             try await self.hub.queue.change(j.id, remove ? "移除" : pause ? "已暂停" : "等待中")
           }
