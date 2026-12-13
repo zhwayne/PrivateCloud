@@ -707,7 +707,11 @@ export function PhotoViewer({
         </div>
 
         <footer className={styles.bottom}>
-          <span className={styles.counter}>
+          <span
+            className={styles.counter}
+            data-testid="viewer-counter"
+            aria-live="polite"
+          >
             {index + 1} / {assets.length}
           </span>
           <span className={styles.hint}>

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { enter, PNG } from "./support";
+import { enter, photoCount, PNG } from "./support";
 
 test("相册之间批量移动照片", async ({ page }) => {
   test.setTimeout(90_000);
@@ -17,11 +17,17 @@ test("相册之间批量移动照片", async ({ page }) => {
   }
 
   await page.goto("/photos");
+  const before = await photoCount(page);
   await page.locator('input[accept="image/*,video/*"]').setInputFiles({
     name: `相册移动-${suffix}.png`,
     mimeType: "image/png",
     buffer: PNG,
   });
+  await expect
+    .poll(() => photoCount(page), { timeout: 30_000 })
+    .toBe(before + 1);
+  await page.reload();
+  await page.waitForTimeout(700);
   const tile = page.locator("[data-photo-tile]").first();
   await expect(tile).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "选择", exact: true }).click();
@@ -32,6 +38,9 @@ test("相册之间批量移动照片", async ({ page }) => {
 
   await page.goto("/albums");
   await page.getByText(source, { exact: true }).click();
+  await expect(page.locator("[data-photo-tile]")).toHaveCount(1, {
+    timeout: 15_000,
+  });
   await page.getByRole("button", { name: "选择", exact: true }).click();
   await page.locator("[data-photo-tile]").first().click();
   await page.getByRole("button", { name: "更多操作" }).click();
