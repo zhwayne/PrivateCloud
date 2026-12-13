@@ -266,13 +266,19 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     f.dateFormat = "yyyy-MM-dd"
     return f
   }()
+  private static let dayTitle: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "zh_CN")
+    f.setLocalizedDateFormatFromTemplate("yMMMd")
+    return f
+  }()
   /// 日期按设备本地时区归组；服务端按拍摄瞬间倒序返回，本地日期因此单调，不会重复小节。
   static func day(_ taken: String) -> (String, String) {
     guard let date = isoFractional.date(from: taken) ?? isoPlain.date(from: taken) else {
       return ("", "日期未知")
     }
     let key = keyFormat.string(from: date)
-    let title = DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none)
+    let title = dayTitle.string(from: date)
     return (key, title)
   }
   static func duration(_ seconds: Double) -> String {
@@ -327,7 +333,8 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     excluded.removeAll()
     chosen.removeAll()
   }
-  private func selectAll() {
+  private func selectAll(then action: String? = nil) {
+    selecting = true
     if selection != nil {
       clearSelection()
       controls()
@@ -349,6 +356,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
       chosen.removeAll()
       selection = result
       collectionView.reloadData()
+      if let action { applySelection(action) }
     }
   }
   private func applySelection(_ name: String) {
@@ -363,10 +371,15 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
       ? "相册「" + info.string("title") + "」"
       : (!criteria.query.isEmpty ? "当前筛选结果" : (filter.isEmpty ? "时间轴" : (title ?? "当前列表")))
     let verb =
-      name == "remove" ? "从相册移出，保留云端照片" : (name == "restore" ? "从相册回收站恢复" : "从所有云端相册移到相册回收站，手机原件保留")
+      name == "purge"
+      ? "永久删除原件及所有历史版本，无法撤销"
+      : name == "remove"
+        ? "从相册移出，保留云端照片" : (name == "restore" ? "从相册回收站恢复" : "从所有云端相册移到相册回收站，手机原件保留")
     let requestID = selectionID
+    let amount =
+      filter == "trash" && excluded.isEmpty ? "（" + bytes(selection.int("bytes")) + "）" : ""
     ask(
-      area + "中选中的 " + String(selectedCount) + " 项（含未加载项）将" + verb + "，继续？",
+      area + amount + "中选中的 " + String(selectedCount) + " 项（含未加载项）将" + verb + "，继续？",
       destructive: name != "restore"
     ) { [weak self] _ in
       guard let self, requestID == self.selectionID else { return }
@@ -410,12 +423,27 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
       actions.append(
         action(title, icon, destructive: destructive) { [weak self] in self?.applyBatch(name) })
     }
+    if trash && selectedCount == 0 && selection == nil {
+      navigationItem.prompt = "相册回收站 · 清空后无法撤销"
+      navigationItem.rightBarButtonItems = [
+        UIBarButtonItem(
+          title: "清空", primaryAction: UIAction { [weak self] _ in self?.selectAll(then: "purge") }),
+        UIBarButtonItem(
+          title: "恢复全部",
+          primaryAction: UIAction { [weak self] _ in self?.selectAll(then: "restore") }),
+        UIBarButtonItem(
+          title: "全选", primaryAction: UIAction { [weak self] _ in self?.selectAll() }),
+      ]
+      navigationItem.rightBarButtonItems?.forEach { $0.isEnabled = loadedCount > 0 }
+      return
+    }
     if selecting {
       navigationItem.prompt =
         "已选 \(selectedCount) 项" + (selectedCount > loadedCount ? " · 含未加载项" : "")
       if selection != nil {
         if trash {
           add("恢复", "arrow.uturn.backward", "restore")
+          add("永久删除", "trash", "purge", destructive: true)
         } else {
           if editable { add("移出当前相册", "minus.circle", "remove") }
           add("移到云端回收站", "trash", "trash", destructive: true)
@@ -614,11 +642,12 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
           displayedIDs.removeAll(keepingCapacity: true)
           clearSelection()
           selecting = filter == "trash"
-          controls()
         }
         cursor = result.string("next_cursor")
         Self.appendPage(
           result.list(), album: !album.isEmpty, sections: &sections, seen: &displayedIDs)
+        // 首屏填充后再判断回收站能否全选，避免将有内容的页面当作空列表。
+        if token.isEmpty { controls() }
         collectionView.reloadData()
         empty(
           sections.isEmpty ? (criteria.query.isEmpty ? "暂无照片" : "没有匹配的照片或视频") : nil,

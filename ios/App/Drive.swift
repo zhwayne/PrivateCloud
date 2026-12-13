@@ -27,6 +27,24 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
       navigationItem.searchController = search
       definesPresentationContext = true
     }
+    if trash {
+      let restore = UIButton(
+        configuration: .tinted(),
+        primaryAction: UIAction(title: "恢复全部") { [weak self] _ in self?.manageTrash(false) })
+      let purge = UIButton(
+        configuration: .tinted(),
+        primaryAction: UIAction(title: "清空回收站") { [weak self] _ in self?.manageTrash(true) })
+      purge.tintColor = .systemRed
+      let header = UIStackView(arrangedSubviews: [restore, purge])
+      header.distribution = .fillEqually
+      header.spacing = 12
+      header.isLayoutMarginsRelativeArrangement = true
+      header.directionalLayoutMargins = .init(top: 8, leading: 16, bottom: 8, trailing: 16)
+      header.frame = CGRect(
+        x: 0, y: 0, width: tableView.bounds.width,
+        height: max(60, restore.intrinsicContentSize.height + 16))
+      tableView.tableHeaderView = header
+    }
     controls()
   }
   func controls() {
@@ -61,6 +79,8 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
   func select() {
     selected.removeAll()
     tableView.allowsMultipleSelectionDuringEditing = true
+    tableView.tableHeaderView?.isUserInteractionEnabled = false
+    tableView.tableHeaderView?.alpha = 0.45
     setEditing(true, animated: true)
     navigationItem.rightBarButtonItems = [
       UIBarButtonItem(title: "取消", primaryAction: UIAction { [weak self] _ in self?.finish() }),
@@ -69,6 +89,8 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
   }
   func finish() {
     selected.removeAll()
+    tableView.tableHeaderView?.isUserInteractionEnabled = true
+    tableView.tableHeaderView?.alpha = 1
     setEditing(false, animated: true)
     controls()
   }
@@ -245,6 +267,34 @@ final class Drive: List, UISearchBarDelegate, UIDocumentPickerDelegate {
         try await Task.sleep(for: .seconds(1))
       }
       throw Problem("预览仍在生成，请稍后再试")
+    }
+  }
+  private func manageTrash(_ purge: Bool) {
+    performCloud { [self] in
+      let scope = try await hub.cloud.api(purge ? "trash/purge-scope" : "trash/summary")
+      let count = scope.int(purge ? "count" : "nodes")
+      guard count > 0 else {
+        refresh()
+        return
+      }
+      let token = purge ? try scope.required("confirmation") : ""
+      let detail = "共 " + String(count) + " 项，" + bytes(scope.int("bytes"))
+      let title = purge ? "永久删除文件回收站全部内容？" + detail + "，无法撤销。" : "恢复文件回收站全部内容？" + detail
+      ask(title, destructive: purge) { [weak self] _ in
+        guard let self else { return }
+        self.mutate {
+          if purge {
+            _ = try await self.hub.cloud.send(
+              "trash", "DELETE", headers: ["Confirm-Deletion": token])
+          } else {
+            let result = try await self.hub.cloud.api("trash/restore-all", "POST", [:])
+            if let failed = result["failed"] as? [JSON], !failed.isEmpty {
+              self.report(String(failed.count) + " 项存在冲突，已保留在回收站")
+            }
+          }
+          self.refresh()
+        }
+      }
     }
   }
   private func confirmDeletion(_ item: JSON) {

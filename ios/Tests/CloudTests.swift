@@ -375,8 +375,10 @@ final class CloudTests: XCTestCase {
     let expected = key.string(from: date)
     let day = Gallery.day("2026-12-13T23:30:00.000Z")
     XCTAssertEqual(day.0, expected)
-    XCTAssertEqual(
-      day.1, DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .none))
+    // 分组按设备时区，标题与图库的中文界面一致，不依赖模拟器的系统语言。
+    key.dateFormat = "yyyy年M月d日"
+    XCTAssertEqual(day.1, key.string(from: date))
+    key.dateFormat = "yyyy-MM-dd"
     XCTAssertEqual(Gallery.day("").0, "")
     let noon = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-12-13T10:00:00Z"))
     XCTAssertEqual(Gallery.day("2026-12-13T10:00:00+00:00").0, key.string(from: noon))
