@@ -130,6 +130,9 @@ type TransfersState = {
   restore: () => Promise<void>;
   pause: (key: string) => void;
   resume: (key: string) => void;
+  pauseAll: () => void;
+  resumeAll: () => void;
+  cancelAll: () => Promise<void>;
   cancel: (key: string) => Promise<void>;
   retry: (key: string) => void;
   rename: (key: string, name: string) => Promise<void>;
@@ -523,6 +526,38 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
     pump();
   },
 
+  pauseAll: () => {
+    for (const task of get().tasks) {
+      if (
+        task.direction === "up" &&
+        ["queued", "hashing", "uploading"].includes(task.phase)
+      ) {
+        task.controller?.abort();
+        patchTask(task.key, {
+          phase: "paused",
+          speed: 0,
+          controller: undefined,
+        });
+      }
+    }
+  },
+
+  resumeAll: () => {
+    let changed = false;
+    for (const task of get().tasks) {
+      if (task.direction === "up" && task.phase === "paused") {
+        patchTask(task.key, { phase: "queued", error: "" });
+        changed = true;
+      }
+    }
+    if (changed) pump();
+  },
+
+  cancelAll: async () => {
+    const unfinished = get().tasks.filter((task) => task.phase !== "done");
+    await Promise.all(unfinished.map((task) => get().cancel(task.key)));
+  },
+
   cancel: async (key) => {
     const task = getTask(key);
     if (!task) return;
@@ -582,6 +617,16 @@ export const useTransfers = create<TransfersState>()((set, get) => ({
 /** 未完成或需要处理的传输；失败任务也必须留在面板中供重试。 */
 export const activeTransfers = (tasks: TransferTask[]) =>
   tasks.filter((task) => task.phase !== "done");
+
+export const hasActiveUploads = (tasks: TransferTask[]) =>
+  tasks.some(
+    (task) =>
+      task.direction === "up" &&
+      ["queued", "hashing", "uploading"].includes(task.phase),
+  );
+
+export const hasPausedUploads = (tasks: TransferTask[]) =>
+  tasks.some((task) => task.direction === "up" && task.phase === "paused");
 
 export const transferProgress = (task: TransferTask) =>
   task.size > 0 ? Math.min(1, task.offset / task.size) : 0;

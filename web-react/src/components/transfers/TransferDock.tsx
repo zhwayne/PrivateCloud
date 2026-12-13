@@ -12,6 +12,7 @@ import {
   type TransferTask,
 } from "@/stores/transfers";
 import { formatSpeed } from "@/lib/format";
+import { TransferQueueMenu } from "./TransferQueueMenu";
 import { TransferRow } from "./TransferRow";
 import styles from "./TransferDock.module.css";
 
@@ -67,6 +68,7 @@ export function TransferDock() {
               {speed > 0 ? (
                 <span className={styles.speed}>{formatSpeed(speed)}</span>
               ) : null}
+              <TransferQueueMenu />
               <button
                 type="button"
                 className={styles.iconButton}

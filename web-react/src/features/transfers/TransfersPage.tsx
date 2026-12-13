@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { Button, Empty, RadioGroup } from "@douyinfe/semi-ui";
 import { IconCloudUploadStroked } from "@douyinfe/semi-icons";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { TransferQueueMenu } from "@/components/transfers/TransferQueueMenu";
 import { TransferRow } from "@/components/transfers/TransferRow";
 import { activeTransfers, useTransfers } from "@/stores/transfers";
 import styles from "./TransfersPage.module.css";
@@ -44,13 +45,16 @@ export function TransfersPage() {
           </div>
         }
         actions={
-          <Button
-            theme="borderless"
-            disabled={done.length === 0}
-            onClick={clearFinished}
-          >
-            清除已完成
-          </Button>
+          <div className={styles.headerActions}>
+            <TransferQueueMenu />
+            <Button
+              theme="borderless"
+              disabled={done.length === 0}
+              onClick={clearFinished}
+            >
+              清除已完成
+            </Button>
+          </div>
         }
       />
 
