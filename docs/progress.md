@@ -1,5 +1,7 @@
 # 2026-12-13 · 云端相册管理与资产回收完成，iPhone 开发继续
 
+2026-12-13 · 已恢复 A7。图库跨页按 ID 去重，刷新重置已显示集合，预取在并发已满时跳过旧请求。iPhone 15 Pro 模拟器 iOS 17.0 上分页重叠和本地日期分组两项定向测试通过。尚未对快速反向滚动做长时间实测。
+
 补充任务第 1–8 节已完成隔离验收，schema 0009，详见[相册复查](reviews/albums.md)。服务端沿用 collection/member，新增回收站、封面、说明、文件夹移动、批量成员和来源隔离；Web 与 iPhone 补齐对应管理页面。27 项 Go 测试、竞态检测、Alembic 0009、Web 构建与 3 单元 9 浏览器、iPhone 16 XCTest 与 2 XCUITest 通过。未做真机、万项相册、生产规模迁移和 iOS 16.6 运行时验证。下一步恢复 [iPhone 未完成工作](ios-remaining-work.md)。
 
 # 2026-12-13 · iPhone 开发中，目标机验收 BLOCKED

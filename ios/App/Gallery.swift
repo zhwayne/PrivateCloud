@@ -34,6 +34,11 @@ actor Thumbnails {
     self.cloud = cloud
     cache.totalCostLimit = 48 * 1024 * 1024
   }
+  // 预取只利用空闲并发，快速反向滚动时不把离屏请求排在可见图片前面。
+  func prefetch(_ item: JSON) async {
+    guard tasks.count < 4, !Task.isCancelled else { return }
+    _ = try? await load(item)
+  }
   func load(_ item: JSON, pixels: Int = 420) async throws -> UIImage {
     let id = item.string("id")
     let key = id + "-" + String(item.int("version")) + "-" + String(pixels)
@@ -230,7 +235,20 @@ final class Day: UICollectionReusableView {
 final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefetching {
   let hub: Hub, thumbs: Thumbnails
   var album = "", cursor = ""
-  var sections = [(key: String, title: String, items: [JSON])]()
+  typealias Section = (key: String, title: String, items: [JSON])
+  var sections = [Section]()
+  private var displayedIDs = Set<String>()
+
+  // 并发改序可能把上一页的成员移到游标之后。保留首次出现的位置，刷新时重新取序。
+  static func appendPage(
+    _ rows: [JSON], album: Bool, sections: inout [Section], seen: inout Set<String>
+  ) {
+    for row in rows where seen.insert(row.string("id")).inserted {
+      let day = album ? ("album", "相册内容") : Gallery.day(row.string("taken"))
+      if sections.last?.key != day.0 { sections.append((day.0, day.1, [])) }
+      sections[sections.count - 1].items.append(row)
+    }
+  }
   var loading: Task<Void, Never>?
   private static let isoFractional: ISO8601DateFormatter = {
     let f = ISO8601DateFormatter()
@@ -447,18 +465,14 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         try Task.checkCancellation()
         if token.isEmpty {
           sections = []
+          displayedIDs.removeAll(keepingCapacity: true)
           chosen = []
           selecting = filter == "trash"
           controls()
         }
         cursor = result.string("next_cursor")
-        for row in result.list() {
-          let day = album.isEmpty ? Gallery.day(row.string("taken")) : ("album", "相册内容")
-          if sections.last?.key != day.0 {
-            sections.append((day.0, day.1, []))
-          }
-          sections[sections.count - 1].items.append(row)
-        }
+        Self.appendPage(
+          result.list(), album: !album.isEmpty, sections: &sections, seen: &displayedIDs)
         collectionView.reloadData()
         empty(sections.isEmpty ? "暂无照片" : nil, "photo.on.rectangle")
       } catch { if !Task.isCancelled { report(error.localizedDescription) } }
@@ -512,8 +526,11 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   }
   func collectionView(_ collectionView: UICollectionView, prefetchItemsAt paths: [IndexPath]) {
     for p in paths.prefix(4) {
+      // 刷新清空旧分页后，UIKit 可能仍传来旧位置。
+      guard sections.indices.contains(p.section), sections[p.section].items.indices.contains(p.item)
+      else { continue }
       let item = sections[p.section].items[p.item]
-      if item.string("kind") != "video" { Task { [thumbs] in _ = try? await thumbs.load(item) } }
+      if item.string("kind") != "video" { Task { [thumbs] in await thumbs.prefetch(item) } }
     }
   }
   override func collectionView(_ collectionView: UICollectionView, didSelectItemAt p: IndexPath) {

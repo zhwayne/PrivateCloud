@@ -6,6 +6,22 @@ import XCTest
 @testable import PrivateCloud
 
 final class CloudTests: XCTestCase {
+  @MainActor func testGalleryPageOverlap() {
+    var sections = [Gallery.Section]()
+    var seen = Set<String>()
+    let rows: [JSON] = (0..<10000).map { ["id": String($0)] }
+    for offset in stride(from: 0, to: rows.count, by: 89) {
+      Gallery.appendPage(
+        Array(rows.dropFirst(offset).prefix(90)), album: true, sections: &sections, seen: &seen)
+    }
+    XCTAssertEqual(sections.count, 1)
+    XCTAssertEqual(sections.first?.items.map { $0.string("id") }, rows.map { $0.string("id") })
+    sections = []
+    seen = []
+    Gallery.appendPage([rows[2]], album: false, sections: &sections, seen: &seen)
+    Gallery.appendPage([rows[2], rows[0]], album: false, sections: &sections, seen: &seen)
+    XCTAssertEqual(sections.first?.items.map { $0.string("id") }, ["2", "0"])
+  }
   @MainActor func testInterfaceAssets() throws {
     for symbol in ["folder", "photo.stack", "gearshape", "trash"] {
       for selected in [false, true] {
