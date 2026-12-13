@@ -19,3 +19,5 @@ GitHub 默认分支检查（2026-12-12），没有移植以下源码。仓库级
 2026-12-13 使用同一 MIT 图标的白色矢量变体制作 AppIcon.icon，Xcode 负责生成旧系统所需的位图。背景使用系统图标容器，应用资源中保留许可全文。
 
 2026-12-13 图库检索继续使用 UIKit 日期选择、分段控件与 URLComponents。Reicon MCP 检索并读取 filter Outline，按已有 MIT 授权和模板规则集成。沿用项目缩略图调度与集合视图，筛选参数不经本地整库扫描。
+
+PhotoKit 直接提供 [截图](https://developer.apple.com/documentation/photos/phassetmediasubtype/photoscreenshot)、[全景](https://developer.apple.com/documentation/photos/phassetmediasubtype/photopanorama)、[连拍标识](https://developer.apple.com/documentation/photos/phasset/burstidentifier)，只持久化布尔值。使用 Xcode 模拟器 SDK 构建；不以文件名、画幅或前置摄像头猜测分类。旧客户端未提供标志，模拟器未验证真实连拍或全景的采集结果。

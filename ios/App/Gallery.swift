@@ -309,21 +309,23 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
   private var criteria = LibraryCriteria()
   private func controls() {
     if album.isEmpty && filter.isEmpty {
-      let button = UIBarButtonItem(image: UIImage(named: "Filter"), primaryAction: UIAction { [weak self] _ in
-        guard let self else { return }
-        let page = LibraryFilters()
-        page.criteria = self.criteria
-        page.apply = { [weak self] value in
+      let button = UIBarButtonItem(
+        image: UIImage(named: "Filter"),
+        primaryAction: UIAction { [weak self] _ in
           guard let self else { return }
-          self.criteria = value
-          self.sections.removeAll()
-          self.cursor = ""
-          self.collectionView.reloadData()
-          self.controls()
-          self.refresh()
-        }
-        self.present(UINavigationController(rootViewController: page), animated: true)
-      })
+          let page = LibraryFilters()
+          page.criteria = self.criteria
+          page.apply = { [weak self] value in
+            guard let self else { return }
+            self.criteria = value
+            self.sections.removeAll()
+            self.cursor = ""
+            self.collectionView.reloadData()
+            self.controls()
+            self.refresh()
+          }
+          self.present(UINavigationController(rootViewController: page), animated: true)
+        })
       button.accessibilityLabel = "筛选图库"
       navigationItem.leftBarButtonItem = selecting ? nil : button
     }
@@ -341,14 +343,27 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         add("永久删除", "trash", "purge", destructive: true)
       } else {
         add("加入相册", "plus", "add")
+        add("用所选项目新建相册", "rectangle.stack.badge.plus", "create_album")
         if editable {
           add("移动到其他相册", "folder", "move")
           add("移出当前相册", "minus.circle", "remove")
           add("调整顺序", "arrow.up.arrow.down", "order")
           if chosen.count == 1 { add("设为封面", "photo", "cover") }
         }
+        add("调整拍摄时间", "calendar", "set_taken")
+        add("恢复来源时间", "clock.arrow.circlepath", "reset_taken")
         add("收藏", "heart", "favorite")
         add("取消收藏", "heart.slash", "unfavorite")
+        if filter == "hidden" {
+          add("取消隐藏", "eye", "unhide")
+        } else {
+          add("隐藏（不加密）", "eye.slash", "hide")
+        }
+        if filter == "archived" {
+          add("取消归档", "tray", "unarchive")
+        } else {
+          add("归档（保留在相册）", "archivebox", "archive")
+        }
         add("移到云端回收站", "trash", "trash")
       }
       let menu = UIBarButtonItem(title: "操作", menu: UIMenu(children: actions))
@@ -419,6 +434,15 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
       }
     }
     switch name {
+    case "create_album":
+      ask("用所选 " + String(chosen.count) + " 项新建相册", value: "") { [weak self] title in
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+          self?.report("请输入相册名称")
+          return
+        }
+        body["title"] = title
+        submit(body)
+      }
     case "add", "move":
       let picker = Albums(hub)
       picker.pick = { [weak self] dest in
@@ -429,6 +453,18 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         submit(body)
       }
       present(UINavigationController(rootViewController: picker), animated: true)
+    case "set_taken":
+      let page = CaptureTime()
+      page.title = "统一设置所选 " + String(chosen.count) + " 项"
+      page.save = { date in
+        body["taken"] = ISO8601DateFormatter().string(from: date)
+        submit(body)
+      }
+      let nav = UINavigationController(rootViewController: page)
+      nav.sheetPresentationController?.detents = [.medium(), .large()]
+      present(nav, animated: true)
+    case "reset_taken":
+      ask("将所选 " + String(chosen.count) + " 项恢复为来源时间？") { _ in submit(body) }
     case "order":
       ask("输入起始位置，从 0 开始", value: "0") { [weak self] value in
         guard let pos = Int(value), pos >= 0 else {
@@ -445,9 +481,10 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     default: submit(body)
     }
   }
+  private var needsReload = false
   override func viewWillAppear(_ animated: Bool) {
     super.viewWillAppear(animated)
-    if sections.reduce(0, { $0 + $1.items.count }) <= 90 { refresh() }
+    if needsReload || sections.reduce(0, { $0 + $1.items.count }) <= 90 { refresh() }
   }
   override func viewDidLayoutSubviews() {
     super.viewDidLayoutSubviews()
@@ -485,6 +522,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         try Task.checkCancellation()
         if token.isEmpty {
           sections = []
+          needsReload = false
           displayedIDs.removeAll(keepingCapacity: true)
           chosen = []
           selecting = filter == "trash"
@@ -494,7 +532,9 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
         Self.appendPage(
           result.list(), album: !album.isEmpty, sections: &sections, seen: &displayedIDs)
         collectionView.reloadData()
-        empty(sections.isEmpty ? (criteria.query.isEmpty ? "暂无照片" : "没有匹配的照片或视频") : nil, "photo.on.rectangle")
+        empty(
+          sections.isEmpty ? (criteria.query.isEmpty ? "暂无照片" : "没有匹配的照片或视频") : nil,
+          "photo.on.rectangle")
       } catch { if !Task.isCancelled { report(error.localizedDescription) } }
     }
   }
@@ -571,6 +611,7 @@ final class Gallery: UICollectionViewController, UICollectionViewDataSourcePrefe
     }
     let page = PhotoDetail(hub)
     page.item = sections[p.section].items[p.item]
+    page.changed = { [weak self] in self?.needsReload = true }
     push(page)
   }
 }
@@ -651,6 +692,8 @@ final class Albums: List, UISearchResultsUpdating {
           "系统",
           [
             Row("我的收藏", "heart") { [weak self] in self?.system("favorite", "我的收藏") },
+            Row("已归档", "archivebox") { [weak self] in self?.system("archived", "已归档") },
+            Row("已隐藏", "eye.slash") { [weak self] in self?.system("hidden", "已隐藏") },
             Row("相册回收站", "trash") { [weak self] in self?.system("trash", "相册回收站") },
           ]
         ))
@@ -786,6 +829,7 @@ final class Albums: List, UISearchResultsUpdating {
   }
 }
 final class PhotoDetail: List {
+  var changed: (() -> Void)?
   var item = JSON()
   private let canvas = UIImageView()
   private var mediaTask: Task<Void, Never>?
@@ -906,6 +950,22 @@ final class PhotoDetail: List {
             }
           }
         })
+      let archived = data.int("archived") == 1
+      let hidden = data.int("hidden") == 1
+      rows.append(
+        Row(archived ? "取消归档" : "归档（保留相册）", "archivebox") { [weak self] in
+          self?.organizeItem(data, archived ? "unarchive" : "archive")
+        })
+      rows.append(
+        Row(hidden ? "取消隐藏" : "隐藏（不加密）", "eye.slash") { [weak self] in
+          self?.organizeItem(data, hidden ? "unhide" : "hide")
+        })
+      rows.append(
+        Row("移到云端回收站", "trash") { [weak self] in
+          self?.ask("从所有相册移到云端回收站？手机原件保留", destructive: true) { _ in
+            self?.organizeItem(data, "trash")
+          }
+        })
       let all = data.list("resources")
       let current = all.filter { $0.int("version") == data.int("version") }
       if data.string("kind") == "live" {
@@ -916,9 +976,42 @@ final class PhotoDetail: List {
         Row("恢复至系统照片", "square.and.arrow.down") { [weak self] in
           self?.ask("将这项原件添加到系统图库？") { _ in self?.originals(current, true) }
         })
-      let date = ISO8601DateFormatter().date(from: data.string("taken"))
+      let precise = ISO8601DateFormatter()
+      precise.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+      let date =
+        precise.date(from: data.string("taken"))
+        ?? ISO8601DateFormatter().date(from: data.string("taken"))
+      let meta = data["metadata"] as? JSON ?? [:]
+      var details = [Row]()
+      if meta.int("width") > 0 && meta.int("height") > 0 {
+        details.append(
+          Row("尺寸", "aspectratio", String(meta.int("width")) + " × " + String(meta.int("height"))))
+      }
+      if meta.double("duration") > 0 {
+        details.append(Row("时长", "clock", Gallery.duration(meta.double("duration"))))
+      }
+      if let latitude = meta["latitude"] as? NSNumber,
+        let longitude = meta["longitude"] as? NSNumber
+      {
+        details.append(
+          Row(
+            "拍摄坐标", "location",
+            String(format: "%.5f, %.5f", latitude.doubleValue, longitude.doubleValue)))
+      }
+      let source = data.string("source")
+      details.append(
+        Row(
+          "来源", "externaldrive",
+          source.hasPrefix("cloud:") ? "云端导入" : "备份来源 · " + String(source.suffix(6))))
+      if !data.string("adjusted_taken").isEmpty {
+        details.append(
+          Row(
+            "来源时间", "calendar",
+            data.string("original_taken").isEmpty ? "未知" : data.string("original_taken")))
+      }
       self.groups = [
         (date?.formatted(date: .abbreviated, time: .shortened) ?? "日期未知", rows),
+        ("照片信息", details),
         (
           "原始资源 · 点击下载和预览",
           all.map { r in
@@ -933,6 +1026,15 @@ final class PhotoDetail: List {
           }
         ),
       ]
+    }
+  }
+  private func organizeItem(_ data: JSON, _ action: String) {
+    self.performCloud {
+      let selected = ["id": data.string("id"), "revision": data.int("revision")] as JSON
+      try await self.hub.cloud.api(
+        "photo-actions", "POST", ["action": action, "items": [selected]])
+      self.changed?()
+      self.navigationController?.popViewController(animated: true)
     }
   }
   func membership() {
@@ -1047,7 +1149,7 @@ final class ZoomPhoto: UIViewController, UIScrollViewDelegate {
 private struct LibraryCriteria {
   var text = "", type = 0, unfiled = false, ascending = false
   var start: Date?, end: Date?
-  var large = false, duplicates = false
+  var large = false, duplicates = false, subtype = 0
   var query: String {
     var parts = URLComponents()
     var items = [URLQueryItem]()
@@ -1056,6 +1158,7 @@ private struct LibraryCriteria {
     }
     if !text.isEmpty { add("q", text) }
     if type > 0 { add("kind", ["", "photo", "video", "live", "raw"][type]) }
+    if subtype > 0 { add("subtype", ["", "screenshot", "panorama", "burst"][subtype]) }
     if unfiled { add("unfiled", "1") }
     if large { add("min_bytes", "104857600") }
     if duplicates { add("duplicates", "1") }
@@ -1075,6 +1178,7 @@ private final class LibraryFilters: UIViewController {
   var criteria = LibraryCriteria()
   var apply: ((LibraryCriteria) -> Void)?
   private let field = UITextField()
+  private let subtype = UISegmentedControl(items: ["不限属性", "截图", "全景", "连拍"])
   private let kind = UISegmentedControl(items: ["全部", "照片", "视频", "实况", "RAW"])
   private let unfiled = UISwitch(), ascending = UISwitch()
   private let start = UIDatePicker(), end = UIDatePicker()
@@ -1084,16 +1188,25 @@ private final class LibraryFilters: UIViewController {
   override func viewDidLoad() {
     super.viewDidLoad()
     title = "筛选图库"
-    navigationItem.leftBarButtonItem = UIBarButtonItem(title: "重置", primaryAction: UIAction { [weak self] _ in
-      self?.finish(LibraryCriteria())
-    })
-    navigationItem.rightBarButtonItem = UIBarButtonItem(title: "完成", primaryAction: UIAction { [weak self] _ in
-      guard let self else { return }
-      self.finish(LibraryCriteria(text: self.field.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
-        type: self.kind.selectedSegmentIndex, unfiled: self.unfiled.isOn, ascending: self.ascending.isOn,
-        start: self.since.isOn ? self.start.date : nil, end: self.through.isOn ? self.end.date : nil,
-        large: self.large.isOn, duplicates: self.duplicates.isOn))
-    })
+    navigationItem.leftBarButtonItem = UIBarButtonItem(
+      title: "重置",
+      primaryAction: UIAction { [weak self] _ in
+        self?.finish(LibraryCriteria())
+      })
+    navigationItem.rightBarButtonItem = UIBarButtonItem(
+      title: "完成",
+      primaryAction: UIAction { [weak self] _ in
+        guard let self else { return }
+        self.finish(
+          LibraryCriteria(
+            text: self.field.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+            type: self.kind.selectedSegmentIndex, unfiled: self.unfiled.isOn,
+            ascending: self.ascending.isOn,
+            start: self.since.isOn ? self.start.date : nil,
+            end: self.through.isOn ? self.end.date : nil,
+            large: self.large.isOn, duplicates: self.duplicates.isOn,
+            subtype: self.subtype.selectedSegmentIndex))
+      })
     view.backgroundColor = .systemGroupedBackground
     let scroll = UIScrollView()
     scroll.keyboardDismissMode = .interactive
@@ -1112,7 +1225,7 @@ private final class LibraryFilters: UIViewController {
       stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 20),
       stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -20),
       stack.centerXAnchor.constraint(equalTo: scroll.frameLayoutGuide.centerXAnchor),
-      stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -36)
+      stack.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor, constant: -36),
     ])
     field.borderStyle = .roundedRect
     field.placeholder = "文件名或说明"
@@ -1122,6 +1235,8 @@ private final class LibraryFilters: UIViewController {
     kind.selectedSegmentIndex = criteria.type
     stack.addArrangedSubview(field)
     stack.addArrangedSubview(kind)
+    subtype.selectedSegmentIndex = criteria.subtype
+    stack.addArrangedSubview(subtype)
     func row(_ title: String, _ toggle: UISwitch, _ on: Bool, _ picker: UIDatePicker? = nil) {
       let label = UILabel()
       label.text = title
@@ -1137,7 +1252,9 @@ private final class LibraryFilters: UIViewController {
         picker.isEnabled = on
         line.insertArrangedSubview(picker, at: 1)
         line.spacing = 8
-        toggle.addAction(UIAction { [weak toggle] _ in picker.isEnabled = toggle?.isOn == true }, for: .valueChanged)
+        toggle.addAction(
+          UIAction { [weak toggle] _ in picker.isEnabled = toggle?.isOn == true },
+          for: .valueChanged)
       }
       stack.addArrangedSubview(line)
     }
@@ -1152,11 +1269,43 @@ private final class LibraryFilters: UIViewController {
   }
 
   private func finish(_ value: LibraryCriteria) {
-    if let a = value.start, let b = value.end, Calendar.current.compare(a, to: b, toGranularity: .day) == .orderedDescending {
+    if let a = value.start, let b = value.end,
+      Calendar.current.compare(a, to: b, toGranularity: .day) == .orderedDescending
+    {
       navigationItem.prompt = "结束日期不能早于开始日期"
       return
     }
     apply?(value)
     dismiss(animated: true)
+  }
+}
+
+private final class CaptureTime: UIViewController {
+  var save: ((Date) -> Void)?
+  private let picker = UIDatePicker()
+
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    view.backgroundColor = .systemBackground
+    picker.datePickerMode = .dateAndTime
+    picker.preferredDatePickerStyle = .compact
+    picker.translatesAutoresizingMaskIntoConstraints = false
+    view.addSubview(picker)
+    NSLayoutConstraint.activate([
+      picker.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+      picker.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor),
+    ])
+    navigationItem.leftBarButtonItem = UIBarButtonItem(
+      title: "取消",
+      primaryAction: UIAction { [weak self] _ in
+        self?.dismiss(animated: true)
+      })
+    navigationItem.rightBarButtonItem = UIBarButtonItem(
+      title: "保存",
+      primaryAction: UIAction { [weak self] _ in
+        guard let self else { return }
+        let date = self.picker.date
+        self.dismiss(animated: true) { self.save?(date) }
+      })
   }
 }

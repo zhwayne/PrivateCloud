@@ -569,6 +569,9 @@ actor Backup {
       ])
     }
     var metadata: JSON = [
+      "screenshot": asset.mediaSubtypes.contains(.photoScreenshot),
+      "panorama": asset.mediaSubtypes.contains(.photoPanorama),
+      "burst": asset.burstIdentifier != nil,
       "width": asset.pixelWidth, "height": asset.pixelHeight, "favorite": asset.isFavorite,
       "duration": asset.duration, "resource_types": resources.map { $0.type.rawValue },
       "uti": resources.map { $0.uniformTypeIdentifier },
