@@ -42,3 +42,9 @@
 - server-go 下 go vet ./...、go test ./...、go test -race ./...、uv run --offline --with alembic python -B migrations/check.py 通过。TestUpgradeVisibility 从隔离 0009 重建，检查旧回收站条目、说明和状态初值。OpenAPI JSON 解析、启动脚本 bash -n 和 git diff --check 通过，未运行容器部署。
 - web 下 npm run build、npm test（3 项）、npm run e2e（11 项）通过。[筛选与批量工具栏](screens/library-search.png)使用真实隔离服务与合成 PNG。[跨页反向选择](screens/library-month.png)使用 Playwright 模拟接口动态提供十万项中的两页，共 100 条记录，选择第 56 至第 13 项，共 44 项，断言只取两页。截图使用合成渐变，不涉及真实照片。粘性工具栏和勾选标记经桌面截图复查。
 - python3 ios/verify.py 最终 iPhone 17 模拟器 iOS 27.3，17 项 XCTest、2 项 XCUITest 均通过，含隔离 PhotoKit 来源结构、Go 联调和动态字体场景。iOS 17.0 的 iPhone SE（第三代）深色和 15 Pro 分轮验证，其中完整权限用例各跳过 1 项，2 项界面测试通过。未使用真机或现有私人图库。
+
+### 本机部署复核 · 2026-12-13
+
+用户授权后将 e78d9c6 对应服务端与 Web 部署到现有 Colima，镜像 80e482e28934，旧镜像保留为 privatecloud:rollback-0009-9478ecfc。停写后在仓库外保留同盘完整副本，逐文件校验无差异。正式迁移至 0010，完整性、外键、9 张主要表行数与新增状态初值均通过。同盘副本不代替独立介质，O6 未解除。
+
+容器健康，本机 8000 和既有局域网 HTTPS 8443 均返回健康。18443 是回环转发端口，使用正式 TLS 主机和 8443 端口通过该转发验证，直接将 18443 作为请求主机端口会返回 421。首页、JS 和 CSS 与部署构建逐字节一致。未登录访问 photo-usage 返回 401，未对真实账户执行写入测试。
