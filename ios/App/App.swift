@@ -257,11 +257,45 @@ extension UIViewController {
   }
   func push(_ vc: UIViewController) { navigationController?.pushViewController(vc, animated: true) }
   func empty(_ text: String?, _ icon: String = "tray") {
+    guard #available(iOS 17, *) else {
+      let background = text.map { EmptyBackground(text: $0, icon: icon) }
+      (self as? UITableViewController)?.tableView.backgroundView = background
+      (self as? UICollectionViewController)?.collectionView.backgroundView = background
+      return
+    }
     var c = UIContentUnavailableConfiguration.empty()
     c.text = text
     c.image = CloudIcon.image(icon)
     contentUnavailableConfiguration = text == nil ? nil : c
   }
+}
+final class EmptyBackground: UIView {
+  init(text: String, icon: String) {
+    super.init(frame: .zero)
+    isUserInteractionEnabled = false
+    let image = UIImageView(image: CloudIcon.image(icon))
+    image.contentMode = .scaleAspectFit
+    image.tintColor = .secondaryLabel
+    image.isAccessibilityElement = false
+    let label = UILabel()
+    label.text = text
+    label.textAlignment = .center
+    label.numberOfLines = 0
+    label.font = .preferredFont(forTextStyle: .title2)
+    label.adjustsFontForContentSizeCategory = true
+    let stack = UIStackView(arrangedSubviews: [image, label])
+    stack.axis = .vertical
+    stack.spacing = 12
+    stack.translatesAutoresizingMaskIntoConstraints = false
+    addSubview(stack)
+    NSLayoutConstraint.activate([
+      image.heightAnchor.constraint(equalToConstant: 44),
+      stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+      stack.leadingAnchor.constraint(equalTo: layoutMarginsGuide.leadingAnchor),
+      stack.trailingAnchor.constraint(equalTo: layoutMarginsGuide.trailingAnchor),
+    ])
+  }
+  required init?(coder: NSCoder) { fatalError() }
 }
 func bytes(_ n: Int) -> String {
   ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .file)

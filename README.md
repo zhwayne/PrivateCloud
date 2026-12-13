@@ -25,7 +25,7 @@
 
 ## iPhone 开发版
 
-用 Xcode 打开 [PrivateCloud.xcodeproj](ios/PrivateCloud.xcodeproj)，选择 PrivateCloud 和 iOS 17 以上 iPhone 模拟器。仅 Debug 模拟器允许 HTTP 回环；正式构建需要受系统信任的 HTTPS 根地址。先在隔离 Web 环境设置账号。请勿用个人图库或唯一副本验收开发版。设备登录会登记新来源，退出再登录无法自动接续已有来源。
+应用最低支持 iOS 16.6。用 Xcode 打开 [PrivateCloud.xcodeproj](ios/PrivateCloud.xcodeproj)，选择 PrivateCloud。运行自动化测试需使用 iOS 17.0 或更高版本的 iPhone 模拟器。仅 Debug 模拟器允许 HTTP 回环；正式构建需要受系统信任的 HTTPS 根地址。先在隔离 Web 环境设置账号。请勿用个人图库或唯一副本验收开发版。设备登录会登记新来源，退出再登录无法自动接续已有来源。
 
 运行 `python3 ios/verify.py` 联调临时 Go 服务，见[测试记录](docs/ios-testing.md)、[客户端设计](docs/ios-design.md)及[备份机制](docs/ios-backup-design.md)。无需重建工程。若修改工程声明，在 ios 下使用 XcodeGen 2.49.1 执行 `xcodegen generate` 并同步提交生成工程。
 

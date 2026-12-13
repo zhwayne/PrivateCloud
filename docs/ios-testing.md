@@ -29,3 +29,7 @@ Xcode 单独运行未注入隔离参数时跳过联调与 UI 场景。脚本顺�
 - iPhone SE（第三代）iOS 17.0 深色和 iPhone 17 iOS 27.3 浅色各通过 6 项 XCTest 和 1 项 XCUITest。测试方法包含多步真实回环 API 断言，场景明细和未通过项见[阶段复查](reviews/ios.md)。截图仅保留新建模拟器界面和生成的测试图。角色测试用不可解码的合成字节，Go 派生任务报告预览失败属于该样本的预期结果。
 - 10,000 条既有关系只有一项改序时，XCTest measure 的差异计算在本机模拟器约 15 ms。此数仅含内存中的关系比较，不能推算扫描、滚动、网络或整库耗时。
 - 通用 iOS Release 使用 CODE_SIGNING_ALLOWED=NO，生成 arm64 应用和 AppIcon。Xcode analyze 与 swift format lint --strict 通过。未签名构建不能直接安装到手机，不含签名和发布验收。
+
+### iOS 16.6 部署目标
+
+2026-12-13 在 Xcode 27.3 下检查禁签名 Release 产物。用 plutil 读取应用 Info.plist 的 MinimumOSVersion，用 xcrun vtool -show-build 读取主程序的 minos，两者均为 16.6。XcodeGen 在临时目录重建的工程与提交版本一致。两个测试目标单独设为 17.0，匹配本机 XCTest。新增 testLegacyEmptyBackground 直接验证旧版视图在 320 点宽度下的布局、动态字体和触摸穿透。当前未安装 iOS 16.6 运行时，仍需在该版本验证安装、冷启动、空列表切换及图库权限。

@@ -1,4 +1,5 @@
 import CryptoKit
+import UIKit
 import XCTest
 
 @testable import PrivateCloud
@@ -17,6 +18,19 @@ final class CloudTests: XCTestCase {
     XCTAssertLessThan(tile.image.alpha, 1)
     tile.isHighlighted = false
     XCTAssertEqual(tile.image.alpha, 1)
+  }
+
+  @MainActor func testLegacyEmptyBackground() throws {
+    let background = EmptyBackground(text: "暂无照片", icon: "photo.on.rectangle")
+    background.frame = CGRect(x: 0, y: 0, width: 320, height: 400)
+    background.layoutIfNeeded()
+    let stack = try XCTUnwrap(background.subviews.first as? UIStackView)
+    let label = try XCTUnwrap(stack.arrangedSubviews.last as? UILabel)
+    XCTAssertEqual(label.text, "暂无照片")
+    XCTAssertTrue(label.adjustsFontForContentSizeCategory)
+    XCTAssertTrue(background.bounds.contains(stack.frame))
+    XCTAssertGreaterThan(label.frame.height, 0)
+    XCTAssertFalse(background.isUserInteractionEnabled)
   }
 
   func testAddress() throws {

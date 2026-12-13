@@ -1,6 +1,6 @@
 # iPhone 客户端设计
 
-Swift、纯代码 UIKit，仅 iPhone，最低 iOS 17，工程入口 ios/PrivateCloud.xcodeproj。下表为平台参考，包含待评估选项。实际实现范围见下文。
+Swift、纯代码 UIKit，仅 iPhone，最低 iOS 16.6，工程入口 ios/PrivateCloud.xcodeproj。下表为平台参考，包含待评估选项。实际实现范围见下文。
 
 | 能力 | 适用条件与设计影响 |
 | --- | --- |
