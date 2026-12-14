@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Input, Modal } from "@douyinfe/semi-ui";
+import { useQuery } from "@tanstack/react-query";
+import * as drive from "@/api/drive";
 import { usePrefs } from "@/stores/prefs";
 import {
   IconArchive,
@@ -94,7 +96,21 @@ export function CommandPalette() {
     }
     return [];
   }, [location.pathname, filesSelectionCount]);
-  const commandList = useMemo(() => [...contextual, ...COMMANDS], [contextual]);
+  const folderResults = useQuery({
+    queryKey: ["command-folder-search", query.trim()],
+    queryFn: async () => (await drive.listNodes({ query: query.trim(), limit: 60 })).items
+      .filter((node) => node.kind === "folder")
+      .slice(0, 5)
+      .map((node): Command => ({
+        title: `打开目录：${node.name}`,
+        detail: "直接跳转到此文件夹",
+        path: `/files/${node.id}`,
+        icon: <IconFolder />,
+      })),
+    enabled: open && query.trim().length > 0,
+    staleTime: 20_000,
+  });
+  const commandList = useMemo(() => [...contextual, ...(folderResults.data ?? []), ...COMMANDS], [contextual, folderResults.data]);
   const matches = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     if (!normalized) {

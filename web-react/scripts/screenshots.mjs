@@ -341,6 +341,13 @@ try {
   const commandInput = page.getByRole("textbox", { name: "搜索文件、照片、相册和命令" });
   await commandInput.fill("外观");
   await shot("40-command-search.png");
+  await commandInput.fill("收件箱");
+  await page.getByRole("option", { name: /打开目录：收件箱/ }).waitFor({ timeout: 15000 });
+  await shot("47-command-folder-search.png");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Meta+k");
+  await page.getByRole("textbox", { name: "搜索文件、照片、相册和命令" }).waitFor();
+  await commandInput.fill("外观");
   await commandInput.press("ArrowDown");
   await commandInput.press("ArrowUp");
   await commandInput.press("Enter");

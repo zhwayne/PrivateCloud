@@ -22,11 +22,12 @@
 |`39-command-palette.png`|快捷入口、当前区域提示、键盘说明|
 |`40-command-search.png`、`41-settings-appearance-command.png`|资源搜索和设置直达的命令结果|
 |`45-command-palette-mobile.png`、`46-command-palette-tablet.png`|390/1024 命令面板尺寸|
+|`47-command-folder-search.png`|命令面板直接跳转匹配文件夹|
 |`26-search-photos.png`、`37-search-photos-selected.png`|相册外的照片搜索与选择工具栏|
 
 ## 迭代与验证
 
-首轮截图复审修正了照片缩略图过早截图、命令项过多和搜索页状态跟随问题。Command Palette 现在支持 `⌘/Ctrl + K`、最近使用、设置过滤、Enter 执行、Esc 关闭、通用文件/照片搜索和相册/相册文件夹搜索；文件页可从面板全选已加载项目或清除选择，照片页可直接进入现有范围选择模式，还可切换主题。搜索页路由变化时同步相应搜索词与相册页签。设置页面改为分类导航和分组状态行，修改密码按需打开 Dialog。
+首轮截图复审修正了照片缩略图过早截图、命令项过多和搜索页状态跟随问题。Command Palette 现在支持 `⌘/Ctrl + K`、最近使用、设置过滤、Enter 执行、Esc 关闭、通用文件/照片搜索、相册/相册文件夹搜索，以及最多 5 个匹配文件夹的一步跳转；文件页可从面板全选已加载项目或清除选择，照片页可直接进入现有范围选择模式，还可切换主题。搜索页路由变化时同步相应搜索词与相册页签。设置页面改为分类导航和分组状态行，修改密码按需打开 Dialog。
 
 - `npm test`：Vitest 14 项通过。
 - `npm run build`：通过；依赖包产生现存的大 chunk、`lottie-web` eval 与 MDX directive 提示，构建退出码为 0。
@@ -36,4 +37,4 @@
 
 ## 当前边界
 
-命令面板尚未根据具体所选文件/照片显示打开、下载、改名等针对性动作，也不直接在面板内列出匹配资源或一键跳入匹配目录；目前把查询送到统一搜索页。当前截图只对第一批代表页面完成本轮视觉复审，其他页面仍待逐页覆盖深浅、响应式与异常状态。`app.spec.ts` 17 项、`search.spec.ts` 2 项和 axe 主场景均通过。Colima 已重新构建部署；保留回退镜像 `privatecloud:rollback-raycast-20261214` 与中间构建 `privatecloud:rollback-raycast-first-20261214`，HTTP 8000、HTTPS 8443 和容器健康已核验，线上 JS 与本地产物哈希一致。其他 Playwright 文件仍未在本轮全量重跑。
+命令面板尚未根据具体所选文件/照片显示打开、下载、改名等针对性动作，也不直接在面板内列出文件/照片结果或执行选中资源操作；文件与照片查询送到统一搜索页。当前截图只对第一批代表页面完成本轮视觉复审，其他页面仍待逐页覆盖深浅、响应式与异常状态。`app.spec.ts` 17 项、`search.spec.ts` 2 项和 axe 主场景均通过。Colima 已重新构建部署；保留回退镜像 `privatecloud:rollback-raycast-20261214`、`privatecloud:rollback-raycast-first-20261214` 和 `privatecloud:rollback-raycast-context-20261214`，HTTP 8000、HTTPS 8443 和容器健康已核验，线上 JS 与本地产物哈希一致。其他 Playwright 文件仍未在本轮全量重跑。

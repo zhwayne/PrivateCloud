@@ -7,8 +7,9 @@ import { enter, photoCount, PNG } from "./support";
 test("命令面板：快捷键、键盘导航、设置跳转与全局搜索", async ({ page }) => {
   await enter(page);
   await expect(page.getByRole("button", { name: "搜索 ⌘K" })).toBeVisible();
+  const commandFolderName = `命令选择-${Date.now().toString(36)}`;
   await page.getByRole("button", { name: "新建文件夹" }).click();
-  await page.getByLabel("名称").fill(`命令选择-${Date.now().toString(36)}`);
+  await page.getByLabel("名称").fill(commandFolderName);
   await page.getByRole("button", { name: "创建" }).click();
   await expect(page.getByRole("button", { name: /命令选择-.*文件夹/ })).toBeVisible();
 
@@ -25,8 +26,15 @@ test("命令面板：快捷键、键盘导航、设置跳转与全局搜索", as
   await expect(page.getByText(/已选 \d+ 项/)).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await expect(input).toBeFocused();
-  await expect(page.getByText(/(快速跳转|最近使用)/, { exact: false })).toBeVisible();
+  await input.fill(commandFolderName);
+  await expect(page.getByRole("option", { name: new RegExp(`打开目录：${commandFolderName}`) })).toBeVisible();
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/files\/[0-9a-f-]+$/);
+  await expect(page.getByText(commandFolderName, { exact: true })).toBeVisible();
 
+  await page.keyboard.press("Control+k");
+  await expect(input).toBeFocused();
+  await expect(page.getByText(/(快速跳转|最近使用)/, { exact: false })).toBeVisible();
   await input.fill("外观");
   await expect(page.getByRole("option", { name: /外观设置/ })).toBeVisible();
   await input.press("Enter");
