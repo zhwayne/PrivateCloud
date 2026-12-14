@@ -1,0 +1,52 @@
+.modal :global(.semi-modal-content) {
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--pc-line-strong);
+  border-radius: var(--pc-radius-lg);
+  background: var(--pc-surface);
+  box-shadow: var(--pc-shadow-lg);
+}
+.modal :global(.semi-modal-close) { display: none; }
+.modal :global(.semi-modal-header) { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+
+.palette { color: var(--pc-text); }
+.inputRow {
+  display: flex;
+  height: 58px;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--pc-line);
+}
+.searchIcon { flex: none; color: var(--pc-text-2); font-size: 18px; }
+.input { min-width: 0; flex: 1; }
+.input :global(.semi-input-wrapper) { border: 0; background: transparent; box-shadow: none; }
+.input :global(.semi-input) { padding: 0; background: transparent; color: var(--pc-text); font-size: 15px; }
+.inputRow > kbd { flex: none; }
+.results { max-height: min(440px, 60vh); padding: 8px; overflow: auto; }
+.sectionLabel { padding: 7px 9px 6px; color: var(--pc-text-3); font-size: 11px; }
+.result {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 11px;
+  padding: 6px 9px;
+  border-radius: var(--pc-radius-sm);
+  color: var(--pc-text);
+  text-align: left;
+}
+.result[data-active="true"], .result:hover { background: var(--pc-hover); }
+.resultIcon { display: flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border: 1px solid var(--pc-line); border-radius: 7px; color: var(--pc-text-2); font-size: 15px; }
+.resultText { display: flex; min-width: 0; flex: 1; flex-direction: column; line-height: 1.35; }
+.resultText > span { font-size: 13px; font-weight: 500; }
+.resultText small { overflow: hidden; color: var(--pc-text-3); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.result kbd, .footer kbd, .inputRow kbd { min-width: 20px; padding: 1px 5px; border: 1px solid var(--pc-line); border-radius: 4px; color: var(--pc-text-3); font-family: var(--pc-font); font-size: 10px; line-height: 16px; text-align: center; }
+.footer { display: flex; min-height: 38px; align-items: center; gap: 16px; padding: 0 16px; border-top: 1px solid var(--pc-line); color: var(--pc-text-3); font-size: 10.5px; }
+.footer span { display: inline-flex; align-items: center; gap: 4px; }
+
+@media (max-width: 640px) {
+  .footer { gap: 9px; }
+  .footer span:last-child { display: none; }
+}

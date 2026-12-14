@@ -123,6 +123,25 @@
   max-width: 760px;
 }
 
+.albumList { width: min(760px, 100%); }
+.albumRow {
+  display: flex;
+  width: 100%;
+  min-height: 46px;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 9px;
+  border-radius: var(--pc-radius-sm);
+  color: var(--pc-text);
+  text-align: left;
+}
+.albumRow:hover, .albumRow:focus-visible { background: var(--pc-hover); }
+.albumGlyph { display: flex; width: 24px; flex: none; justify-content: center; color: var(--pc-text-2); font-size: 16px; }
+.albumText { display: flex; min-width: 0; flex: 1; flex-direction: column; line-height: 1.35; }
+.albumText strong { overflow: hidden; font-size: 13px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.albumText small, .albumCount { color: var(--pc-text-3); font-size: 11.5px; }
+.albumCount { font-variant-numeric: tabular-nums; }
+
 .fileRow {
   display: grid;
   min-height: 42px;

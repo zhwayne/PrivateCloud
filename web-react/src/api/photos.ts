@@ -195,6 +195,13 @@ export function listAlbumFolders(): Promise<{ items: Collection[] }> {
   return api("/album-folders", { retry: true });
 }
 
+export function searchAlbumFolders(query: string): Promise<{ items: Collection[] }> {
+  return api(
+    "/album-folders?q=" + encodeURIComponent(query),
+    { retry: true },
+  );
+}
+
 export function getCollection(
   kind: CollectionKind,
   id: string,

@@ -26,14 +26,21 @@
 }
 
 .mark {
-  width: 24px;
-  height: 24px;
+  display: flex;
+  width: 25px;
+  height: 25px;
   flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--pc-line-strong);
   border-radius: 7px;
-  background:
-    radial-gradient(120% 120% at 30% 20%, #79a1ff 0%, transparent 55%),
-    var(--pc-accent);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  background: var(--pc-surface);
+  color: var(--pc-accent-text);
+}
+
+.mark svg {
+  width: 17px;
+  height: 17px;
 }
 
 .name {
@@ -79,7 +86,7 @@
   padding: 0 9px;
   border: 1px solid var(--pc-line);
   border-radius: var(--pc-radius-sm);
-  background: var(--pc-surface);
+  background: transparent;
   color: var(--pc-text-3);
   font-size: 12.5px;
   text-align: left;

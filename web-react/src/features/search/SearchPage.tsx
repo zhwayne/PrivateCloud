@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
   Banner,
   Button,
@@ -12,12 +12,14 @@ import {
 import {
   IconArchive,
   IconDelete,
+  IconFolder,
+  IconGallery,
   IconHeartStroked,
   IconSearch,
 } from "@douyinfe/semi-icons";
 import { describe } from "@/api/client";
 import * as drive from "@/api/drive";
-import { listAssets } from "@/api/photos";
+import { listAlbums, searchAlbumFolders, listAssets } from "@/api/photos";
 import type { Asset, Collection, Node } from "@/api/types";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { usePrefs } from "@/stores/prefs";
@@ -32,14 +34,16 @@ import { usePhotoSelection } from "@/features/photos/usePhotoSelection";
 import { browserDownload, startDownload } from "@/stores/transfers";
 import styles from "./SearchPage.module.css";
 
-type Tab = "files" | "photos";
+type Tab = "files" | "photos" | "albums";
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const navigate = useNavigate();
   const touchRecent = usePrefs((state) => state.touchRecent);
   const [input, setInput] = useState(params.get("q") ?? "");
-  const [tab, setTab] = useState<Tab>("files");
+  const [selectedTab, setSelectedTab] = useState<Tab>(() => params.get("type") === "albums" ? "albums" : "files");
+  const tab: Tab = params.get("type") === "albums" ? "albums" : selectedTab;
   const [preview, setPreview] = useState<Node | null>(null);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [fileSelected, setFileSelected] = useState<Set<string>>(new Set());
@@ -51,6 +55,12 @@ export function SearchPage() {
   const selection = usePhotoSelection(photoScope, "q:" + query);
   const [albumOpen, setAlbumOpen] = useState(false);
   const [albumBusy, setAlbumBusy] = useState(false);
+
+  useEffect(() => {
+    if (location.state?.commandPaletteSearch) {
+      setInput(new URLSearchParams(location.search).get("q") ?? "");
+    }
+  }, [location.key]);
 
   useEffect(() => {
     const next = new URLSearchParams(params);
@@ -76,6 +86,18 @@ export function SearchPage() {
       listAssets({ q: query }, { limit: 60, cursor: pageParam }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
+    enabled: query.length > 0,
+    staleTime: 20_000,
+  });
+  const albums = useQuery({
+    queryKey: ["search-albums", query],
+    queryFn: async () => {
+      const [albumResults, folderResults] = await Promise.all([
+        listAlbums(query),
+        searchAlbumFolders(query),
+      ]);
+      return [...folderResults.items, ...albumResults.items];
+    },
     enabled: query.length > 0,
     staleTime: 20_000,
   });
@@ -364,8 +386,8 @@ export function SearchPage() {
               autoFocus
               value={input}
               onChange={(event) => setInput(event.target.value)}
-              placeholder="搜索文件和照片"
-              aria-label="搜索文件和照片"
+              placeholder="搜索文件、照片与相册"
+              aria-label="搜索文件、照片与相册"
             />
             {input ? (
               <button
@@ -395,165 +417,89 @@ export function SearchPage() {
         }}
       >
         <div className={styles.tabs} role="tablist" aria-label="搜索范围">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "files"}
-            data-active={tab === "files"}
-            onClick={() => setTab("files")}
-          >
-            文件
-            {query && files.data ? (
-              <span className={styles.count}>{fileItems.length}</span>
-            ) : null}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "photos"}
-            data-active={tab === "photos"}
-            onClick={() => setTab("photos")}
-          >
-            照片
-            {query && photos.data ? (
-              <span className={styles.count}>{photoItems.length}</span>
-            ) : null}
-          </button>
+          {(["files", "photos", "albums"] as const).map((key) => (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              data-active={tab === key}
+              key={key}
+              onClick={() => {
+                setSelectedTab(key);
+                const next = new URLSearchParams(params);
+                if (key === "albums") next.set("type", "albums");
+                else next.delete("type");
+                setParams(next, { replace: true });
+              }}
+            >
+              {key === "files" ? "文件" : key === "photos" ? "照片" : "相册"}
+              {query && key === "files" && files.data ? <span className={styles.count}>{fileItems.length}</span> : null}
+              {query && key === "photos" && photos.data ? <span className={styles.count}>{photoItems.length}</span> : null}
+              {query && key === "albums" && albums.data ? <span className={styles.count}>{albums.data.length}</span> : null}
+            </button>
+          ))}
         </div>
 
         {tab === "photos" && selection.error ? (
-          <div className={styles.inlineError}>
-            <Banner type="danger" description={selection.error} closeIcon={null} />
-          </div>
+          <div className={styles.inlineError}><Banner type="danger" description={selection.error} closeIcon={null} /></div>
         ) : null}
 
         {!query ? (
           <div className={styles.state}>
-            <Empty
-              image={<IconSearch style={{ fontSize: 30 }} />}
-              title="搜索全部文件和照片"
-              description="文件名、相册说明与照片说明都可以搜索。输入关键词开始。"
-            />
+            <Empty image={<IconSearch style={{ fontSize: 30 }} />} title="搜索文件、照片与相册" description="文件名、照片说明和相册名称都可以搜索。输入关键词开始。" />
           </div>
         ) : tab === "files" ? (
           files.isError ? (
-            <div className={styles.state}>
-              <Banner
-                type="danger"
-                description={describe(files.error)}
-                closeIcon={null}
-              />
-              <Button onClick={() => void files.refetch()}>重试</Button>
-            </div>
+            <div className={styles.state}><Banner type="danger" description={describe(files.error)} closeIcon={null} /><Button onClick={() => void files.refetch()}>重试</Button></div>
           ) : files.isPending ? (
-            <div className={styles.skeleton}>
-              <Skeleton placeholder={<Skeleton.Paragraph rows={8} />} loading />
-            </div>
+            <div className={styles.skeleton}><Skeleton placeholder={<Skeleton.Paragraph rows={8} />} loading /></div>
           ) : fileItems.length === 0 ? (
-            <div className={styles.state}>
-              <Empty
-                title="没有找到匹配的文件"
-                description={`没有文件名包含「${query}」的文件。可以试试更短的关键词。`}
-              />
-            </div>
+            <div className={styles.state}><Empty title="没有找到匹配的文件" description={`没有文件名包含「${query}」的文件。可以试试更短的关键词。`} /></div>
           ) : (
             <div className={styles.fileList}>
               {fileItems.map((node) => (
-                <div
-                  key={node.id}
-                  className={styles.fileRow}
-                  data-selected={fileSelected.has(node.id)}
-                >
-                  <input
-                    type="checkbox"
-                    className={styles.checkbox}
-                    checked={fileSelected.has(node.id)}
-                    onChange={() => toggleFile(node.id)}
-                    aria-label={`选择 ${node.name}`}
-                  />
-                  <button
-                    type="button"
-                    className={styles.fileOpen}
-                    onClick={() => openNode(node)}
-                  >
+                <div key={node.id} className={styles.fileRow} data-selected={fileSelected.has(node.id)}>
+                  <input type="checkbox" className={styles.checkbox} checked={fileSelected.has(node.id)} onChange={() => toggleFile(node.id)} aria-label={`选择 ${node.name}`} />
+                  <button type="button" className={styles.fileOpen} onClick={() => openNode(node)}>
                     <FileIcon name={node.name} kind={node.kind} size="sm" />
-                    <span className={styles.fileName} title={node.name}>
-                      {node.name}
-                    </span>
-                    <span className={styles.fileMeta}>
-                      {node.kind === "folder" ? "文件夹" : formatBytes(node.size)}
-                    </span>
-                    <span className={styles.fileTime}>
-                      {formatSmartTime(node.created_at)}
-                    </span>
+                    <span className={styles.fileName} title={node.name}>{node.name}</span>
+                    <span className={styles.fileMeta}>{node.kind === "folder" ? "文件夹" : formatBytes(node.size)}</span>
+                    <span className={styles.fileTime}>{formatSmartTime(node.created_at)}</span>
                   </button>
-                  {node.kind === "file" && isTimelineImportable(node.name) ? (
-                    <button
-                      type="button"
-                      className={styles.rowAction}
-                      onClick={() => void importToTimeline(node)}
-                    >
-                      加入时间轴
-                    </button>
-                  ) : null}
+                  {node.kind === "file" && isTimelineImportable(node.name) ? <button type="button" className={styles.rowAction} onClick={() => void importToTimeline(node)}>加入时间轴</button> : null}
                 </div>
               ))}
-              {files.isFetchingNextPage ? (
-                <p className={styles.more}>正在加载更多结果…</p>
-              ) : null}
+              {files.isFetchingNextPage ? <p className={styles.more}>正在加载更多结果…</p> : null}
+            </div>
+          )
+        ) : tab === "albums" ? (
+          albums.isError ? (
+            <div className={styles.state}><Banner type="danger" description={describe(albums.error)} closeIcon={null} /><Button onClick={() => void albums.refetch()}>重试</Button></div>
+          ) : albums.isPending ? (
+            <div className={styles.skeleton}><Skeleton placeholder={<Skeleton.Paragraph rows={6} />} loading /></div>
+          ) : albums.data.length === 0 ? (
+            <div className={styles.state}><Empty title="没有找到匹配的相册" description={`没有名称包含「${query}」的相册或相册文件夹。`} /></div>
+          ) : (
+            <div className={styles.albumList}>
+              {albums.data.map((collection) => (
+                <button key={`${collection.kind}:${collection.id}`} type="button" className={styles.albumRow} onClick={() => navigate(collection.kind === "album" ? `/albums/${collection.id}` : `/albums?folder=${encodeURIComponent(collection.id)}`)}>
+                  <span className={styles.albumGlyph} aria-hidden>{collection.kind === "folder" ? <IconFolder /> : <IconGallery />}</span>
+                  <span className={styles.albumText}><strong>{collection.title}</strong><small>{collection.kind === "folder" ? "相册文件夹" : `相册 · ${collection.asset_count} 项`}</small></span>
+                  {collection.kind === "album" ? <span className={styles.albumCount}>{collection.asset_count}</span> : null}
+                </button>
+              ))}
             </div>
           )
         ) : photos.isError ? (
-          <div className={styles.state}>
-            <Banner
-              type="danger"
-              description={describe(photos.error)}
-              closeIcon={null}
-            />
-            <Button onClick={() => void photos.refetch()}>重试</Button>
-          </div>
+          <div className={styles.state}><Banner type="danger" description={describe(photos.error)} closeIcon={null} /><Button onClick={() => void photos.refetch()}>重试</Button></div>
         ) : photos.isPending ? (
-          <div className={styles.photoSkeleton}>
-            {Array.from({ length: 18 }).map((_, index) => (
-              <Skeleton.Image
-                key={index}
-                style={{ width: 128, height: 128, borderRadius: 4 }}
-              />
-            ))}
-          </div>
+          <div className={styles.photoSkeleton}>{Array.from({ length: 18 }).map((_, index) => <Skeleton.Image key={index} style={{ width: 128, height: 128, borderRadius: 4 }} />)}</div>
         ) : photoItems.length === 0 ? (
-          <div className={styles.state}>
-            <Empty
-              title="没有找到匹配的照片"
-              description={`没有文件名或说明包含「${query}」的照片。`}
-            />
-          </div>
+          <div className={styles.state}><Empty title="没有找到匹配的照片" description={`没有文件名或说明包含「${query}」的照片。`} /></div>
         ) : (
           <>
-          <PhotoGrid
-            assets={photoItems}
-            density={density}
-            grouping="none"
-            selecting={selection.selecting}
-            isSelected={(asset) => selection.has(asset)}
-            onOpen={(asset) => {
-              const index = photoItems.findIndex((item) => item.id === asset.id);
-              if (index >= 0) setViewerIndex(index);
-            }}
-            onToggle={(asset, event) => selection.toggle(asset, event)}
-            onSelectDay={selection.selectDay}
-            onSelectDayAssets={selection.selectDayAssets}
-            scrollRef={scrollRef}
-            hasMore={photos.hasNextPage}
-            onLoadMore={() => {
-              if (photos.hasNextPage && !photos.isFetchingNextPage) {
-                void photos.fetchNextPage();
-              }
-            }}
-          />
-          {photos.isFetchingNextPage ? (
-            <p className={styles.more}>正在加载更多结果…</p>
-          ) : null}
+            <PhotoGrid assets={photoItems} density={density} grouping="none" selecting={selection.selecting} isSelected={(asset) => selection.has(asset)} onOpen={(asset) => { const index = photoItems.findIndex((item) => item.id === asset.id); if (index >= 0) setViewerIndex(index); }} onToggle={(asset, event) => selection.toggle(asset, event)} onSelectDay={selection.selectDay} onSelectDayAssets={selection.selectDayAssets} scrollRef={scrollRef} hasMore={photos.hasNextPage} onLoadMore={() => { if (photos.hasNextPage && !photos.isFetchingNextPage) void photos.fetchNextPage(); }} />
+            {photos.isFetchingNextPage ? <p className={styles.more}>正在加载更多结果…</p> : null}
           </>
         )}
       </div>

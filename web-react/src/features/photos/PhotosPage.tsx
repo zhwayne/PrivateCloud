@@ -106,6 +106,12 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
   const scope = useMemo(() => buildScope(mode, filters), [mode, filters]);
   const scopeKey = JSON.stringify(scope);
   const selection = usePhotoSelection(scope, scopeKey);
+  // 命令面板通过事件请求当前图库进入现有的服务端范围选择流程。
+  useEffect(() => {
+    const startSelection = () => selection.setSelecting(true);
+    window.addEventListener("privatecloud:select-photos", startSelection);
+    return () => window.removeEventListener("privatecloud:select-photos", startSelection);
+  }, [selection.setSelecting]);
   const filtered = Object.values(filters).some(Boolean);
   const timeGrouped = mode !== "trash";
 

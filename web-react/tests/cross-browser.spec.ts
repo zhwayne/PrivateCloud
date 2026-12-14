@@ -41,7 +41,7 @@ test("核心浏览、预览、主题与搜索在非 Chromium 引擎可用", asyn
   await expect(page.getByRole("menuitem", { name: "深色" })).toHaveCount(0);
 
   await page.goto("/search");
-  await page.getByLabel("搜索文件和照片").fill(name);
+  await page.getByLabel("搜索文件、照片与相册").fill(name);
   await expect(page.getByText(name, { exact: true })).toBeVisible({
     timeout: 15_000,
   });

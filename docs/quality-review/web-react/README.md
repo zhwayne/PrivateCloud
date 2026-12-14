@@ -1,5 +1,7 @@
 # Web 视觉走查证据
 
+> 2026-12-14 Raycast Inspired 首轮视觉迭代、设置重构和全局命令面板另见 [独立走查记录](raycast-rebuild/README.md)。
+
 **日期**　2026-12-13  
 **范围**　React + Semi 重构后的隔离合成数据，1440×900 为主，另含 390、1024 与深色场景。  
 **生成**　`web-react/scripts/screenshots.mjs`（页面走查）、`scripts/originals.mjs`、`scripts/files-scale.mjs`（性能附图）。所有数据来自 `browser-test` 临时根，未连接日常实例或个人照片。

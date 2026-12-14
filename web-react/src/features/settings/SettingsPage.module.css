@@ -25,19 +25,74 @@
 .body {
   flex: 1;
   overflow-y: auto;
-  padding: 8px 24px 48px;
+  padding: 20px clamp(16px, 4vw, 56px) 48px;
 }
 
-.tabs {
-  max-width: 860px;
+.settingsLayout {
+  display: grid;
+  width: min(1120px, 100%);
+  min-height: 100%;
+  grid-template-columns: 190px minmax(0, 1fr);
+  gap: clamp(32px, 6vw, 92px);
+  margin: 0 auto;
+}
+
+.settingsNav {
+  display: flex;
+  align-self: start;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+}
+
+.navLabel {
+  padding: 13px 9px 5px;
+  color: var(--pc-text-3);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+
+.navItem {
+  min-height: 32px;
+  padding: 0 9px;
+  border-radius: var(--pc-radius-sm);
+  color: var(--pc-text-2);
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.navItem:hover { background: var(--pc-hover); color: var(--pc-text); }
+.navItem[data-active="true"] { background: var(--pc-active); color: var(--pc-text); font-weight: 550; }
+
+.settingsContent {
+  min-width: 0;
+  padding-bottom: 40px;
+}
+
+.contentHeading {
+  margin: 0 0 21px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--pc-line);
+}
+
+.contentHeading h2 { font-size: 19px; font-weight: 600; letter-spacing: -.025em; }
+.contentHeading p { margin-top: 3px; color: var(--pc-text-3); font-size: 12px; }
+
+.settingRow {
+  display: flex;
+  min-height: 58px;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 2px;
+  border-bottom: 1px solid var(--pc-line);
 }
 
 .panel {
   display: flex;
-  max-width: 720px;
   flex-direction: column;
-  gap: 26px;
-  padding-top: 16px;
+  gap: 20px;
 }
 
 .section {
@@ -47,7 +102,7 @@
 }
 
 .section + .section {
-  padding-top: 22px;
+  padding-top: 15px;
   border-top: 1px solid var(--pc-line);
 }
 
@@ -185,6 +240,7 @@
   gap: 12px;
   padding: 6px 10px;
   border-bottom: 1px solid var(--pc-line);
+  border-radius: 0;
 }
 
 .row:last-child {
@@ -250,4 +306,13 @@
   .subtitle {
     display: none;
   }
+}
+
+@media (max-width: 760px) {
+  .body { padding: 12px 14px 32px; }
+  .settingsLayout { grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+  .settingsNav { flex-direction: row; flex-wrap: wrap; padding: 0 0 8px; border-bottom: 1px solid var(--pc-line); }
+  .navLabel { display: none; }
+  .navItem { padding: 0 10px; }
+  .contentHeading { margin-bottom: 15px; }
 }

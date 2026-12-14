@@ -224,6 +224,27 @@ export function FilesPage() {
     void client.invalidateQueries({ queryKey: ["status"] });
   };
 
+  useEffect(() => {
+    document.body.dataset.pcFilesSelectionCount = String(selected.size);
+    window.dispatchEvent(new CustomEvent<number>("privatecloud:files-selection-count", { detail: selected.size }));
+  }, [selected.size]);
+  useEffect(() => () => {
+    delete document.body.dataset.pcFilesSelectionCount;
+    window.dispatchEvent(new CustomEvent<number>("privatecloud:files-selection-count", { detail: 0 }));
+  }, []);
+
+  // 命令面板不持有文件选择状态，由当前目录页处理上下文动作。
+  useEffect(() => {
+    const selectAll = () => setSelected(new Set(items.map((item) => item.id)));
+    const clearSelection = () => setSelected(new Set());
+    window.addEventListener("privatecloud:select-files", selectAll);
+    window.addEventListener("privatecloud:clear-file-selection", clearSelection);
+    return () => {
+      window.removeEventListener("privatecloud:select-files", selectAll);
+      window.removeEventListener("privatecloud:clear-file-selection", clearSelection);
+    };
+  }, [items]);
+
   // 切换目录或排序时清空选择，避免把上一层的选择带入新范围。
   useEffect(() => {
     setSelected(new Set());

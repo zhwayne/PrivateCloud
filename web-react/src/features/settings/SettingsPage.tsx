@@ -11,7 +11,6 @@ import {
   RadioGroup,
   Skeleton,
   Switch,
-  Tabs,
   Toast,
 } from "@douyinfe/semi-ui";
 import {
@@ -66,6 +65,15 @@ function AccountTab() {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+
+  const closePassword = () => {
+    setPasswordOpen(false);
+    setCurrent("");
+    setNext("");
+    setConfirm("");
+    setError("");
+  };
 
   const submit = async () => {
     setError("");
@@ -110,51 +118,29 @@ function AccountTab() {
       </section>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>修改密码</h2>
-        <p className={styles.sectionHint}>
-          修改后本账号在所有浏览器与设备上的会话都会失效，需要重新登录。
-        </p>
-        <div className={styles.form}>
-          <Field label="当前密码">
-            <Input
-              mode="password"
-              aria-label="当前密码"
-              value={current}
-              autoComplete="current-password"
-              onChange={setCurrent}
-            />
-          </Field>
-          <Field label="新密码" hint="12–256 个字符，不能全部是空格。">
-            <Input
-              mode="password"
-              aria-label="新密码"
-              value={next}
-              autoComplete="new-password"
-              onChange={setNext}
-            />
-          </Field>
-          <Field label="确认新密码">
-            <Input
-              mode="password"
-              aria-label="确认新密码"
-              value={confirm}
-              autoComplete="new-password"
-              onChange={setConfirm}
-            />
-          </Field>
-          {error ? <p className={styles.error}>{error}</p> : null}
-          <div>
-            <Button
-              theme="solid"
-              type="primary"
-              loading={busy}
-              disabled={!current || !next || !confirm}
-              onClick={() => void submit()}
-            >
-              更新密码
-            </Button>
+        <h2 className={styles.sectionTitle}>安全</h2>
+        <div className={styles.settingRow}>
+          <div className={styles.rowMain}>
+            <span className={styles.rowTitle}>登录密码</span>
+            <span className={styles.rowSub}>修改后需要在其他设备重新登录</span>
           </div>
+          <Button size="small" onClick={() => setPasswordOpen(true)}>修改密码</Button>
         </div>
+        <Modal
+          visible={passwordOpen}
+          title="修改登录密码"
+          onCancel={closePassword}
+          width={420}
+          footer={<div className={styles.modalFooter}><Button onClick={closePassword}>取消</Button><Button theme="solid" type="primary" loading={busy} disabled={!current || !next || !confirm} onClick={() => void submit()}>更新密码</Button></div>}
+        >
+          <p className={styles.sectionHint}>此操作会退出本账号在所有浏览器和设备上的会话。</p>
+          <div className={styles.form}>
+            <Field label="当前密码"><Input mode="password" aria-label="当前密码" value={current} autoComplete="current-password" onChange={setCurrent} /></Field>
+            <Field label="新密码" hint="12–256 个字符，不能全部是空格。"><Input mode="password" aria-label="新密码" value={next} autoComplete="new-password" onChange={setNext} /></Field>
+            <Field label="确认新密码"><Input mode="password" aria-label="确认新密码" value={confirm} autoComplete="new-password" onChange={setConfirm} /></Field>
+            {error ? <p className={styles.error}>{error}</p> : null}
+          </div>
+        </Modal>
       </section>
 
       <section className={styles.section}>
@@ -515,6 +501,7 @@ function UsersTab() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const users = useQuery({
     queryKey: queryKeys.users,
@@ -549,6 +536,7 @@ function UsersTab() {
       Toast.success("用户已创建");
       setUsername("");
       setPassword("");
+      setCreating(false);
       await client.invalidateQueries({ queryKey: queryKeys.users });
     } catch (cause) {
       setError(describe(cause));
@@ -564,33 +552,7 @@ function UsersTab() {
         <p className={styles.sectionHint}>
           账户由管理员分配，没有公开注册。新用户首次登录后可修改自己的密码。
         </p>
-        <div className={styles.inlineForm}>
-          <Input
-            value={username}
-            aria-label="用户名"
-            placeholder="用户名"
-            onChange={setUsername}
-            style={{ width: 180 }}
-          />
-          <Input
-            mode="password"
-            aria-label="初始密码"
-            value={password}
-            placeholder="初始密码（至少 12 位）"
-            onChange={setPassword}
-            style={{ width: 220 }}
-          />
-          <Button
-            theme="solid"
-            type="primary"
-            icon={<IconUserAdd aria-hidden />}
-            loading={busy}
-            onClick={() => void create()}
-          >
-            添加
-          </Button>
-        </div>
-        {error ? <p className={styles.error}>{error}</p> : null}
+        <Button icon={<IconUserAdd aria-hidden />} onClick={() => setCreating(true)}>添加用户</Button>
       </section>
 
       <section className={styles.section}>
@@ -607,6 +569,14 @@ function UsersTab() {
           ))}
         </div>
       </section>
+      <Modal visible={creating} title="分配新用户" onCancel={() => { setCreating(false); setError(""); }} width={420} footer={<div className={styles.modalFooter}><Button onClick={() => setCreating(false)}>取消</Button><Button theme="solid" type="primary" loading={busy} disabled={!username.trim() || [...password].length < 12} onClick={() => void create()}>创建用户</Button></div>}>
+        <p className={styles.sectionHint}>账户由管理员分配，没有公开注册。初始密码至少 12 个字符。</p>
+        <div className={styles.form}>
+          <Field label="用户名"><Input value={username} aria-label="用户名" placeholder="用户名" onChange={setUsername} /></Field>
+          <Field label="初始密码"><Input mode="password" aria-label="初始密码" value={password} autoComplete="new-password" onChange={setPassword} /></Field>
+          {error ? <p className={styles.error}>{error}</p> : null}
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -640,22 +610,22 @@ export function SettingsPage() {
         }
       />
       <div className={styles.body}>
-        <Tabs
-          type="line"
-          activeKey={active}
-          onChange={(key) => navigate(`/settings/${key}`)}
-          className={styles.tabs}
-        >
-          {visible.map((item) => (
-            <Tabs.TabPane key={item.key} itemKey={item.key} tab={item.label}>
-              {item.key === "account" ? <AccountTab /> : null}
-              {item.key === "appearance" ? <AppearanceTab /> : null}
-              {item.key === "storage" ? <StorageTab /> : null}
-              {item.key === "devices" ? <DevicesTab /> : null}
-              {item.key === "users" ? <UsersTab /> : null}
-            </Tabs.TabPane>
-          ))}
-        </Tabs>
+        <div className={styles.settingsLayout}>
+          <nav className={styles.settingsNav} aria-label="设置分类">
+            <div className={styles.navLabel}>偏好设置</div>
+            {visible.slice(0, 2).map((item) => <button type="button" key={item.key} className={styles.navItem} data-active={active === item.key} onClick={() => navigate(`/settings/${item.key}`)}>{item.label}</button>)}
+            <div className={styles.navLabel}>云端与安全</div>
+            {visible.slice(2).map((item) => <button type="button" key={item.key} className={styles.navItem} data-active={active === item.key} onClick={() => navigate(`/settings/${item.key}`)}>{item.label}</button>)}
+          </nav>
+          <div className={styles.settingsContent}>
+            <div className={styles.contentHeading}><h2>{TABS.find((item) => item.key === active)?.label}</h2><p>{active === "account" ? "账号资料和登录安全" : active === "appearance" ? "调整界面显示与浏览偏好" : active === "storage" ? "服务器容量和备份状态" : active === "devices" ? "管理连接到 PrivateCloud 的设备" : "管理此私人云中的用户账号"}</p></div>
+            {active === "account" ? <AccountTab /> : null}
+            {active === "appearance" ? <AppearanceTab /> : null}
+            {active === "storage" ? <StorageTab /> : null}
+            {active === "devices" ? <DevicesTab /> : null}
+            {active === "users" ? <UsersTab /> : null}
+          </div>
+        </div>
       </div>
     </div>
   );

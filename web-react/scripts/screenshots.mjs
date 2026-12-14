@@ -134,6 +134,14 @@ async function shot(name) {
   console.log("shot", name);
 }
 
+async function waitForPhotoPreview() {
+  await page.waitForFunction(
+    () => [...document.querySelectorAll("[data-photo-tile] img")].some((image) => image.complete && image.naturalWidth > 0),
+    undefined,
+    { timeout: 12000 },
+  ).catch(() => {});
+}
+
 try {
   await page.goto(BASE + "/");
   await page.waitForTimeout(600);
@@ -322,6 +330,26 @@ try {
   await page.waitForSelector("text=设计说明.md", { timeout: 15000 });
   await shot("03-files-list.png");
 
+  await page.keyboard.press("Meta+k");
+  await page.getByRole("textbox", { name: "搜索文件、照片、相册和命令" }).waitFor();
+  await shot("39-command-palette.png");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot("45-command-palette-mobile.png");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await shot("46-command-palette-tablet.png");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const commandInput = page.getByRole("textbox", { name: "搜索文件、照片、相册和命令" });
+  await commandInput.fill("外观");
+  await shot("40-command-search.png");
+  await commandInput.press("ArrowDown");
+  await commandInput.press("ArrowUp");
+  await commandInput.press("Enter");
+  await page.waitForURL("**/settings/appearance");
+  await page.waitForTimeout(300);
+  await shot("41-settings-appearance-command.png");
+  await page.goto(BASE + "/files");
+  await page.waitForSelector("text=设计说明.md", { timeout: 15000 });
+
   await page.getByLabel("网格视图").click();
   await page.waitForTimeout(500);
   await shot("04-files-grid.png");
@@ -341,6 +369,7 @@ try {
 
   await page.goto(BASE + "/photos");
   await page.waitForTimeout(900);
+  await waitForPhotoPreview();
   await shot("09-photos.png");
 
   await page.locator('[data-photo-tile]').first().click();
@@ -416,7 +445,11 @@ try {
   await shot("07-files-dark.png");
   await page.goto(BASE + "/photos");
   await page.waitForTimeout(900);
+  await waitForPhotoPreview();
   await shot("13-photos-dark.png");
+  await page.goto(BASE + "/settings/account");
+  await page.waitForTimeout(500);
+  await shot("42-settings-account-dark.png");
 
   await page.evaluate(() => {
     const raw = localStorage.getItem("pc.prefs");
@@ -430,7 +463,11 @@ try {
   await shot("08-files-mobile.png");
   await page.goto(BASE + "/photos");
   await page.waitForTimeout(900);
+  await waitForPhotoPreview();
   await shot("14-photos-mobile.png");
+  await page.goto(BASE + "/settings/account");
+  await page.waitForTimeout(500);
+  await shot("43-settings-mobile.png");
 
   // 回收站与设置：最后做破坏性准备，避免影响前面的文件与照片截图。
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -466,7 +503,7 @@ try {
 
   await page.goto(BASE + "/search");
   await page.waitForTimeout(500);
-  await page.getByRole("textbox", { name: "搜索文件和照片" }).fill("设计");
+  await page.getByRole("textbox", { name: "搜索文件、照片与相册" }).fill("设计");
   await page.waitForTimeout(900);
   await shot("25-search-files.png");
   await page.getByRole("checkbox", { name: /选择 设计说明/ }).click();
@@ -474,7 +511,7 @@ try {
   await shot("38-search-files-selected.png");
   await page.getByRole("checkbox", { name: /选择 设计说明/ }).click();
   await page.getByRole("tab", { name: /照片/ }).click();
-  await page.getByRole("textbox", { name: "搜索文件和照片" }).fill("封面");
+  await page.getByRole("textbox", { name: "搜索文件、照片与相册" }).fill("封面");
   await page.waitForTimeout(3200);
   await shot("26-search-photos.png");
   await page.getByRole("button", { name: "选择", exact: true }).click();
@@ -522,6 +559,9 @@ try {
   await page.goto(BASE + "/albums");
   await page.waitForTimeout(800);
   await shot("30-tablet-albums.png");
+  await page.goto(BASE + "/settings/account");
+  await page.waitForTimeout(500);
+  await shot("44-settings-tablet.png");
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(BASE + "/files");

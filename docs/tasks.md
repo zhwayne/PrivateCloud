@@ -2,7 +2,7 @@
 
 ## 2026-12-13 · Web React 商业级重构（进行中）
 
-依据[重构任务书](web-react-rebuild.md)，设计见 [Web 设计系统](web-react-design.md)，证据与未验项见[阶段记录](reviews/web-react-rebuild/README.md)。工程统一在 `web-react/`，旧 Vue 已删除，回退依赖镜像与 Git 历史。
+依据[重构任务书](web-react-rebuild.md)，设计见 [Web 设计系统](web-react-design.md)，证据与未验项见[阶段记录](reviews/web-react-rebuild/README.md)。工程统一在 `web-react/`，旧 Vue 已删除，回退依赖镜像与 Git 历史。当前视觉方向按 Raycast 主参考、Linear 辅助参考推进，首批代表页面截图见 [Raycast Inspired 走查](quality-review/web-react/raycast-rebuild/README.md)。
 
 |编号|阶段|目标|验收|状态|
 |---|---|---|---|---|
@@ -13,6 +13,7 @@
 |WR5|4|相册、搜索、设置与账户、文件预览补齐|逐页截图与回归|框选、拖拽、改序、PDF、最近访问与搜索续页完成|
 |WR6|5|万/五万/十万项性能、无障碍、异常恢复|性能记录与视觉复审|十万项、冷浏览器缓存、20/60 秒浸泡、60/300 张不同原件与 6,213 节点目录通过；60 秒浸泡堆随分页增长，未判定泄漏；axe 无 serious/critical；真实十万原件、视频与服务端冷启动未验|
 |WR7|6|切换部署、清理 Vue、更新规范与文档|本机部署核验与 iPhone 兼容复测|部署切换、核验、Vue 清理与 iPhone 模拟器回归完成；真机未验|
+|WR8|7|Raycast Inspired 视觉语言与高效交互|核心页面真实截图、深浅/响应式、键盘和搜索场景|第一轮完成：外框、文件、图库、设置、命令面板、相册搜索已实现；按所选资源提供的上下文动作与全量回归继续|
 
 服务端本轮补充：前端历史路由 `index.html` 回退（未知 API 仍 JSON 404）、回收站照片导出拒绝，均有 Go 用例。网络环境未能接入 Semi 官方 MCP/Skills 与 reicon MCP，已在审计记录中注明。
 

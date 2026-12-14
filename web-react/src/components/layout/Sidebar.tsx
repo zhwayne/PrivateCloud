@@ -18,6 +18,7 @@ import { queryKeys } from "@/app/queryKeys";
 import { usePrefs, type ThemeMode } from "@/stores/prefs";
 import { useLogout, useSession } from "@/features/auth/session";
 import { navGroups } from "./nav";
+import { CloudMark } from "./CloudMark";
 import { useTransfers } from "@/stores/transfers";
 import styles from "./Sidebar.module.css";
 
@@ -155,7 +156,7 @@ export function Sidebar({ open, onClose }: Props) {
       >
         <div className={styles.brandRow}>
           <div className={styles.brand}>
-            <span className={styles.mark} aria-hidden />
+            <span className={styles.mark} aria-hidden><CloudMark /></span>
             <span className={styles.name}>PrivateCloud</span>
           </div>
           <button

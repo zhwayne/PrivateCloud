@@ -30,8 +30,11 @@
 ## Web 开发
 
 - 2026-12-13 用户确认 Web 端商业级重构。核心技术体系固定为 React + TypeScript strict + Vite + Semi Design，按 [任务书](docs/web-react-rebuild.md) 重新设计产品，不以旧 UI 兼容或代码复用率为目标。Web 工程统一在 `web-react/`，旧 Vue 已在切换部署后删除；回退依赖镜像标签与 Git 历史。
-- 设计令牌与信息架构见 [Web 设计系统](docs/web-react-design.md)。颜色、圆角、间距、阴影只能来自 `tokens.css` 与 Semi 语义变量，禁止在组件里散落颜色值；新增表面令牌时同时提供深浅两套。
+- 2026-12-14 用户确认新视觉方向：Raycast 桌面应用为主要参考，Linear 为辅助参考，夸克网盘、百度网盘、Google Photos 参考业务效率。见[Web 设计系统](docs/web-react-design.md)。只转化色彩层级、信息密度、命令搜索和上下文效率，不复制品牌窗口或把业务页做成启动器。
+- 设计令牌与信息架构见 [Web 设计系统](docs/web-react-design.md)。颜色、圆角、间距、阴影只能来自 `tokens.css` 与 Semi 语义变量，禁止在组件里散落颜色值；新增表面令牌时同时提供深浅两套。页面以细微中性表面、低对比导航、清晰文字层级组织内容，强调色克制使用，禁止为装饰堆叠卡片、渐变或阴影。
 - 先查 Semi 官方文档再写组件。Layout、Button、Input、Modal、SideSheet、Dropdown、Tree、Table、DatePicker、Toast、Skeleton、Empty 等一律复用 Semi，不自建同类基础控件，也不为还原旧版大量覆盖样式。自研只允许业务组合组件，并在审查记录里写明 Semi 的缺口。
+- 图标保持单一线性视觉重量；优先检索 Semi Icons 与 Reicon MCP，核验名称、样式和许可证后再集成。当前品牌云标来自 Reicon `cloud / Outline`，许可与来源记在图标组件及视觉复审中。
+- 全局 `⌘/Ctrl + K` 命令面板应支持页面/设置跳转、最近位置、键盘上下选择和 Enter 执行；关键词可跳入文件与照片统一搜索。命令面板补充导航，不替代文件、照片和相册的业务操作界面。设置使用分类导航和语义设置行，密码修改等低频编辑按需打开独立 Dialog。
 - React 19 入口必须最先导入 `@douyinfe/semi-ui/react19-adapter`；应用样式覆盖放在 Semi 组件样式之后。主题写入 `body[theme-mode=dark|light]`，日期与内置文案通过 `LocaleProvider` 使用 `zh_CN`。官方 MCP/Skills 不可用时如实记录，不假装调用。
 - 照片等大规模选择必须用服务端声明式选择 `{all, plus, minus}` 与 `snapshot`，不得退化为已加载 ID 集合，不得逐项请求模拟批量。文件列表暂按已加载项选择时，界面必须明确标注。全选、框选、Shift 连选、Esc、快捷键在弹窗打开时不得穿透。
 - 加载、空、错误、部分成功、网络中断、登录失效、412 范围变化必须分别呈现，读取失败不得显示成空库。图片预览收到 202 时按生成中重试，不上报虚假进度。可逆操作用轻量反馈，永久删除与清空回收站必须展示数量与不可逆风险。

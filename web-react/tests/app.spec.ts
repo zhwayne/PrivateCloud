@@ -4,6 +4,59 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { enter, photoCount, PNG } from "./support";
 
+test("命令面板：快捷键、键盘导航、设置跳转与全局搜索", async ({ page }) => {
+  await enter(page);
+  await expect(page.getByRole("button", { name: "搜索 ⌘K" })).toBeVisible();
+  await page.getByRole("button", { name: "新建文件夹" }).click();
+  await page.getByLabel("名称").fill(`命令选择-${Date.now().toString(36)}`);
+  await page.getByRole("button", { name: "创建" }).click();
+  await expect(page.getByRole("button", { name: /命令选择-.*文件夹/ })).toBeVisible();
+
+  await page.keyboard.press("Meta+k");
+  const input = page.getByRole("textbox", { name: "搜索文件、照片、相册和命令" });
+  await expect(input).toBeFocused();
+  await expect(page.getByRole("option", { name: /全选已加载文件/ })).toBeVisible();
+  await input.press("Enter");
+  await expect(page.getByText(/已选 \d+ 项/)).toBeVisible();
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("option", { name: /清除文件选择/ })).toBeVisible();
+  await input.press("ArrowDown");
+  await input.press("Enter");
+  await expect(page.getByText(/已选 \d+ 项/)).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await expect(input).toBeFocused();
+  await expect(page.getByText(/(快速跳转|最近使用)/, { exact: false })).toBeVisible();
+
+  await input.fill("外观");
+  await expect(page.getByRole("option", { name: /外观设置/ })).toBeVisible();
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  await expect(page.getByRole("heading", { name: "外观" })).toBeVisible();
+
+  await page.keyboard.press("Control+k");
+  await input.fill("测试照片");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=%E6%B5%8B%E8%AF%95%E7%85%A7%E7%89%87$/);
+  await expect(page.getByRole("textbox", { name: "搜索文件、照片与相册" })).toHaveValue("测试照片");
+
+  await page.keyboard.press("Control+k");
+  await input.fill("旅行");
+  await input.press("ArrowDown");
+  await input.press("ArrowDown");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=%E6%97%85%E8%A1%8C&type=albums$/);
+  await expect(page.getByRole("tab", { name: "相册" })).toHaveAttribute("aria-selected", "true");
+
+  await page.keyboard.press("Control+k");
+  await input.fill("照片时间轴");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/\/photos$/);
+  await page.keyboard.press("Control+k");
+  await expect(page.getByRole("option", { name: /进入照片选择模式/ })).toBeVisible();
+  await input.press("Enter");
+  await expect(page.getByRole("button", { name: "取消选择" })).toBeVisible();
+});
+
 test("文件：新建、重命名、移入回收站", async ({ page }) => {
   await enter(page);
   const suffix = Date.now().toString(36);
@@ -337,11 +390,13 @@ test("断网提示与恢复", async ({ page, context }) => {
 test("全局搜索与深浅色切换", async ({ page }) => {
   await enter(page);
   await page.keyboard.press("Meta+k");
-  await page.waitForURL("**/search");
-  const input = page.getByRole("textbox", { name: "搜索文件和照片" });
-  await expect(input).toBeFocused();
-  await input.fill("设计");
-  await expect(page).toHaveURL(/q=/);
+  const commandInput = page.getByRole("textbox", { name: "搜索文件、照片、相册和命令" });
+  await expect(commandInput).toBeFocused();
+  await commandInput.fill("设计");
+  await commandInput.press("Enter");
+  const input = page.getByRole("textbox", { name: "搜索文件、照片与相册" });
+  await expect(page).toHaveURL(/\/search\?q=/);
+  await expect(input).toHaveValue("设计");
 
   await page.getByTestId("account-menu").click();
   await page.getByRole("menuitem", { name: "深色" }).click();

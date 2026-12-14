@@ -17,7 +17,7 @@ test("搜索结果批量选择与移到回收站", async ({ page }) => {
   }
 
   await page.goto("/search");
-  await page.getByLabel("搜索文件和照片").fill(prefix);
+  await page.getByLabel("搜索文件、照片与相册").fill(prefix);
   const boxes = page.getByRole("checkbox", { name: /选择 搜索批量/ });
   await expect(boxes).toHaveCount(2, { timeout: 15_000 });
   await boxes.nth(0).click();
@@ -48,7 +48,7 @@ test("照片搜索结果接入服务端选择", async ({ page }) => {
     .poll(() => photoCount(page), { timeout: 30_000 })
     .toBe(before + 1);
   await page.goto("/search");
-  await page.getByLabel("搜索文件和照片").fill(`搜索照片-${suffix}`);
+  await page.getByLabel("搜索文件、照片与相册").fill(`搜索照片-${suffix}`);
   await page.getByRole("tab", { name: /照片/ }).click();
   const tile = page.locator("[data-photo-tile]").first();
   await expect(tile).toBeVisible({ timeout: 20_000 });
