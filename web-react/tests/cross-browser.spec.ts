@@ -8,11 +8,14 @@ test("核心浏览、预览、主题与搜索在非 Chromium 引擎可用", asyn
   const name = `跨浏览器-${suffix}.txt`;
 
   await page.goto("/files");
-  await page.locator('input[type="file"]').first().setInputFiles({
-    name,
-    mimeType: "text/plain",
-    buffer: Buffer.from("跨浏览器预览内容\n".repeat(30)),
-  });
+  await page
+    .locator('#main-content input[type="file"]')
+    .first()
+    .setInputFiles({
+      name,
+      mimeType: "text/plain",
+      buffer: Buffer.from("跨浏览器预览内容\n".repeat(30)),
+    });
   const row = page.locator("[data-row-index]").filter({ hasText: name });
   await expect(row).toBeVisible({ timeout: 30_000 });
   await row.dblclick();
@@ -41,7 +44,7 @@ test("核心浏览、预览、主题与搜索在非 Chromium 引擎可用", asyn
   await expect(page.getByRole("menuitem", { name: "深色" })).toHaveCount(0);
 
   await page.goto("/search");
-  await page.getByLabel("搜索文件、照片与相册").fill(name);
+  await page.getByRole("textbox", { name: "搜索文件、照片与相册" }).fill(name);
   await expect(page.getByText(name, { exact: true })).toBeVisible({
     timeout: 15_000,
   });
@@ -50,6 +53,10 @@ test("核心浏览、预览、主题与搜索在非 Chromium 引擎可用", asyn
   });
 });
 
-function browserName(page: { context: () => { browser: () => { browserType: () => { name: () => string } } | null } }) {
+function browserName(page: {
+  context: () => {
+    browser: () => { browserType: () => { name: () => string } } | null;
+  };
+}) {
   return page.context().browser()?.browserType().name() ?? "unknown";
 }

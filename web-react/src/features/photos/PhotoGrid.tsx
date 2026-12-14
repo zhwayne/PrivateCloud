@@ -11,7 +11,7 @@ import { assetPreviewUrl } from "@/api/photos";
 import { formatDayHeading } from "@/lib/date";
 import styles from "./PhotoGrid.module.css";
 
-const GAP = 4;
+const GAP = 6;
 const PADDING = 16;
 const HEADER = 54;
 
@@ -249,6 +249,7 @@ export function PhotoGrid({
   const draggingRef = useRef<string | null>(null);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [overId, setOverId] = useState<string | null>(null);
+  const [keyboardTarget, setKeyboardTarget] = useState<string | null>(null);
   const [focusId, setFocusId] = useState<string | null>(null);
   const groups = useMemo(
     () => groupAssets(assets, grouping),
@@ -289,7 +290,8 @@ export function PhotoGrid({
         count: number;
         from: number;
         to: number;
-        unknown: Asset[];
+        undated: boolean;
+        assets: Asset[];
       }
     | { type: "tiles"; key: string; assets: Asset[] };
 
@@ -313,7 +315,8 @@ export function PhotoGrid({
           count: group.assets.length,
           from,
           to: from + 86_400,
-          unknown: group.key === "unknown" ? group.assets : [],
+          undated: group.key === "unknown",
+          assets: group.assets,
         });
       }
       for (let start = 0; start < group.assets.length; start += columns) {
@@ -340,11 +343,12 @@ export function PhotoGrid({
   }, [columns, tile, virtualizer]);
 
   const items = virtualizer.getVirtualItems();
-  const first = items[0];
+  // 虚拟列表包含视口上方的预加载行，日期跟随真正可见的首行。
+  const first = items.find((row) => row.end > (virtualizer.scrollOffset ?? 0));
   const last = items[items.length - 1];
 
   const activeKey = useMemo(() => {
-    if (!first) return null;
+    if (!first || rows[first.index]?.type === "header") return null;
     for (let index = first.index; index >= 0; index--) {
       const row = rows[index];
       if (row?.type === "header") return row.key.slice(2);
@@ -361,20 +365,19 @@ export function PhotoGrid({
     if (last && last.index >= rows.length - 3) onLoadMore();
   }, [hasMore, last?.index, rows.length, onLoadMore]);
 
-  // 方向键在照片之间移动焦点；Tab 只保留一个入口，避免大量照片成为 Tab 停靠点。
+  // 仅方向键请求允许滚动。分页追加会重建 rows，不能把视口拉回上一次点击的位置。
   useEffect(() => {
-    if (!focusId) return;
-    const rowIndex = rows.findIndex(
-      (row) => row.type === "tiles" && row.assets.some((asset) => asset.id === focusId),
+    if (!keyboardTarget) return;
+    const tile = scrollRef.current?.querySelector<HTMLElement>(
+      `[data-selectable-id="${CSS.escape(keyboardTarget)}"]`,
     );
-    if (rowIndex >= 0) virtualizer.scrollToIndex(rowIndex, { align: "auto" });
-    const timer = setTimeout(() => {
-      document
-        .querySelector<HTMLElement>(`[data-selectable-id="${focusId}"]`)
-        ?.focus();
-    }, 40);
-    return () => clearTimeout(timer);
-  }, [focusId, rows, virtualizer]);
+    if (tile) {
+      tile.focus({ preventScroll: true });
+      setKeyboardTarget(null);
+    } else if (!assets.some((asset) => asset.id === keyboardTarget)) {
+      setKeyboardTarget(null);
+    }
+  }, [keyboardTarget, items, assets, scrollRef]);
 
   const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const target = (event.target as HTMLElement).closest<HTMLElement>(
@@ -397,7 +400,13 @@ export function PhotoGrid({
     event.preventDefault();
     const bounded = Math.max(0, Math.min(assets.length - 1, next));
     const asset = assets[bounded];
-    if (asset) setFocusId(asset.id);
+    if (!asset) return;
+    const rowIndex = rows.findIndex(
+      (row) => row.type === "tiles" && row.assets.includes(asset),
+    );
+    if (rowIndex < 0) return;
+    virtualizer.scrollToIndex(rowIndex, { align: "auto" });
+    setKeyboardTarget(asset.id);
   };
 
   if (width === 0) return <div className={styles.measure} />;
@@ -420,9 +429,7 @@ export function PhotoGrid({
         const row = rows[virtualRow.index];
         if (!row) return null;
         if (row.type === "header") {
-          const allSelected =
-            row.unknown.length === 0 ||
-            row.unknown.every((asset) => isSelected(asset));
+          const allSelected = row.assets.every((asset) => isSelected(asset));
           return (
             <div
               key={row.key}
@@ -435,8 +442,8 @@ export function PhotoGrid({
                 type="button"
                 className={styles.groupSelect}
                 onClick={() =>
-                  row.unknown.length > 0
-                    ? onSelectDayAssets(row.unknown, !allSelected)
+                  row.undated
+                    ? onSelectDayAssets(row.assets, !allSelected)
                     : onSelectDay(row.from, row.to, !allSelected)
                 }
               >

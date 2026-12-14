@@ -10,7 +10,7 @@
 .sm {
   width: 20px;
   height: 20px;
-  font-size: 15px;
+  font-size: 18px;
 }
 
 .md {
@@ -26,53 +26,23 @@
 }
 
 .folder {
-  color: #5b8def;
+  color: var(--pc-folder);
 }
-
 .image {
-  color: #2f9e6e;
+  color: var(--pc-success);
 }
-
 .video {
-  color: #8a5cf6;
+  color: var(--pc-accent-text);
 }
-
 .audio {
-  color: #d97706;
+  color: var(--pc-warning);
 }
-
 .doc {
-  color: #3d74f5;
+  color: var(--pc-accent-text);
 }
-
 .archive {
-  color: #b07d3a;
+  color: var(--pc-folder);
 }
-
 .file {
   color: var(--pc-text-3);
-}
-
-body[theme-mode="dark"] .folder {
-  color: #7fa4ff;
-}
-
-body[theme-mode="dark"] .image {
-  color: #56c596;
-}
-
-body[theme-mode="dark"] .video {
-  color: #ac8bff;
-}
-
-body[theme-mode="dark"] .audio {
-  color: #f0b45e;
-}
-
-body[theme-mode="dark"] .doc {
-  color: #7aa2ff;
-}
-
-body[theme-mode="dark"] .archive {
-  color: #d3a76b;
 }

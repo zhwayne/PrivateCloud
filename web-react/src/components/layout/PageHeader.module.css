@@ -3,9 +3,7 @@
   top: 0;
   z-index: 20;
   flex: none;
-  border-bottom: 1px solid var(--pc-line);
-  background: var(--pc-toolbar);
-  backdrop-filter: saturate(180%) blur(18px);
+  padding-bottom: var(--pc-space);
 }
 
 .row {
@@ -13,7 +11,7 @@
   min-height: var(--pc-header-height);
   align-items: center;
   gap: 12px;
-  padding: 0 16px 0 20px;
+  padding: 0 var(--pc-space);
 }
 
 .left {
@@ -46,7 +44,7 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  margin-left: -8px;
+  flex: none;
   border-radius: var(--pc-radius-sm);
   color: var(--pc-text-2);
   font-size: 18px;
@@ -59,7 +57,7 @@
 
 @media (max-width: 900px) {
   .row {
-    padding: 0 12px;
+    padding: 0;
   }
 
   .menuButton {
@@ -68,6 +66,38 @@
 
   .toolbar {
     overflow-x: auto;
-    padding: 0 12px;
+    padding: 0;
+  }
+}
+.actions :global(.semi-button) {
+  border-radius: var(--pc-pill);
+}
+.actions {
+  max-width: 76%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 4px;
+}
+.actions :global(.semi-button-borderless) {
+  background: var(--pc-raised);
+}
+.actions :global(.semi-button-borderless:hover) {
+  background: var(--pc-active);
+}
+@media (max-width: 600px) {
+  .row {
+    flex-wrap: wrap;
+    gap: var(--pc-space);
+  }
+  .left {
+    min-width: 0;
+  }
+  .actions:has(> div) {
+    flex-basis: 100%;
+    max-width: 100%;
+    padding: 4px 0;
+  }
+  .actions:has(> div) > div {
+    gap: var(--pc-space);
   }
 }

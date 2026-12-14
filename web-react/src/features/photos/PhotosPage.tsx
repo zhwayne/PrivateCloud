@@ -47,7 +47,7 @@ import { PhotoViewer } from "./PhotoViewer";
 import { FilterSheet, type PhotoFilters } from "./FilterSheet";
 import { DateJumpDialog } from "./DateJumpDialog";
 import { AlbumPickerDialog } from "./AlbumPickerDialog";
-import { resetSelectionAnchor, usePhotoSelection } from "./usePhotoSelection";
+import { usePhotoSelection } from "./usePhotoSelection";
 import styles from "./PhotosPage.module.css";
 
 export type PhotoMode = "library" | "favorites" | "archive" | "hidden" | "trash";
@@ -187,7 +187,6 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
     setFilters({});
     setSeek("");
     setViewerIndex(null);
-    resetSelectionAnchor();
   }, [mode]);
 
   useEffect(() => {
@@ -229,29 +228,8 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
     }
   };
 
-  const confirmTrashSelection = () => {
-    const count = selection.count;
-    Modal.confirm({
-      title: `将${count ? ` ${count} ` : "所选"}项照片移到回收站？`,
-      content: "照片会从时间轴和相册视图中隐藏，可以随时恢复。",
-      okText: "移到回收站",
-      cancelText: "取消",
-      okButtonProps: { type: "danger" },
-      onOk: () => act("trash", undefined, "已移到回收站"),
-    });
-  };
-
-  const confirmPurgeSelection = () => {
-    const count = selection.count;
-    Modal.confirm({
-      title: `永久删除${count ? ` ${count} ` : "所选"}项照片？`,
-      content: "全部版本和原件引用都会被清除，无法恢复。",
-      okText: "永久删除",
-      cancelText: "取消",
-      okButtonProps: { type: "danger" },
-      onOk: () => act("purge", undefined, "已永久删除"),
-    });
-  };
+  const confirmTrashSelection = () => void selection.confirmRemoval();
+  const confirmPurgeSelection = () => void selection.confirmRemoval("purge");
 
   const restoreAll = async () => {
     try {
@@ -267,7 +245,7 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
         cancelText: "取消",
         onOk: async () => {
           try {
-            const result = await selection.executeAll("restore");
+            const result = await selection.executeAll("restore", total);
             Toast.success(`已恢复 ${result.count} 项`);
           } catch (error) {
             Toast.error(describe(error));
@@ -294,7 +272,7 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
         okButtonProps: { type: "danger" },
         onOk: async () => {
           try {
-            const result = await selection.executeAll("purge");
+            const result = await selection.executeAll("purge", total);
             Toast.success(`已永久删除 ${result.count} 项`);
           } catch (error) {
             Toast.error(describe(error));
@@ -614,7 +592,7 @@ export function PhotosPage({ mode }: { mode: PhotoMode }) {
           ) : (
             <div className={styles.titleBlock}>
               <h1 className={styles.title}>{title}</h1>
-              {activeGroup ? (
+              {activeGroup && activeGroup !== "unknown" ? (
                 <span className={styles.subtitle}>
                   {formatDayHeading(activeGroup)}
                 </span>

@@ -64,8 +64,13 @@ export function CommandPalette() {
         setOpen((value) => !value);
       }
     };
+    const show = () => setOpen(true);
+    window.addEventListener("privatecloud:commands", show);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("privatecloud:commands", show);
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { CloudMark } from "@/components/layout/CloudMark";
 import { useState } from "react";
 import { Button, Input } from "@douyinfe/semi-ui";
 import { IconLock, IconUser } from "@douyinfe/semi-icons";
@@ -32,7 +33,7 @@ export function LoginPage() {
     <div className={styles.page}>
       <div className={styles.panel}>
         <div className={styles.brand}>
-          <span className={styles.mark} aria-hidden />
+          <span className={styles.mark} aria-hidden><CloudMark /></span>
           <span className={styles.brandName}>PrivateCloud</span>
         </div>
         <h1 className={styles.title}>登录</h1>

@@ -13,11 +13,7 @@ import {
   Switch,
   Toast,
 } from "@douyinfe/semi-ui";
-import {
-  IconExit,
-  IconRefresh,
-  IconUserAdd,
-} from "@douyinfe/semi-icons";
+import { IconExit, IconRefresh, IconUserAdd } from "@douyinfe/semi-icons";
 import { describe } from "@/api/client";
 import * as accounts from "@/api/accounts";
 import type { BackupState, ScanState, UserRow } from "@/api/types";
@@ -104,17 +100,18 @@ function AccountTab() {
   return (
     <div className={styles.panel}>
       <section className={styles.section}>
-        <h2 className={styles.sectionTitle}>当前账号</h2>
-        <dl className={styles.metaList}>
-          <div>
-            <dt>用户名</dt>
-            <dd>{session?.username ?? "—"}</dd>
+        <div className={styles.identity}>
+          <span aria-hidden className={styles.initial}>
+            {session?.username.slice(0, 1)}
+          </span>
+          <div className={styles.rowMain}>
+            <span className={styles.rowSub}>当前账号</span>
+            <strong>{session?.username ?? "—"}</strong>
           </div>
-          <div>
-            <dt>角色</dt>
-            <dd>{session?.role === "admin" ? "管理员" : "成员"}</dd>
-          </div>
-        </dl>
+          <span className={styles.role}>
+            {session?.role === "admin" ? "管理员" : "成员"}
+          </span>
+        </div>
       </section>
 
       <section className={styles.section}>
@@ -122,22 +119,63 @@ function AccountTab() {
         <div className={styles.settingRow}>
           <div className={styles.rowMain}>
             <span className={styles.rowTitle}>登录密码</span>
-            <span className={styles.rowSub}>修改后需要在其他设备重新登录</span>
+            <span className={styles.rowSub}>修改后所有设备都需要重新登录</span>
           </div>
-          <Button size="small" onClick={() => setPasswordOpen(true)}>修改密码</Button>
+          <Button theme="solid" onClick={() => setPasswordOpen(true)}>
+            修改密码
+          </Button>
         </div>
         <Modal
           visible={passwordOpen}
           title="修改登录密码"
           onCancel={closePassword}
-          width={420}
-          footer={<div className={styles.modalFooter}><Button onClick={closePassword}>取消</Button><Button theme="solid" type="primary" loading={busy} disabled={!current || !next || !confirm} onClick={() => void submit()}>更新密码</Button></div>}
+          width="min(456px, 94vw)"
+          footer={
+            <div className={styles.modalFooter}>
+              <Button onClick={closePassword}>取消</Button>
+              <Button
+                theme="solid"
+                type="primary"
+                loading={busy}
+                disabled={!current || !next || !confirm}
+                onClick={() => void submit()}
+              >
+                更新密码
+              </Button>
+            </div>
+          }
         >
-          <p className={styles.sectionHint}>此操作会退出本账号在所有浏览器和设备上的会话。</p>
+          <p className={styles.sectionHint}>
+            此操作会退出本账号在所有浏览器和设备上的会话。
+          </p>
           <div className={styles.form}>
-            <Field label="当前密码"><Input mode="password" aria-label="当前密码" value={current} autoComplete="current-password" onChange={setCurrent} /></Field>
-            <Field label="新密码" hint="12–256 个字符，不能全部是空格。"><Input mode="password" aria-label="新密码" value={next} autoComplete="new-password" onChange={setNext} /></Field>
-            <Field label="确认新密码"><Input mode="password" aria-label="确认新密码" value={confirm} autoComplete="new-password" onChange={setConfirm} /></Field>
+            <Field label="当前密码">
+              <Input
+                mode="password"
+                aria-label="当前密码"
+                value={current}
+                autoComplete="current-password"
+                onChange={setCurrent}
+              />
+            </Field>
+            <Field label="新密码" hint="12–256 个字符，不能全部是空格。">
+              <Input
+                mode="password"
+                aria-label="新密码"
+                value={next}
+                autoComplete="new-password"
+                onChange={setNext}
+              />
+            </Field>
+            <Field label="确认新密码">
+              <Input
+                mode="password"
+                aria-label="确认新密码"
+                value={confirm}
+                autoComplete="new-password"
+                onChange={setConfirm}
+              />
+            </Field>
             {error ? <p className={styles.error}>{error}</p> : null}
           </div>
         </Modal>
@@ -145,8 +183,13 @@ function AccountTab() {
 
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>会话</h2>
-        <div>
+        <div className={styles.settingRow}>
+          <div className={styles.rowMain}>
+            <span className={styles.rowTitle}>当前浏览器</span>
+            <span className={styles.rowSub}>退出后需重新登录</span>
+          </div>
           <Button
+            theme="borderless"
             icon={<IconExit aria-hidden />}
             onClick={() => logout.mutate(undefined, { onSettled: reset })}
           >
@@ -172,7 +215,9 @@ function AppearanceTab() {
     <div className={styles.panel}>
       <section className={styles.section}>
         <h2 className={styles.sectionTitle}>主题</h2>
-        <p className={styles.sectionHint}>跟随系统时会随 macOS 或 Windows 的深浅模式切换。</p>
+        <p className={styles.sectionHint}>
+          跟随系统时会随 macOS 或 Windows 的深浅模式切换。
+        </p>
         <RadioGroup
           type="button"
           value={theme}
@@ -324,7 +369,9 @@ function StorageTab() {
         {session?.role === "admin" ? (
           <BackupCard backup={data.backup} />
         ) : (
-          <p className={styles.muted}>仅管理员可以查看服务器的独立副本校验记录。</p>
+          <p className={styles.muted}>
+            仅管理员可以查看服务器的独立副本校验记录。
+          </p>
         )}
       </section>
 
@@ -352,7 +399,11 @@ function DevicesTab() {
   }
   if (devices.isError) {
     return (
-      <Banner type="danger" description={describe(devices.error)} closeIcon={null} />
+      <Banner
+        type="danger"
+        description={describe(devices.error)}
+        closeIcon={null}
+      />
     );
   }
   const items = devices.data.items;
@@ -362,13 +413,18 @@ function DevicesTab() {
         设备使用独立令牌访问备份接口。撤销后设备需要重新登录才能继续同步。
       </p>
       {items.length === 0 ? (
-        <Empty title="还没有登记设备" description="iPhone 首次登录时会出现在这里。" />
+        <Empty
+          title="还没有登记设备"
+          description="iPhone 首次登录时会出现在这里。"
+        />
       ) : (
         <div className={styles.rows}>
           {items.map((device) => (
             <div key={device.device_id} className={styles.row}>
               <div className={styles.rowMain}>
-                <span className={styles.rowTitle}>{device.label || "未命名设备"}</span>
+                <span className={styles.rowTitle}>
+                  {device.label || "未命名设备"}
+                </span>
                 <span className={styles.rowSub}>{device.device_id}</span>
               </div>
               <Button
@@ -377,7 +433,8 @@ function DevicesTab() {
                 onClick={() => {
                   Modal.confirm({
                     title: `撤销「${device.label || "该设备"}」？`,
-                    content: "该设备的下一次请求会被拒绝，需要重新登录并分配新的来源。",
+                    content:
+                      "该设备的下一次请求会被拒绝，需要重新登录并分配新的来源。",
                     okText: "撤销",
                     okButtonProps: { type: "danger" },
                     onOk: async () => {
@@ -385,7 +442,9 @@ function DevicesTab() {
                       try {
                         await accounts.revokeDevice(device.device_id);
                         Toast.success("已撤销");
-                        await client.invalidateQueries({ queryKey: queryKeys.devices });
+                        await client.invalidateQueries({
+                          queryKey: queryKeys.devices,
+                        });
                       } catch (cause) {
                         Toast.error(describe(cause));
                       } finally {
@@ -422,7 +481,13 @@ function UserRowView({
     setError("");
     try {
       await accounts.patchUser(user.id, body);
-      Toast.success(body.password ? "密码已重置" : body.enabled ? "账号已启用" : "账号已停用");
+      Toast.success(
+        body.password
+          ? "密码已重置"
+          : body.enabled
+            ? "账号已启用"
+            : "账号已停用",
+      );
       onChanged();
       setResetting(false);
       setPassword("");
@@ -438,9 +503,13 @@ function UserRowView({
       <div className={styles.rowMain}>
         <span className={styles.rowTitle}>
           {user.username}
-          {user.role === "admin" ? <span className={styles.badge}>管理员</span> : null}
+          {user.role === "admin" ? (
+            <span className={styles.badge}>管理员</span>
+          ) : null}
         </span>
-        <span className={styles.rowSub}>{user.enabled ? "已启用" : "已停用"}</span>
+        <span className={styles.rowSub}>
+          {user.enabled ? "已启用" : "已停用"}
+        </span>
       </div>
       <div className={styles.rowActions}>
         {user.role !== "admin" ? (
@@ -452,7 +521,11 @@ function UserRowView({
           />
         ) : null}
         {user.role !== "admin" ? (
-          <Button size="small" disabled={busy} onClick={() => setResetting(true)}>
+          <Button
+            size="small"
+            disabled={busy}
+            onClick={() => setResetting(true)}
+          >
             重置密码
           </Button>
         ) : null}
@@ -480,7 +553,10 @@ function UserRowView({
           </div>
         }
       >
-        <Field label="新密码" hint="12–256 个字符。重置会撤销该账号的全部会话。">
+        <Field
+          label="新密码"
+          hint="12–256 个字符。重置会撤销该账号的全部会话。"
+        >
           <Input
             mode="password"
             aria-label="新密码"
@@ -511,13 +587,21 @@ function UsersTab() {
   });
 
   if (session?.role !== "admin") {
-    return <Empty title="仅管理员可用" description="当前账号没有用户管理权限。" />;
+    return (
+      <Empty title="仅管理员可用" description="当前账号没有用户管理权限。" />
+    );
   }
   if (users.isPending) {
     return <Skeleton placeholder={<Skeleton.Paragraph rows={4} />} loading />;
   }
   if (users.isError) {
-    return <Banner type="danger" description={describe(users.error)} closeIcon={null} />;
+    return (
+      <Banner
+        type="danger"
+        description={describe(users.error)}
+        closeIcon={null}
+      />
+    );
   }
 
   const create = async () => {
@@ -552,7 +636,12 @@ function UsersTab() {
         <p className={styles.sectionHint}>
           账户由管理员分配，没有公开注册。新用户首次登录后可修改自己的密码。
         </p>
-        <Button icon={<IconUserAdd aria-hidden />} onClick={() => setCreating(true)}>添加用户</Button>
+        <Button
+          icon={<IconUserAdd aria-hidden />}
+          onClick={() => setCreating(true)}
+        >
+          添加用户
+        </Button>
       </section>
 
       <section className={styles.section}>
@@ -569,11 +658,50 @@ function UsersTab() {
           ))}
         </div>
       </section>
-      <Modal visible={creating} title="分配新用户" onCancel={() => { setCreating(false); setError(""); }} width={420} footer={<div className={styles.modalFooter}><Button onClick={() => setCreating(false)}>取消</Button><Button theme="solid" type="primary" loading={busy} disabled={!username.trim() || [...password].length < 12} onClick={() => void create()}>创建用户</Button></div>}>
-        <p className={styles.sectionHint}>账户由管理员分配，没有公开注册。初始密码至少 12 个字符。</p>
+      <Modal
+        visible={creating}
+        title="分配新用户"
+        onCancel={() => {
+          setCreating(false);
+          setError("");
+        }}
+        width="min(456px, 94vw)"
+        footer={
+          <div className={styles.modalFooter}>
+            <Button onClick={() => setCreating(false)}>取消</Button>
+            <Button
+              theme="solid"
+              type="primary"
+              loading={busy}
+              disabled={!username.trim() || [...password].length < 12}
+              onClick={() => void create()}
+            >
+              创建用户
+            </Button>
+          </div>
+        }
+      >
+        <p className={styles.sectionHint}>
+          账户由管理员分配，没有公开注册。初始密码至少 12 个字符。
+        </p>
         <div className={styles.form}>
-          <Field label="用户名"><Input value={username} aria-label="用户名" placeholder="用户名" onChange={setUsername} /></Field>
-          <Field label="初始密码"><Input mode="password" aria-label="初始密码" value={password} autoComplete="new-password" onChange={setPassword} /></Field>
+          <Field label="用户名">
+            <Input
+              value={username}
+              aria-label="用户名"
+              placeholder="用户名"
+              onChange={setUsername}
+            />
+          </Field>
+          <Field label="初始密码">
+            <Input
+              mode="password"
+              aria-label="初始密码"
+              value={password}
+              autoComplete="new-password"
+              onChange={setPassword}
+            />
+          </Field>
           {error ? <p className={styles.error}>{error}</p> : null}
         </div>
       </Modal>
@@ -585,7 +713,8 @@ export function SettingsPage() {
   const { tab } = useParams<{ tab?: string }>();
   const navigate = useNavigate();
   const session = useSession().data;
-  const active = (TABS.find((item) => item.key === tab)?.key ?? "account") as TabKey;
+  const active = (TABS.find((item) => item.key === tab)?.key ??
+    "account") as TabKey;
   const visible = TABS.filter(
     (item) => !item.adminOnly || session?.role === "admin",
   );
@@ -593,10 +722,10 @@ export function SettingsPage() {
   return (
     <div className={styles.page}>
       <PageHeader
+        className={styles.heading}
         left={
           <div className={styles.titleBlock}>
             <h1 className={styles.title}>设置</h1>
-            <span className={styles.subtitle}>账户、外观与服务器状态</span>
           </div>
         }
         actions={
@@ -613,12 +742,47 @@ export function SettingsPage() {
         <div className={styles.settingsLayout}>
           <nav className={styles.settingsNav} aria-label="设置分类">
             <div className={styles.navLabel}>偏好设置</div>
-            {visible.slice(0, 2).map((item) => <button type="button" key={item.key} className={styles.navItem} data-active={active === item.key} onClick={() => navigate(`/settings/${item.key}`)}>{item.label}</button>)}
+            {visible.slice(0, 2).map((item) => (
+              <button
+                type="button"
+                key={item.key}
+                className={styles.navItem}
+                aria-current={active === item.key ? "page" : undefined}
+                data-active={active === item.key}
+                onClick={() => navigate(`/settings/${item.key}`)}
+              >
+                {item.label}
+              </button>
+            ))}
             <div className={styles.navLabel}>云端与安全</div>
-            {visible.slice(2).map((item) => <button type="button" key={item.key} className={styles.navItem} data-active={active === item.key} onClick={() => navigate(`/settings/${item.key}`)}>{item.label}</button>)}
+            {visible.slice(2).map((item) => (
+              <button
+                type="button"
+                key={item.key}
+                className={styles.navItem}
+                aria-current={active === item.key ? "page" : undefined}
+                data-active={active === item.key}
+                onClick={() => navigate(`/settings/${item.key}`)}
+              >
+                {item.label}
+              </button>
+            ))}
           </nav>
           <div className={styles.settingsContent}>
-            <div className={styles.contentHeading}><h2>{TABS.find((item) => item.key === active)?.label}</h2><p>{active === "account" ? "账号资料和登录安全" : active === "appearance" ? "调整界面显示与浏览偏好" : active === "storage" ? "服务器容量和备份状态" : active === "devices" ? "管理连接到 PrivateCloud 的设备" : "管理此私人云中的用户账号"}</p></div>
+            <div className={styles.contentHeading}>
+              <h2>{TABS.find((item) => item.key === active)?.label}</h2>
+              <p>
+                {active === "account"
+                  ? "账号资料和登录安全"
+                  : active === "appearance"
+                    ? "调整界面显示与浏览偏好"
+                    : active === "storage"
+                      ? "服务器容量和备份状态"
+                      : active === "devices"
+                        ? "管理连接到 PrivateCloud 的设备"
+                        : "管理此私人云中的用户账号"}
+              </p>
+            </div>
             {active === "account" ? <AccountTab /> : null}
             {active === "appearance" ? <AppearanceTab /> : null}
             {active === "storage" ? <StorageTab /> : null}

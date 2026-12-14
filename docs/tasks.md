@@ -2,7 +2,7 @@
 
 ## 2026-12-13 · Web React 商业级重构（进行中）
 
-依据[重构任务书](web-react-rebuild.md)，设计见 [Web 设计系统](web-react-design.md)，证据与未验项见[阶段记录](reviews/web-react-rebuild/README.md)。工程统一在 `web-react/`，旧 Vue 已删除，回退依赖镜像与 Git 历史。当前视觉方向按 Raycast 主参考、Linear 辅助参考推进，首批代表页面截图见 [Raycast Inspired 走查](quality-review/web-react/raycast-rebuild/README.md)。
+依据[重构任务书](web-react-rebuild.md)，设计见 [Web 设计系统](web-react-design.md)，证据与未验项见[阶段记录](reviews/web-react-rebuild/README.md)。工程统一在 `web-react/`，旧 Vue 已删除，回退依赖镜像与 Git 历史。当前按 [Soft UI](quality-review/web-react/soft-ui/README.md) 复审，历史截图见 [Raycast Inspired 走查](quality-review/web-react/raycast-rebuild/README.md)。
 
 |编号|阶段|目标|验收|状态|
 |---|---|---|---|---|

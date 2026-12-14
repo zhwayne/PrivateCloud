@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   IconChevronLeft,
@@ -7,7 +7,8 @@ import {
   IconExit,
   IconMoon,
   IconSearch,
-  IconSetting,
+  IconCloudUploadStroked,
+  IconSettingStroked,
   IconSun,
   IconSunStroked,
 } from "@douyinfe/semi-icons";
@@ -110,12 +111,17 @@ function AccountMenu() {
   return (
     <Dropdown
       trigger="click"
-      position="topLeft"
+      position="bottomRight"
       visible={open}
       onVisibleChange={setOpen}
       render={menu}
     >
-      <button type="button" className={styles.account} data-testid="account-menu">
+      <button
+        type="button"
+        className={styles.account}
+        title="账户菜单"
+        data-testid="account-menu"
+      >
         <span className={styles.avatar} aria-hidden>
           {session.username.slice(0, 1) || "?"}
         </span>
@@ -138,34 +144,35 @@ type Props = {
 export function Sidebar({ open, onClose }: Props) {
   const collapsed = usePrefs((state) => state.sidebarCollapsed);
   const toggle = usePrefs((state) => state.toggleSidebar);
-  const navigate = useNavigate();
+  const [expanded, setExpanded] = useState(false);
+  const { pathname } = useLocation();
+  const settings = pathname.startsWith("/settings");
+  const compact = settings ? !expanded : collapsed;
   const activeTransfers = useTransfers(
-    (state) =>
-      state.tasks.filter((task) => task.phase !== "done").length,
+    (state) => state.tasks.filter((task) => task.phase !== "done").length,
   );
 
   return (
     <>
-      {open ? (
-        <div className={styles.backdrop} onClick={onClose} aria-hidden />
-      ) : null}
-      <aside
-        className={styles.sidebar}
-        data-collapsed={collapsed}
-        data-open={open}
-      >
+      <header className={styles.top}>
         <div className={styles.brandRow}>
           <div className={styles.brand}>
-            <span className={styles.mark} aria-hidden><CloudMark /></span>
+            <span className={styles.mark} aria-hidden>
+              <CloudMark />
+            </span>
             <span className={styles.name}>PrivateCloud</span>
           </div>
           <button
             type="button"
             className={styles.collapse}
-            onClick={toggle}
-            aria-label={collapsed ? "展开侧栏" : "收起侧栏"}
+            onClick={settings ? () => setExpanded(!expanded) : toggle}
+            aria-label={compact ? "展开侧栏" : "收起侧栏"}
           >
-            {collapsed ? <IconChevronRight aria-hidden /> : <IconChevronLeft aria-hidden />}
+            {compact ? (
+              <IconChevronRight aria-hidden />
+            ) : (
+              <IconChevronLeft aria-hidden />
+            )}
           </button>
         </div>
 
@@ -173,15 +180,40 @@ export function Sidebar({ open, onClose }: Props) {
           type="button"
           className={styles.search}
           onClick={() => {
-            navigate("/search");
+            window.dispatchEvent(new Event("privatecloud:commands"));
             onClose();
           }}
         >
           <IconSearch aria-hidden />
-          <span className={styles.searchLabel}>搜索</span>
+          <span className={styles.searchLabel}>
+            {pathname === "/search" ? "搜索命令与设置" : "搜索文件、照片与相册"}
+          </span>
           <kbd className={styles.kbd}>⌘K</kbd>
         </button>
 
+        <div className={styles.utilities}>
+          <NavLink
+            className={styles.transfer}
+            aria-label={activeTransfers ? "传输 " + activeTransfers : "传输"}
+            title="传输"
+            to="/transfers"
+          >
+            <IconCloudUploadStroked />
+            {activeTransfers > 0 && (
+              <span className={styles.badge}>{activeTransfers}</span>
+            )}
+          </NavLink>
+          <AccountMenu />
+        </div>
+      </header>
+      {open ? (
+        <div className={styles.backdrop} onClick={onClose} aria-hidden />
+      ) : null}
+      <aside
+        className={styles.sidebar}
+        data-collapsed={compact}
+        data-open={open}
+      >
         <nav className={styles.nav} aria-label="主导航">
           {navGroups.map((group) => (
             <div key={group.title} className={styles.group}>
@@ -191,6 +223,7 @@ export function Sidebar({ open, onClose }: Props) {
                   key={item.to}
                   to={item.to}
                   end={item.end}
+                  aria-label={item.label}
                   title={item.label}
                   onClick={onClose}
                   className={({ isActive }) =>
@@ -199,11 +232,10 @@ export function Sidebar({ open, onClose }: Props) {
                       .join(" ")
                   }
                 >
-                  <span className={styles.icon} aria-hidden>{item.icon}</span>
+                  <span className={styles.icon} aria-hidden>
+                    {item.icon}
+                  </span>
                   <span className={styles.label}>{item.label}</span>
-                  {item.badgeKey === "transfers" && activeTransfers > 0 ? (
-                    <span className={styles.badge}>{activeTransfers}</span>
-                  ) : null}
                 </NavLink>
               ))}
             </div>
@@ -222,12 +254,11 @@ export function Sidebar({ open, onClose }: Props) {
             }
           >
             <span className={styles.icon} aria-hidden>
-              <IconSetting />
+              <IconSettingStroked />
             </span>
             <span className={styles.label}>设置</span>
           </NavLink>
           <StorageMeter />
-          <AccountMenu />
         </div>
       </aside>
     </>

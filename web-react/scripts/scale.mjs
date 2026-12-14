@@ -107,6 +107,9 @@ print(db.execute("select count(*) from asset where trashed=0").fetchone()[0])`,
     await page.locator('[data-photo-tile]').first().waitFor();
     const firstPaint = Date.now() - start;
 
+    // 合成条目从 scale000002 起，每分钟一项，区间端点包含在计数内。
+    await page.getByRole("button", { name: "选择", exact: true }).click();
+    await page.locator('[data-selectable-id="scale000002"]').click();
     // 连续向下翻页，观察虚拟化边界与请求节奏。
     const scroll = page.getByTestId("photo-scroll");
     for (let i = 0; i < 5; i++) {
@@ -120,9 +123,17 @@ print(db.execute("select count(*) from asset where trashed=0").fetchone()[0])`,
       await page.waitForTimeout(200);
     }
 
+    const endpoint = page.locator('[data-photo-tile][data-selectable-id^="scale"]').first();
+    const index = Number((await endpoint.getAttribute("data-selectable-id")).slice(5));
+    expect(index).toBeGreaterThan(100);
+    await endpoint.click({ modifiers: ["Shift"] });
+    const rangeCount = index - 1;
+    await expect(page.getByText(`已选 ${rangeCount} 项`, { exact: true })).toBeVisible();
     await page.keyboard.press("Meta+a");
     await expect(page.getByText(`已选 ${size} 项`)).toBeVisible({ timeout: 30_000 });
 
+    await endpoint.click();
+    await expect(page.getByText(`已选 ${size - 1} 项`, { exact: true })).toBeVisible();
     const stats = await page.evaluate(() => ({
       dom: document.querySelectorAll("*").length,
       tiles: document.querySelectorAll('[data-photo-tile]').length,
@@ -180,6 +191,7 @@ print(db.execute("select count(*) from asset where trashed=0").fetchone()[0])`,
     const row = {
       size,
       firstPaint,
+      rangeCount,
       diskKiB,
       ...stats,
       server: serverPs,

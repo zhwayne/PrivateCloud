@@ -3,7 +3,7 @@
   width: var(--pc-sidebar-width);
   flex: none;
   flex-direction: column;
-  border-right: 1px solid var(--pc-line);
+  padding-left: var(--pc-space);
   background: var(--pc-sidebar);
   transition: width var(--pc-duration) var(--pc-ease);
 }
@@ -14,7 +14,7 @@
   flex: none;
   align-items: center;
   gap: 8px;
-  padding: 0 12px 0 16px;
+  justify-self: start;
 }
 
 .brand {
@@ -27,15 +27,15 @@
 
 .mark {
   display: flex;
-  width: 25px;
-  height: 25px;
+  width: 32px;
+  height: 32px;
   flex: none;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--pc-line-strong);
   border-radius: 7px;
-  background: var(--pc-surface);
-  color: var(--pc-accent-text);
+  background: var(--pc-ink);
+  color: var(--pc-page);
 }
 
 .mark svg {
@@ -46,7 +46,7 @@
 .name {
   overflow: hidden;
   color: var(--pc-text);
-  font-size: 14.5px;
+  font-size: 17px;
   font-weight: 600;
   letter-spacing: -0.01em;
   white-space: nowrap;
@@ -59,16 +59,12 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  border-radius: var(--pc-radius-sm);
+  border-radius: var(--pc-radius);
   color: var(--pc-text-3);
-  opacity: 0;
+  opacity: 1;
   transition:
     opacity var(--pc-duration-fast) var(--pc-ease),
     background-color var(--pc-duration-fast) var(--pc-ease);
-}
-
-.sidebar:hover .collapse {
-  opacity: 1;
 }
 
 .collapse:hover {
@@ -78,15 +74,15 @@
 
 .search {
   display: flex;
-  height: 32px;
+  height: 38px;
   flex: none;
   align-items: center;
   gap: 8px;
-  margin: 0 10px 4px;
+  box-shadow: var(--pc-shadow-sm);
   padding: 0 9px;
   border: 1px solid var(--pc-line);
-  border-radius: var(--pc-radius-sm);
-  background: transparent;
+  border-radius: var(--pc-pill);
+  background: var(--pc-raised);
   color: var(--pc-text-3);
   font-size: 12.5px;
   text-align: left;
@@ -139,13 +135,13 @@
 .item {
   position: relative;
   display: flex;
-  height: 32px;
+  height: 38px;
   align-items: center;
   gap: 10px;
   padding: 0 9px;
-  border-radius: var(--pc-radius-sm);
+  border-radius: var(--pc-radius);
   color: var(--pc-text-2);
-  font-size: 13.5px;
+  font-size: 14px;
   white-space: nowrap;
   transition:
     background-color var(--pc-duration-fast) var(--pc-ease),
@@ -179,14 +175,16 @@
 }
 
 .active {
-  background: var(--pc-accent-soft);
-  color: var(--pc-accent-text);
+  background: var(--pc-raised);
+  color: var(--pc-text);
+  box-shadow: var(--pc-shadow-sm);
   font-weight: 500;
 }
 
 .active:hover {
-  background: var(--pc-accent-soft);
-  color: var(--pc-accent-text);
+  background: var(--pc-raised);
+  color: var(--pc-text);
+  box-shadow: var(--pc-shadow-sm);
 }
 
 .badge {
@@ -207,14 +205,15 @@
   flex-direction: column;
   gap: 10px;
   padding: 10px 10px 12px;
-  border-top: 1px solid var(--pc-line);
 }
 
 .storage {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 2px 6px;
+  padding: var(--pc-gap);
+  background: var(--pc-surface);
+  border-radius: var(--pc-radius-lg);
 }
 
 .storageHead {
@@ -241,7 +240,7 @@
 .storageFill {
   height: 100%;
   border-radius: inherit;
-  background: var(--pc-accent);
+  background: var(--pc-ink);
 }
 
 .storageFillWarn {
@@ -250,11 +249,11 @@
 
 .account {
   display: flex;
-  width: 100%;
+  max-width: 160px;
   align-items: center;
   gap: 9px;
   padding: 6px;
-  border-radius: var(--pc-radius-sm);
+  border-radius: var(--pc-radius);
   text-align: left;
 }
 
@@ -270,8 +269,9 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--pc-accent-soft);
-  color: var(--pc-accent-text);
+  background: var(--pc-raised);
+  color: var(--pc-text);
+  box-shadow: var(--pc-shadow-sm);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -297,51 +297,70 @@
   font-size: 11px;
 }
 
-/* 折叠态：只保留图标和头像，导航仍可通过悬浮提示识别。 */
-.sidebar[data-collapsed="true"] {
-  width: var(--pc-sidebar-collapsed);
+@media (min-width: 901px) {
+  .sidebar[data-collapsed="true"] {
+    width: var(--pc-sidebar-collapsed);
+  }
+  .sidebar[data-collapsed="true"] :is(.label, .groupTitle, .storage) {
+    display: none;
+  }
+  .sidebar[data-collapsed="true"] .item {
+    justify-content: center;
+    padding: 0;
+  }
 }
-
-.sidebar[data-collapsed="true"] .name,
-.sidebar[data-collapsed="true"] .label,
-.sidebar[data-collapsed="true"] .searchLabel,
-.sidebar[data-collapsed="true"] .kbd,
-.sidebar[data-collapsed="true"] .groupTitle,
-.sidebar[data-collapsed="true"] .storage,
-.sidebar[data-collapsed="true"] .accountText,
-.sidebar[data-collapsed="true"] .badge {
-  display: none;
+.top {
+  position: absolute;
+  inset: 0 var(--pc-outer) auto;
+  display: grid;
+  grid-template-columns: 1fr min(36vw, 420px) 1fr;
+  align-items: center;
+  height: var(--pc-top);
 }
-
-.sidebar[data-collapsed="true"] .brandRow {
-  justify-content: center;
-  padding: 0;
+.utilities,
+.transfer {
+  display: flex;
+  align-items: center;
+  gap: var(--pc-gap);
+  justify-content: flex-end;
 }
-
-.sidebar[data-collapsed="true"] .brand {
-  flex: none;
+.transfer {
+  border-radius: var(--pc-pill);
+  padding: var(--pc-space);
+  background: var(--pc-raised);
+  color: var(--pc-text);
+  font-size: 18px;
 }
-
-.sidebar[data-collapsed="true"] .collapse {
-  display: none;
+@media (max-width: 900px) {
+  .collapse {
+    display: none;
+  }
+  .accountText {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .top {
+    grid-template-columns: auto 1fr auto;
+    gap: var(--pc-gap);
+  }
+  .sidebar:not([data-open="true"]) {
+    visibility: hidden;
+  }
 }
-
-.sidebar[data-collapsed="true"] .search {
-  justify-content: center;
-  margin: 0 8px 4px;
-  padding: 0;
+@media (max-width: 640px) {
+  .name,
+  .kbd {
+    display: none;
+  }
+  .searchLabel {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
 }
-
-.sidebar[data-collapsed="true"] .item {
-  justify-content: center;
-  padding: 0;
-}
-
-.sidebar[data-collapsed="true"] .account {
-  justify-content: center;
-  padding: 6px 0;
-}
-
 @media (max-width: 900px) {
   .sidebar {
     position: fixed;
@@ -357,23 +376,6 @@
 
   .sidebar[data-open="true"] {
     transform: translateX(0);
-  }
-
-  .sidebar[data-collapsed="true"] {
-    width: min(80vw, 280px);
-  }
-
-  .sidebar[data-collapsed="true"] .name,
-  .sidebar[data-collapsed="true"] .label,
-  .sidebar[data-collapsed="true"] .groupTitle,
-  .sidebar[data-collapsed="true"] .storage,
-  .sidebar[data-collapsed="true"] .accountText {
-    display: revert;
-  }
-
-  .sidebar[data-collapsed="true"] .item {
-    justify-content: flex-start;
-    padding: 0 9px;
   }
 }
 

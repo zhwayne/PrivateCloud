@@ -1,0 +1,35 @@
+[
+  {
+    "size": 10000,
+    "firstPaint": 136,
+    "rangeCount": 954,
+    "diskKiB": 5284,
+    "dom": 410,
+    "tiles": 78,
+    "heap": 14162765,
+    "server": "160000   9.4",
+    "coldCache": false
+  },
+  {
+    "size": 50000,
+    "firstPaint": 62,
+    "rangeCount": 954,
+    "diskKiB": 26788,
+    "dom": 410,
+    "tiles": 78,
+    "heap": 14424792,
+    "server": "166640  25.7",
+    "coldCache": false
+  },
+  {
+    "size": 100000,
+    "firstPaint": 30,
+    "rangeCount": 954,
+    "diskKiB": 52388,
+    "dom": 410,
+    "tiles": 78,
+    "heap": 25088624,
+    "server": "169680   8.3",
+    "coldCache": false
+  }
+]

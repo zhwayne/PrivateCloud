@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import {
   IconArchive,
-  IconCloudUploadStroked,
-  IconClock,
-  IconDelete,
-  IconFolder,
+  IconClockStroked,
+  IconDeleteStroked,
+  IconFolderStroked,
   IconGallery,
-  IconImage,
+  IconImageStroked,
   IconHeartStroked,
 } from "@douyinfe/semi-icons";
 
@@ -15,7 +14,6 @@ export type NavItem = {
   label: string;
   icon: ReactNode;
   end?: boolean;
-  badgeKey?: "transfers";
 };
 
 export type NavGroup = { title: string; items: NavItem[] };
@@ -25,8 +23,8 @@ export const navGroups: NavGroup[] = [
   {
     title: "工作区",
     items: [
-      { to: "/files", label: "文件", icon: <IconFolder />, end: false },
-      { to: "/photos", label: "照片", icon: <IconImage />, end: true },
+      { to: "/files", label: "文件", icon: <IconFolderStroked />, end: false },
+      { to: "/photos", label: "照片", icon: <IconImageStroked />, end: true },
       { to: "/albums", label: "相册", icon: <IconGallery />, end: false },
       {
         to: "/photos/favorites",
@@ -43,7 +41,7 @@ export const navGroups: NavGroup[] = [
       {
         to: "/recent",
         label: "最近",
-        icon: <IconClock />,
+        icon: <IconClockStroked />,
         end: true,
       },
     ],
@@ -54,15 +52,8 @@ export const navGroups: NavGroup[] = [
       {
         to: "/trash",
         label: "回收站",
-        icon: <IconDelete />,
+        icon: <IconDeleteStroked />,
         end: true,
-      },
-      {
-        to: "/transfers",
-        label: "传输",
-        icon: <IconCloudUploadStroked />,
-        end: true,
-        badgeKey: "transfers",
       },
     ],
   },

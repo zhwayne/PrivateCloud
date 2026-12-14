@@ -16,11 +16,17 @@ test("传输队列全部暂停、继续与取消", async ({ page }) => {
     await route.continue().catch(() => {});
   });
 
-  await page.locator('input[type="file"]').first().setInputFiles({
-    name,
-    mimeType: "application/octet-stream",
-    buffer: Buffer.alloc(8 * 1024 * 1024, 5),
-  });
+  await page
+    .locator('#main-content input[type="file"]')
+    .first()
+    .setInputFiles({
+      name,
+      mimeType: "application/octet-stream",
+      buffer: Buffer.alloc(8 * 1024 * 1024, 5),
+    });
+  await expect(
+    page.getByRole("region", { name: "传输任务" }).getByText(name),
+  ).toBeVisible();
   await page.getByRole("link", { name: "传输" }).click();
   const main = page.getByRole("main");
   const menu = main.getByRole("button", { name: "传输队列操作" });

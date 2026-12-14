@@ -13,7 +13,7 @@
 }
 
 .title {
-  font-size: 15px;
+  font-size: var(--pc-heading);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -83,6 +83,7 @@
 }
 
 .body {
+  composes: workspace from "../../styles/Workspace.module.css";
   position: relative;
   flex: 1;
   overflow: auto;
@@ -218,7 +219,7 @@
   align-items: center;
   padding: 0 20px 0 80px;
   border-bottom: 1px solid var(--pc-line);
-  background: var(--pc-page);
+  background: var(--pc-surface);
   color: var(--pc-text-3);
   font-size: 11.5px;
   font-weight: 500;

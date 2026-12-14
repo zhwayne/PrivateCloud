@@ -6,7 +6,13 @@ import { enter, photoCount, PNG } from "./support";
 
 test("命令面板：快捷键、键盘导航、设置跳转与全局搜索", async ({ page }) => {
   await enter(page);
-  await expect(page.getByRole("button", { name: "搜索 ⌘K" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "搜索文件、照片与相册 ⌘K" })).toBeVisible();
+  await page.getByRole("button",{name:"收起侧栏"}).click();
+  await page.getByRole("button",{name:"展开侧栏"}).click();
+  await page.getByRole("button",{name:"搜索文件、照片与相册 ⌘K"}).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
   const commandFolderName = `命令选择-${Date.now().toString(36)}`;
   await page.getByRole("button", { name: "新建文件夹" }).click();
   await page.getByLabel("名称").fill(commandFolderName);
@@ -146,6 +152,7 @@ test("照片网格方向键移动焦点并可用空格选择", async ({ page }) 
   await enter(page);
   await page.goto("/photos");
   await page.waitForTimeout(800);
+  const beforeKeyboardUpload = await photoCount(page);
   for (let index = 0; index < 2; index++) {
     await page.locator('input[accept="image/*,video/*"]').setInputFiles({
       name: `键盘照片-${Date.now().toString(36)}-${index}.png`,
@@ -156,7 +163,7 @@ test("照片网格方向键移动焦点并可用空格选择", async ({ page }) 
   // 虚拟化只挂载可视区域，数量以服务端为准；随后刷新，让新照片参与焦点测试。
   await expect
     .poll(() => photoCount(page), { timeout: 30_000 })
-    .toBeGreaterThanOrEqual(2);
+    .toBe(beforeKeyboardUpload+2);
   await page.reload();
   await page.waitForTimeout(800);
   const tiles = page.locator('[data-photo-tile]');

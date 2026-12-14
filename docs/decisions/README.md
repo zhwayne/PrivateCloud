@@ -98,3 +98,7 @@ Go 通过 database/sql 和显式离线 migrate 管理结构，服务启动不自
 ## ADR-020 已采纳 · Web 公共组件与虚拟网格
 
 保留 Vue 3、TypeScript 和 Tailwind，以 Reka UI 为基础，统一包装交互组件。采用 TanStack Query / Virtual 管服务端状态和可见窗口。图库选择由服务端按作用域、区间、例外和反选解析，脱离 DOM。缩略图由既有预览派生，新增 0011 可重建状态表，不复制原件。浏览器命中 ETag 仍需重新鉴权。方案、替代品和验证范围见[选型记录](../quality-review/choices.md)。
+
+## ADR-021 已采纳 · Web 采用 PrivateCloud Soft UI
+
+2026-12-14 按用户指定的三张参考图改为共用顶栏、可收起主导航与连续内容面。原先搜索、传输、账号分散在左栏，设置还需要第二列导航。单纯更换主题无法解决双导航和标题拥挤。设置默认折叠主导航，保留其他页面的折叠偏好。复用 Semi 与 TanStack Virtual，声明式选择、会话和 API 不变。范围及截图见 [复核记录](../quality-review/web-react/soft-ui/README.md)。

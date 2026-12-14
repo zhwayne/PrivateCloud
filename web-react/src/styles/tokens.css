@@ -3,6 +3,30 @@
 :root,
 body {
   color-scheme: light;
+  --pc-ink: #171719;
+  --pc-raised: #fff;
+  --pc-edge: #ffffffbf;
+  --pc-folder: #b36822;
+  --pc-top: 68px;
+  --pc-outer: 20px;
+  --pc-space: 8px;
+  --pc-gap: 12px;
+  --pc-gutter: 14px;
+  --pc-panel: 20px;
+  --pc-pill: 999px;
+  --pc-heading: 26px;
+  --semi-color-primary: var(--pc-ink);
+  --semi-color-primary-hover: color-mix(
+    in srgb,
+    var(--pc-ink) 82%,
+    var(--pc-page)
+  );
+  --semi-color-primary-active: var(--pc-ink);
+  --semi-color-primary-light-default: var(--pc-raised);
+  --semi-color-primary-light-hover: var(--pc-active);
+  --semi-color-text-0: var(--pc-text);
+  --semi-color-text-1: var(--pc-text-2);
+  --semi-color-bg-2: var(--pc-raised);
 
   /* 品牌蓝阶：Semi 由色阶派生主色、悬停、按下与浅色底。 */
   --semi-blue-0: 238, 243, 255;
@@ -27,19 +51,19 @@ body {
   --semi-border-radius-large: 12px;
 
   /* 应用表面 */
-  --pc-page: #f5f5f3;
+  --pc-page: #f3f1ef;
   --pc-sunken: #efefed;
-  --pc-sidebar: #f1f1ef;
+  --pc-sidebar: var(--pc-page);
   --pc-toolbar: rgba(245, 245, 243, 0.9);
-  --pc-surface: #fafaf8;
+  --pc-surface: #faf9f8;
   --pc-surface-2: #edeeec;
   --pc-hover: rgba(27, 30, 37, 0.055);
   --pc-active: rgba(27, 30, 37, 0.09);
   --pc-line: rgba(27, 30, 37, 0.075);
   --pc-line-strong: rgba(27, 30, 37, 0.14);
-  --pc-text: #202126;
+  --pc-text: #19191b;
   --pc-text-2: #5e626c;
-  --pc-text-3: #696e78;
+  --pc-text-3: #696461;
   --pc-text-invert: #ffffff;
   --pc-accent: #4568c7;
   --pc-accent-text: #3155b1;
@@ -51,6 +75,7 @@ body {
   --pc-danger-soft: rgba(198, 40, 40, 0.09);
   --pc-warning: #b54708;
   --pc-success: #087443;
+  --pc-photo-label: #c4c4c7;
   --pc-photo-bg: #0d0e11;
   --pc-photo-chrome: rgba(16, 17, 20, 0.72);
 
@@ -67,13 +92,13 @@ body {
   --pc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   /* 布局 */
-  --pc-sidebar-width: 236px;
-  --pc-sidebar-collapsed: 64px;
+  --pc-sidebar-width: 200px;
+  --pc-sidebar-collapsed: 68px;
   --pc-header-height: 56px;
-  --pc-row-height: 40px;
+  --pc-row-height: 44px;
   --pc-radius-sm: 6px;
-  --pc-radius: 8px;
-  --pc-radius-lg: 12px;
+  --pc-radius: 10px;
+  --pc-radius-lg: 16px;
 
   /* 字体 */
   --pc-font:
@@ -81,12 +106,16 @@ body {
     "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
     "Helvetica Neue", Arial, sans-serif;
   --pc-font-mono:
-    ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas, "Liberation Mono",
-    monospace;
+    ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
 }
 
 body[theme-mode="dark"] {
   color-scheme: dark;
+  --pc-ink: #f0eeeb;
+  --pc-raised: #303236;
+  --pc-edge: #ffffff10;
+  --pc-folder: #efb777;
 
   /* 暗色下主色略提亮，保证纯白文字的对比度；文字链接单独用更亮的色阶。 */
   --semi-blue-0: 24, 32, 56;
@@ -101,12 +130,12 @@ body[theme-mode="dark"] {
   --semi-blue-9: 214, 229, 255;
   --semi-color-link: rgba(var(--semi-blue-6), 1);
 
-  --pc-page: #151619;
+  --pc-page: #18191b;
   --pc-sunken: #111214;
-  --pc-sidebar: #121316;
+  --pc-sidebar: var(--pc-page);
   --pc-toolbar: rgba(21, 22, 25, 0.9);
-  --pc-surface: #1a1b1f;
-  --pc-surface-2: #222328;
+  --pc-surface: #222326;
+  --pc-surface-2: #303236;
   --pc-hover: rgba(255, 255, 255, 0.06);
   --pc-active: rgba(255, 255, 255, 0.1);
   --pc-line: rgba(255, 255, 255, 0.08);
@@ -131,4 +160,12 @@ body[theme-mode="dark"] {
   --pc-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --pc-shadow-md: 0 8px 20px -6px rgba(0, 0, 0, 0.55);
   --pc-shadow-lg: 0 28px 64px -20px rgba(0, 0, 0, 0.7);
+}
+@media (max-width: 900px) {
+  body {
+    --pc-outer: 10px;
+    --pc-gutter: 10px;
+    --pc-heading: 20px;
+    --pc-top: 54px;
+  }
 }

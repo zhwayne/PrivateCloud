@@ -1,0 +1,5 @@
+.workspace {
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-edge);
+  border-radius: var(--pc-panel);
+}

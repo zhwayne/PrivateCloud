@@ -1,5 +1,5 @@
 import { API_BASE, api, newIdempotencyKey } from "./client";
-import { selectionQuery, serializeSelection, type SelectionModel } from "@/lib/selection";
+import { selectionKey, selectionQuery, serializeSelection, type SelectionModel } from "@/lib/selection";
 import type {
   Asset,
   AssetDetail,
@@ -61,7 +61,7 @@ export function scopeParams(scope: AssetScope): URLSearchParams {
 
 /** 列表的顺序键补上 ID，消除同秒资产在范围选择中的歧义。 */
 export function withSelectionKey(asset: Asset): Asset {
-  return { ...asset, order_key: `${asset.order_key}!${asset.id}` };
+  return { ...asset, order_key: selectionKey(asset) };
 }
 
 export function listAssets(

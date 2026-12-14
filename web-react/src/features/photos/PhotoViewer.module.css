@@ -314,7 +314,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: rgba(255, 255, 255, 0.42);
+  color: var(--pc-photo-label);
   font-size: 11px;
 }
 

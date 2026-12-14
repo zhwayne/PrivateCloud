@@ -13,7 +13,7 @@
 }
 
 .title {
-  font-size: 15px;
+  font-size: var(--pc-heading);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -24,6 +24,7 @@
 }
 
 .body {
+  composes: workspace from "../../styles/Workspace.module.css";
   flex: 1;
   overflow-y: auto;
   padding: 16px 24px 40px;
@@ -43,7 +44,7 @@
 
 .list {
   display: flex;
-  max-width: 760px;
+  width: 100%;
   flex-direction: column;
   gap: 2px;
   padding: 4px;

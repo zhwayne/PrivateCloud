@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, describe } from "@/api/client";
 import {
@@ -8,7 +8,8 @@ import {
   type AssetScope,
   type PhotoAction,
 } from "@/api/photos";
-import type { Asset } from "@/api/types";
+import { Modal, Toast } from "@douyinfe/semi-ui";
+import type { Asset, SelectionStats } from "@/api/types";
 import {
   deserializeSelection,
   emptySelection,
@@ -17,7 +18,6 @@ import {
   isEmpty,
   isLocal,
   rangeSelection,
-  selectionKey,
   serializeSelection,
   type SelectionTerm,
   toggleRow,
@@ -39,17 +39,19 @@ type ExecuteExtra = {
 
 /**
  * 图库选择状态。
- * 选择只保存范围描述，数量与快照由服务端解析；执行前重新统计，
+ * 选择只保存范围描述，数量与快照由服务端解析；确认时固定数量与快照，
  * 防止确认期间新增或删除的资源被纳入批量动作。
  */
 export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
   const client = useQueryClient();
+  const anchorRef = useRef<Asset | null>(null);
   const [model, setModel] = useState<SelectionModel>(emptySelection);
   const [selecting, setSelecting] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    anchorRef.current = null;
     setModel(emptySelection());
     setSelecting(false);
   }, [scopeKey]);
@@ -73,21 +75,20 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
       model.minus.filter((term) => "id" in term).length
     : null;
   const empty = isEmpty(model);
-  const count = empty
-    ? 0
-    : (localCount ?? stats.data?.count ?? null);
+  const count = empty ? 0 : (localCount ?? stats.data?.count ?? null);
 
   const has = useCallback(
     (asset: Asset) =>
       hasRow(model, {
         id: asset.id,
-        order_key: selectionKey(asset),
+        order_key: asset.order_key,
         taken: asset.taken,
       }),
     [model],
   );
 
   const reset = useCallback(() => {
+    anchorRef.current = null;
     setModel(emptySelection());
     setSelecting(false);
     setError("");
@@ -98,15 +99,15 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
     setModel((current) => {
       const row = {
         id: asset.id,
-        order_key: selectionKey(asset),
+        order_key: asset.order_key,
         taken: asset.taken,
       };
-      // Shift 通过顺序键区间表达，可以跨越尚未加载的分页与日期分组。
+      // listAssets 已补上唯一 ID，再次拼接会让服务端遗漏 Shift 范围端点。
       const anchored = anchorRef.current;
       if (event?.shiftKey && anchored) {
         return rangeSelection(
           current,
-          selectionKey(anchored),
+          anchored.order_key,
           row.order_key,
           false,
         );
@@ -123,7 +124,7 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
       for (const asset of assets) {
         next = toggleRow(next, {
           id: asset.id,
-          order_key: selectionKey(asset),
+          order_key: asset.order_key,
           taken: asset.taken,
         });
       }
@@ -141,13 +142,10 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
     setModel((current) => invertSelection(current));
   }, []);
 
-  const selectDay = useCallback(
-    (from: number, to: number, on: boolean) => {
-      setSelecting(true);
-      setModel((current) => withTerm(current, { from, to }, on));
-    },
-    [],
-  );
+  const selectDay = useCallback((from: number, to: number, on: boolean) => {
+    setSelecting(true);
+    setModel((current) => withTerm(current, { from, to }, on));
+  }, []);
 
   /** 框选用：按当前可见资产生成单项条件；additive 时与已有选择合并。 */
   const selectAssets = useCallback((assetIds: string[], additive: boolean) => {
@@ -186,12 +184,13 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
       target: SelectionModel,
       action: PhotoAction,
       extra: ExecuteExtra = {},
+      confirmed?: SelectionStats,
     ) => {
       setExecuting(true);
       setError("");
       try {
-        // 每次执行都重新取数量与快照：界面上的数字可能已经过期。
-        const current = await selectionStats(scope, target);
+        // 确认后不能重新统计，否则期间新增的资源会绕过用户确认。
+        const current = confirmed ?? (await selectionStats(scope, target));
         if (current.count === 0) throw new Error("没有可操作的项");
         const result = await selectionAction(scope, target, {
           action,
@@ -201,6 +200,7 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
         });
         await Promise.all([
           client.invalidateQueries({ queryKey: ["assets"] }),
+          client.invalidateQueries({ queryKey: ["search-assets"] }),
           client.invalidateQueries({ queryKey: ["albums"] }),
           client.invalidateQueries({ queryKey: ["collection"] }),
           client.invalidateQueries({ queryKey: ["photo-usage"] }),
@@ -208,6 +208,7 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
           client.invalidateQueries({ queryKey: ["trash-summary"] }),
           client.invalidateQueries({ queryKey: ["status"] }),
         ]);
+        anchorRef.current = null;
         setModel(emptySelection());
         setSelecting(false);
         return { count: current.count, album: result.album };
@@ -232,9 +233,43 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
     [executeModel, model],
   );
 
+  const confirmRemoval = async (action: "trash" | "purge" = "trash") => {
+    try {
+      const total = await selectionStats(scope, model);
+      if (!total.count) {
+        Toast.info("没有可操作的项");
+        return;
+      }
+      const purge = action === "purge";
+      Modal.confirm({
+        title: purge
+          ? `永久删除 ${total.count} 项照片？`
+          : `将 ${total.count} 项照片移到回收站？`,
+        content: purge
+          ? "全部版本和原件引用都会被清除，无法恢复。"
+          : "照片会从时间轴与所有相册视图中隐藏，可以随时恢复。",
+        okText: purge ? "永久删除" : "移到回收站",
+        cancelText: "取消",
+        okButtonProps: { type: "danger" },
+        onOk: async () => {
+          try {
+            const result = await executeModel(model, action, {}, total);
+            Toast.success(
+              `${purge ? "已永久删除" : "已移到回收站"} ${result.count} 项`,
+            );
+          } catch (error) {
+            Toast.error(describe(error));
+          }
+        },
+      });
+    } catch (error) {
+      Toast.error(describe(error));
+    }
+  };
+
   const executeAll = useCallback(
-    (action: PhotoAction, extra: ExecuteExtra = {}) =>
-      executeModel(wholeSelection(), action, extra),
+    (action: "restore" | "purge", confirmed: SelectionStats) =>
+      executeModel(wholeSelection(), action, {}, confirmed),
     [executeModel],
   );
 
@@ -266,17 +301,7 @@ export function usePhotoSelection(scope: AssetScope, scopeKey: string) {
     selectAssets,
     execute,
     executeAll,
+    confirmRemoval,
     exportSelection,
   };
-}
-
-/** 记录 Shift 连选的起点；不参与渲染，放在模块作用域避免重复状态。 */
-const anchorRef: { current: Asset | null } = { current: null };
-
-export function resetSelectionAnchor() {
-  anchorRef.current = null;
-}
-
-export function setSelectionAnchor(asset: Asset) {
-  anchorRef.current = asset;
 }

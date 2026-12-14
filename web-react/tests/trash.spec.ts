@@ -5,7 +5,7 @@ test("回收站恢复与永久删除", async ({ page }) => {
   test.setTimeout(90_000);
   await enter(page);
   const name = `回收回归-${Date.now().toString(36)}.txt`;
-  await page.locator('input[type="file"]').first().setInputFiles({
+  await page.locator('#main-content input[type="file"]').first().setInputFiles({
     name,
     mimeType: "text/plain",
     buffer: Buffer.from("回收站验收内容\n".repeat(20)),
@@ -46,7 +46,7 @@ test("同名文件占用时恢复保留在回收站并提示冲突", async ({ pa
   await enter(page);
   const name = `冲突恢复-${Date.now().toString(36)}.txt`;
   const upload = async () => {
-    await page.locator('input[type="file"]').first().setInputFiles({
+    await page.locator('#main-content input[type="file"]').first().setInputFiles({
       name,
       mimeType: "text/plain",
       buffer: Buffer.from("同名冲突内容\n".repeat(20)),

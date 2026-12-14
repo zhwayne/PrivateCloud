@@ -5,19 +5,35 @@ test("搜索结果批量选择与移到回收站", async ({ page }) => {
   await enter(page);
   const suffix = Date.now().toString(36);
   const prefix = `搜索批量-${suffix}`;
+  // 独立子目录让两个样本都能进入虚拟列表的首屏。
+  const folder = "检索样本-" + suffix;
+  await page.getByRole("button", { name: "新建文件夹" }).click();
+  await page.getByRole("textbox", { name: "名称" }).fill(folder);
+  await page.getByRole("button", { name: "创建", exact: true }).click();
+  await page.getByText(folder, { exact: true }).dblclick();
+  await expect(
+    page.getByRole("navigation", { name: "目录路径" }),
+  ).toContainText(folder);
   for (const part of ["甲", "乙"]) {
-    await page.locator('input[type="file"]').first().setInputFiles({
-      name: `${prefix}-${part}.txt`,
-      mimeType: "text/plain",
-      buffer: Buffer.from("搜索结果内容\n".repeat(20)),
-    });
+    await page
+      .locator('#main-content input[type="file"]')
+      .first()
+      .setInputFiles({
+        name: `${prefix}-${part}.txt`,
+        mimeType: "text/plain",
+        buffer: Buffer.from("搜索结果内容\n".repeat(20)),
+      });
     await expect(
-      page.locator("[data-row-index]").filter({ hasText: `${prefix}-${part}.txt` }),
+      page
+        .locator("[data-row-index]")
+        .filter({ hasText: `${prefix}-${part}.txt` }),
     ).toBeVisible({ timeout: 30_000 });
   }
 
   await page.goto("/search");
-  await page.getByLabel("搜索文件、照片与相册").fill(prefix);
+  await page
+    .getByRole("textbox", { name: "搜索文件、照片与相册" })
+    .fill(prefix);
   const boxes = page.getByRole("checkbox", { name: /选择 搜索批量/ });
   await expect(boxes).toHaveCount(2, { timeout: 15_000 });
   await boxes.nth(0).click();
@@ -48,7 +64,9 @@ test("照片搜索结果接入服务端选择", async ({ page }) => {
     .poll(() => photoCount(page), { timeout: 30_000 })
     .toBe(before + 1);
   await page.goto("/search");
-  await page.getByLabel("搜索文件、照片与相册").fill(`搜索照片-${suffix}`);
+  await page
+    .getByRole("textbox", { name: "搜索文件、照片与相册" })
+    .fill(`搜索照片-${suffix}`);
   await page.getByRole("tab", { name: /照片/ }).click();
   const tile = page.locator("[data-photo-tile]").first();
   await expect(tile).toBeVisible({ timeout: 20_000 });

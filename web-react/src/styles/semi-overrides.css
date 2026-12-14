@@ -51,6 +51,28 @@ body[theme-mode="dark"] .semi-sidesheet-inner {
   color: var(--pc-text-2);
 }
 
-.semi-button-borderless:not(.semi-button-danger):not(.semi-button-warning):hover {
+.semi-button-borderless:not(.semi-button-danger):not(
+    .semi-button-warning
+  ):hover {
   color: var(--pc-text);
+}
+
+body .semi-button-primary.semi-button-solid:not(:disabled) {
+  background: var(--pc-ink);
+  color: var(--pc-page);
+}
+body .semi-button-primary.semi-button-solid:not(:disabled):hover {
+  background: var(--semi-color-primary-hover);
+}
+body .semi-modal-content {
+  border-radius: var(--pc-panel);
+  background: var(--pc-raised);
+}
+/* Semi 输入框由外层承载焦点，避免内外两个轮廓。 */
+.semi-input-wrapper:focus-within {
+  outline: 2px solid var(--pc-accent);
+  outline-offset: 2px;
+}
+.semi-input-wrapper input:focus-visible {
+  outline: none;
 }

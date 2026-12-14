@@ -1,3 +1,7 @@
+# 2026-12-14 · Web Soft UI
+
+完成共享顶栏、导航、文件、图库、账户及其他业务工作区改版，修正日期组、Shift 区间、翻页定位和危险操作快照。详见 [截图、迭代及验证](quality-review/web-react/soft-ui/README.md)。生产构建 36 项浏览器回归通过，最终焦点修正后另跑 4 项定向场景，Vitest 14 项通过。保留回退镜像 privatecloud:rollback-soft-ui-20261214 和 privatecloud:rollback-soft-ui-first-20261214。沿用 schema 0011。
+
 # 2026-12-14 · Raycast Inspired Web 视觉语言（第一轮已实现）
 
 按用户确定的 Raycast 主参考、Linear 辅助参考重写 Web 设计方向和令牌；用紧凑中性色、低对比分隔与清晰文字层级更新全局外框、文件、照片和设置，设置改为分类导航与语义行，密码改为独立 Dialog。新增 `⌘/Ctrl + K` 命令面板，支持命令/设置跳转、最近入口、匹配文件夹一步跳转、文件/照片统一搜索及相册搜索入口，并可在文件页全选已加载项目、在图库进入范围选择、切换主题；搜索页新增相册与相册文件夹结果。修复命令结果键盘焦点重置、同页跨搜索导航的查询和页签同步。Semi 仍作为基础控件层，品牌云标通过 Reicon MCP 选用并记录许可。Chrome 隔离合成数据截图已重跑，覆盖 1440 主页面与深色设置、390/1024 响应式设置和命令面板；完整视觉走查与文件夹直达截图见 [Raycast Inspired 记录](quality-review/web-react/raycast-rebuild/README.md)。命令面板的 Chrome Playwright 定向场景通过；Vitest 14 项与生产构建通过。截图控制台仅见测试中的未登录 401 和故意重名 409。Raycast 桌面应用未安装，参照其官方设置/动作手册，未冒称完成原生应用截图对照。`app.spec.ts` 17 项、`search.spec.ts` 2 项、axe 无障碍主场景 1 项均通过；Vitest 14 项、生产构建和 `git diff --check` 通过。隔离 Chrome 截图完整生成，两条 console error 是预期的未登录 401 与冲突 409。已按授权启动 Colima，部署前保留 `privatecloud:rollback-raycast-20261214`、`privatecloud:rollback-raycast-first-20261214` 与 `privatecloud:rollback-raycast-context-20261214`；新容器 healthy，保留 `data/private` 根、0011 schema、端口与 LAN 地址，未执行迁移。HTTP 8000 的健康/应用路由 200，局域网 HTTPS 8443 用本机 CA 校验后健康 200，线上 JS 与本地构建 SHA-256 一致。全量其他 Playwright 文件、原生 Raycast 实机对照和剩余页面视觉复审仍未完成。

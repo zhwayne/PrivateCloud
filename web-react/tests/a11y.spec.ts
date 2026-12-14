@@ -15,12 +15,12 @@ test("主要页面无 serious/critical 无障碍违规", async ({ page }) => {
   await page.getByLabel("名称").fill("无障碍目录");
   await page.getByRole("button", { name: "创建" }).click();
   await expect(page.getByText("无障碍目录", { exact: true })).toBeVisible();
-  await page.locator('input[type="file"]').first().setInputFiles({
+  await page.locator('#main-content input[type="file"]').first().setInputFiles({
     name: "无障碍说明.txt",
     mimeType: "text/plain",
     buffer: Buffer.from("合成内容\n".repeat(40)),
   });
-  await expect(page.getByText("无障碍说明.txt", { exact: true })).toBeVisible({
+  await expect(page.locator("[data-row-index]").filter({hasText:"无障碍说明.txt"})).toBeVisible({
     timeout: 20_000,
   });
 

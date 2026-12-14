@@ -17,6 +17,9 @@ test("文件复制到其它文件夹", async ({ page }) => {
   }
 
   await page.getByText(source, { exact: true }).dblclick();
+  await expect(
+    page.getByRole("navigation", { name: "目录路径" }),
+  ).toContainText(source);
   await page
     .locator('#main-content input[type="file"]')
     .first()
@@ -59,6 +62,9 @@ test("文件通过目录选择器移动到其它文件夹", async ({ page }) => 
   }
 
   await page.getByText(source, { exact: true }).dblclick();
+  await expect(
+    page.getByRole("navigation", { name: "目录路径" }),
+  ).toContainText(source);
   await page
     .locator('#main-content input[type="file"]')
     .first()

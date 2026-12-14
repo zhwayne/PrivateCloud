@@ -363,16 +363,7 @@ export function AlbumPage() {
         type="danger"
         icon={<IconDelete aria-hidden />}
         disabled={(selection.count ?? 0) === 0}
-        onClick={() =>
-          Modal.confirm({
-            title: "将所选照片移到回收站？",
-            content: "照片会从时间轴与所有相册视图中隐藏，可以随时恢复。",
-            okText: "移到回收站",
-            cancelText: "取消",
-            okButtonProps: { type: "danger" },
-            onOk: () => act("trash", "已移到回收站"),
-          })
-        }
+        onClick={() => void selection.confirmRemoval()}
       >
         <span className={styles.actionText}>删除</span>
       </Button>

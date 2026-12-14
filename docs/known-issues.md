@@ -1,5 +1,9 @@
 # 已知问题与未验证项
 
+## 2026-12-14 · Soft UI 复核边界
+
+[本轮记录](quality-review/web-react/soft-ui/README.md) 覆盖代表页、跨页选择与快照冲突。尚未完成真实读屏、全部低频弹窗与账户权限组合截图、跨账号安全专项回归、长期及独立原件规模复验。窄屏批量操作可横向滚动。现有发布门禁和 O6 保持原状态。
+
 ## 2026-12-14 · Raycast Inspired Web 设计
 
 - Raycast 桌面端没有安装在本机，视觉研究依据官方 Settings/Action Panel 手册、Linear 设计复盘和本项目 Chrome 截图；未做原生 Raycast 实机对照。对应截图与限制见 [走查记录](quality-review/web-react/raycast-rebuild/README.md)。

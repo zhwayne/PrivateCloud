@@ -16,7 +16,7 @@
 .title {
   flex: none;
   color: var(--pc-text);
-  font-size: 15px;
+  font-size: var(--pc-heading);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -61,6 +61,7 @@
 }
 
 .body {
+  composes: workspace from "../../styles/Workspace.module.css";
   position: relative;
   flex: 1;
   overflow: auto;
@@ -110,11 +111,12 @@
 
 @media (max-width: 900px) {
   .actionText {
-    display: none;
-  }
-
-  .title {
-    font-size: 14px;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+    white-space: nowrap;
   }
 
   .subtitle {

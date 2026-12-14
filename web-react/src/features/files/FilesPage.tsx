@@ -536,7 +536,7 @@ export function FilesPage() {
   const listVirtualizer = useVirtualizer({
     count: items.length + (list.hasNextPage ? 1 : 0),
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 40,
+    estimateSize: () => 44,
     overscan: 14,
   });
 
@@ -719,7 +719,7 @@ export function FilesPage() {
           selected.size > 0 ? (
             <div className={styles.selectionInfo}>
               <span className={styles.selectionCount}>
-                已选 {selected.size} 项
+                已选 {selected.size} 项{list.hasNextPage ? "（已加载范围）" : ""}
               </span>
               <button
                 type="button"
@@ -731,7 +731,7 @@ export function FilesPage() {
             </div>
           ) : (
             <nav className={styles.crumbs} aria-label="目录路径">
-              <Link to="/files" className={styles.crumb}>
+              <Link to="/files" className={parent ? styles.crumb : styles.rootTitle}>
                 全部文件
               </Link>
               {(trail.data ?? [])
@@ -871,7 +871,7 @@ export function FilesPage() {
               </Dropdown>
               <Button
                 theme="borderless"
-                icon={<IconPlus aria-hidden />}
+                aria-label="新建文件夹" title="新建文件夹" icon={<IconPlus aria-hidden />}
                 onClick={() => {
                   setDialogError("");
                   setDialog({ type: "new-folder" });
@@ -896,7 +896,7 @@ export function FilesPage() {
                   </Dropdown.Menu>
                 }
               >
-                <Button theme="borderless" icon={<IconSort aria-hidden />}>
+                <Button theme="borderless" title="排序" icon={<IconSort aria-hidden />}>
                   <span className={styles.actionLabel}>
                     {SORTS.find((option) => option.value === sort)?.label}
                   </span>

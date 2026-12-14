@@ -1,4 +1,6 @@
 .shell {
+  position: relative;
+  padding: var(--pc-top) var(--pc-outer) var(--pc-outer) 0;
   display: flex;
   height: 100%;
   overflow: hidden;
@@ -6,6 +8,7 @@
 }
 
 .main {
+  margin-left: var(--pc-gutter);
   display: flex;
   min-width: 0;
   flex: 1;

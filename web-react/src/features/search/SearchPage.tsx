@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import {
-  Banner,
+  Banner, Input,
   Button,
   Empty,
   Modal,
@@ -218,19 +218,6 @@ export function SearchPage() {
     }
   };
 
-  const confirmTrashPhotos = () => {
-    const count = selection.count ?? 0;
-    if (count === 0) return;
-    Modal.confirm({
-      title: `将 ${count} 项照片移到回收站？`,
-      content: "照片会从时间轴与相册视图中隐藏，可以随时恢复。",
-      okText: "移到回收站",
-      cancelText: "取消",
-      okButtonProps: { type: "danger" },
-      onOk: () => actPhoto("trash", "已移到回收站"),
-    });
-  };
-
   const addToAlbum = async (album: Collection) => {
     setAlbumBusy(true);
     try {
@@ -320,7 +307,7 @@ export function SearchPage() {
                   type="danger"
                   icon={<IconDelete aria-hidden />}
                   disabled={(selection.count ?? 0) === 0}
-                  onClick={confirmTrashPhotos}
+                  onClick={() => void selection.confirmRemoval()}
                 >
                   删除
                 </Button>
@@ -380,26 +367,10 @@ export function SearchPage() {
           ) : undefined
         }
         left={
-          <div className={styles.searchBox}>
-            <IconSearch className={styles.searchIcon} />
-            <input
-              autoFocus
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="搜索文件、照片与相册"
-              aria-label="搜索文件、照片与相册"
-            />
-            {input ? (
-              <button
-                type="button"
-                className={styles.clear}
-                onClick={() => setInput("")}
-                aria-label="清空搜索"
-              >
-                ×
-              </button>
-            ) : null}
-          </div>
+          <Input className={styles.searchBox} autoFocus value={input}
+            prefix={<IconSearch aria-hidden />} showClear onChange={setInput}
+            placeholder="输入关键词" aria-label="搜索文件、照片与相册" />
+
         }
       />
 
