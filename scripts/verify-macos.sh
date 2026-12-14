@@ -17,7 +17,7 @@ export PC_FFMPEG
 "$PC_FFMPEG" -version | sed -n '1p'
 mkdir -p "$work/src/server-go" "$work/src/web-react"
 cp -R server-go/{*.go,go.mod,go.sum,*.sql,openapi.json,cmd,testdata} "$work/src/server-go/"
-cp -R web-react/{src,tests,package.json,package-lock.json,index.html,tsconfig.json,playwright.config.ts,vite.config.ts} "$work/src/web-react/"
+cp -R web-react/{src,tests,package.json,package-lock.json,index.html,tsconfig.json,playwright.config.ts,playwright.prod.config.ts,vite.config.ts} "$work/src/web-react/"
 cd "$work/src/server-go"
 test -z "$(gofmt -l .)"
 go mod verify
@@ -54,4 +54,4 @@ cd ../web-react
 npm ci --no-fund --no-audit
 npm test
 npm run build
-npm run e2e
+npx playwright test -c playwright.prod.config.ts

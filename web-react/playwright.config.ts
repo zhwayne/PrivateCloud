@@ -39,7 +39,7 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: "npm run dev",
+      command: "npm run dev -- --host 127.0.0.1",
       url: baseURL,
       reuseExistingServer: false,
       timeout: 60_000,

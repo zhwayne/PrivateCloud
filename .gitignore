@@ -23,3 +23,5 @@ server-go/.tools/
 xcuserdata/
 DerivedData/
 *.xcresult/
+.agents
+.workbuddy
